@@ -1,0 +1,104 @@
+import Foundation
+import MaruCore
+
+/// 실행 인자. 인자가 없으면 실제 앱과 똑같이 동작합니다.
+///
+/// - `--demo-captions`: 실제 앱에 표본 자막(교정 1건, 인식 중 1줄 포함)을 메모리로 넣습니다.
+///   화면에는 "표본 자막 (실제 인식 아님)" 띠가 자막이 남아 있는 동안 계속 보입니다.
+/// - `--ui-demo`: 화면 검수 전용 격리 모드. 합성 엔진·합성 입력·합성 번역만 쓰고
+///   마이크, 네트워크, Keychain, 모델 파일, 사용자 설정(UserDefaults)을 건드리지 않습니다.
+///   설정 변경은 메모리에만 남습니다. 아래 `--demo-*` 인자는 `--ui-demo` 와 함께일 때만 쓰입니다.
+///
+/// 값은 `--demo-size=560x640` 처럼 한 토큰으로 씁니다. AppKit 은 `-` 로 시작하지 않는 낱개 인자를 열 파일로 보고
+/// 첫 창을 열지 않기 때문입니다(실측). 호환을 위해 `--demo-size 560x640` 도 읽습니다.
+struct LaunchOptions: Equatable, Sendable {
+    var sampleCaptions = false
+    var demo: DemoOptions?
+
+    var isDemo: Bool { demo != nil }
+
+    static let current = LaunchOptions.parse(CommandLine.arguments)
+
+    static func parse(_ arguments: [String]) -> LaunchOptions {
+        var out = LaunchOptions()
+        let args = Array(arguments.dropFirst())
+        out.sampleCaptions = args.contains("--demo-captions")
+        guard args.contains("--ui-demo") else { return out }
+
+        var demo = DemoOptions()
+        func value(_ flag: String) -> String? {
+            if let joined = args.first(where: { $0.hasPrefix(flag + "=") }) {
+                return String(joined.dropFirst(flag.count + 1))
+            }
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        if let s = value("--demo-scope"), let n = Int(s), let scope = NetworkScope(rawValue: n) {
+            demo.scope = scope
+        }
+        if let d = value("--demo-direction") {
+            switch d {
+            case "auto": demo.direction = .auto
+            case "en-ko": demo.direction = .enToKo
+            case "ko-en": demo.direction = .koToEn
+            default: break
+            }
+        }
+        if let a = value("--demo-appearance"), let appearance = DemoOptions.Appearance(rawValue: a) {
+            demo.appearance = appearance
+        }
+        if let s = value("--demo-size").flatMap(Self.size) { demo.mainSize = s }
+        if let s = value("--demo-overlay-size").flatMap(Self.size) { demo.overlaySize = s }
+        if let s = value("--demo-text-scale").flatMap(Double.init) { demo.captionScale = s }
+        if let s = value("--demo-overlay-scale").flatMap(Double.init) { demo.overlayScale = s }
+        if let m = value("--demo-missing") {
+            demo.missing = Set(m.split(separator: ",").compactMap { DemoOptions.Missing(rawValue: String($0)) })
+        }
+        demo.samples = !args.contains("--demo-empty")
+        demo.autoStart = args.contains("--demo-running")
+        demo.hasKey = !args.contains("--demo-no-key")
+        demo.openOverlay = args.contains("--demo-overlay")
+        demo.openMenuPreview = args.contains("--demo-menu")
+        demo.openSettings = args.contains("--demo-settings")
+        demo.startScrolledUp = args.contains("--demo-scrolled-up")
+        demo.error = value("--demo-error")
+        out.demo = demo
+        return out
+    }
+
+    /// "560x640" → CGSize
+    static func size(_ text: String) -> CGSize? {
+        let parts = text.lowercased().split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts[0] > 0, parts[1] > 0 else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
+    }
+}
+
+/// 화면 검수용 격리 데모 설정 (`--ui-demo`).
+struct DemoOptions: Equatable, Sendable {
+    enum Appearance: String, Sendable { case system, light, dark }
+    /// 준비 배너를 보려고 일부러 "없음"으로 표시할 항목.
+    enum Missing: String, Sendable { case model, key, packs, mic }
+
+    var scope: NetworkScope = .localOnly
+    var direction: Direction = .auto
+    var appearance: Appearance = .system
+    var mainSize: CGSize?
+    var overlaySize: CGSize?
+    var captionScale: Double?
+    var overlayScale: Double?
+    var missing: Set<Missing> = []
+    /// 시작할 때 표본 자막을 넣을지 (`--demo-empty` 이면 빈 화면).
+    var samples = true
+    /// 시작하자마자 합성 엔진으로 통역을 시작할지.
+    var autoStart = false
+    /// 키가 있는 것으로 볼지 (Keychain 은 읽지 않음).
+    var hasKey = true
+    var openOverlay = false
+    var openMenuPreview = false
+    var openSettings = false
+    /// 자막 목록을 맨 위로 올려 둔 채 시작 (따라가기 해제 검수용).
+    var startScrolledUp = false
+    /// 오류 배너 표시 검수용 문구.
+    var error: String?
+}

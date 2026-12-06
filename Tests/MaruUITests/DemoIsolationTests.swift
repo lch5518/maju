@@ -1,0 +1,183 @@
+import Foundation
+@testable import Maru
+import MaruCore
+import Synchronization
+import Testing
+
+@Suite("실행 인자")
+struct LaunchOptionsTests {
+    @Test("인자가 없으면 실제 앱 그대로 (데모 아님, 표본 없음)")
+    func none() {
+        let o = LaunchOptions.parse(["Maru"])
+        #expect(o.demo == nil)
+        #expect(!o.sampleCaptions)
+        #expect(!o.isDemo)
+    }
+
+    @Test("--demo-captions 만으로는 격리 데모가 켜지지 않음")
+    func sampleOnly() {
+        let o = LaunchOptions.parse(["Maru", "--demo-captions"])
+        #expect(o.sampleCaptions)
+        #expect(o.demo == nil)
+    }
+
+    @Test("--demo-* 인자는 --ui-demo 없이는 무시")
+    func demoFlagsNeedUIDemo() {
+        #expect(LaunchOptions.parse(["Maru", "--demo-scope=4", "--demo-running"]).demo == nil)
+    }
+
+    @Test("'=' 형식과 띄어 쓴 형식 모두 읽음")
+    func values() {
+        let o = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=2", "--demo-direction=ko-en",
+                                     "--demo-appearance=dark", "--demo-size=520x760",
+                                     "--demo-overlay-scale", "1.5", "--demo-missing=model,mic,bogus",
+                                     "--demo-running", "--demo-overlay", "--demo-no-key", "--demo-empty"])
+        let d = o.demo!
+        #expect(d.scope == .localWithDecision)
+        #expect(d.direction == .koToEn)
+        #expect(d.appearance == .dark)
+        #expect(d.mainSize == CGSize(width: 520, height: 760))
+        #expect(d.overlayScale == 1.5)
+        #expect(d.missing == [.model, .mic])
+        #expect(d.autoStart && d.openOverlay && !d.hasKey && !d.samples)
+    }
+
+    @Test("잘못된 값은 기본값 유지")
+    func invalid() {
+        let d = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=9", "--demo-size=wide",
+                                     "--demo-direction=sideways"]).demo!
+        #expect(d.scope == .localOnly)
+        #expect(d.mainSize == nil)
+        #expect(d.direction == .auto)
+    }
+}
+
+@MainActor
+@Suite("격리 데모", .serialized)
+struct DemoIsolationTests {
+    /// 데모용 메모리 저장소로 바꿔 끼우고, 끝나면 되돌립니다.
+    private func withVolatilePreferences<T>(_ seed: [String: Any], _ body: () throws -> T) rethrows -> T {
+        let saved = Preferences.store
+        Preferences.store = .volatile(seed)
+        defer { Preferences.store = saved }
+        return try body()
+    }
+
+    @Test("메모리 저장소는 UserDefaults.standard 를 읽거나 쓰지 않음")
+    func volatileStore() {
+        let keys = ["mode", "decision", "direction", "overlayScale", "captionScale", "dictionary", "deviceUID", "localModel"]
+        let before = keys.map { UserDefaults.standard.object(forKey: $0).map { "\($0)" } }
+        withVolatilePreferences([:]) {
+            #expect(Preferences.store.isVolatile)
+            Preferences.mode = .live
+            Preferences.decision = true
+            Preferences.direction = .koToEn
+            Preferences.overlayScale = 1.7
+            Preferences.captionScale = 1.3
+            Preferences.deviceUID = "demo-device"
+            Preferences.dictionary = DemoScript.dictionary
+            #expect(Preferences.mode == .live)
+            #expect(Preferences.decision)
+            #expect(Preferences.direction == .koToEn)
+            #expect(Preferences.overlayScale == 1.7)
+            #expect(Preferences.captionScale == 1.3)
+            #expect(Preferences.dictionary == DemoScript.dictionary)
+        }
+        let after = keys.map { UserDefaults.standard.object(forKey: $0).map { "\($0)" } }
+        #expect(before == after)
+    }
+
+    @Test("데모 시작 값: 범위 → 엔진·교정, 방향, 사전")
+    func seed() {
+        var d = DemoOptions()
+        d.scope = .liveWithDecision
+        d.direction = .enToKo
+        d.overlayScale = 1.4
+        withVolatilePreferences(Preferences.seed(for: d)) {
+            #expect(Preferences.mode == .live)
+            #expect(Preferences.decision)
+            #expect(Preferences.direction == .enToKo)
+            #expect(Preferences.overlayScale == 1.4)
+            #expect(Preferences.captionScale == 1)
+            #expect(Preferences.dictionary.map(\.canonical) == ["Kubernetes"])
+        }
+    }
+
+    @Test("데모 AppModel: 마이크 없음, 키 저장·삭제 거부, 합성 상태만 보고")
+    func demoModel() throws {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=2", "--demo-missing=model"])
+        try withVolatilePreferences(Preferences.seed(for: options.demo!)) {
+            let model = AppModel(options: options)
+            #expect(model.isDemo)
+            #expect(model.capture == nil)
+            #expect(model.hasKey)
+            #expect(model.scope == .localWithDecision)
+            #expect(model.microphoneName.contains("데모"))
+            #expect(model.blockers == [.model(model.localModel)])
+            #expect(model.showsSampleNotice)
+            #expect(throws: AppModel.DemoRestriction.self) { try model.saveKey("not-a-real-key-000000000000") }
+            #expect(throws: AppModel.DemoRestriction.self) { try model.deleteKey() }
+            #expect(model.hasKey)
+            model.clearCaptions()
+            #expect(!model.showsSampleNotice)
+            // 바꾼 설정은 메모리에만.
+            model.setDirection(.koToEn)
+            #expect(Preferences.store.isVolatile)
+            #expect(Preferences.direction == .koToEn)
+        }
+    }
+
+    @Test("키 없음 데모: 교정은 켜지지 않고 Live 는 시작하지 않음")
+    func demoWithoutKey() async throws {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=4", "--demo-no-key", "--demo-empty"])
+        let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
+        #expect(!model.hasKey)
+        #expect(!model.session.decisionEnabled)
+        #expect(model.blockers.contains(.key))
+        await model.session.start()
+        #expect(model.session.phase == .idle)
+        #expect(model.errorMessage == SessionError.missingKey.errorDescription)
+    }
+
+    @Test("합성 엔진: 같은 UUID 로 인식 중 → 최종, 고정 방향이면 그 언어만")
+    func demoEngine() async throws {
+        let updates = Mutex<[RecognitionUpdate]>([])
+        let engine = DemoEngine(mode: .local, stepInterval: .milliseconds(5), pause: .milliseconds(5))
+        try await engine.start(language: "ko", onUpdate: { u in updates.withLock { $0.append(u) } }, onStatus: { _ in })
+        let deadline = ContinuousClock.now + .seconds(3)
+        while updates.withLock({ $0.filter(\.isFinal).count }) < 3, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await engine.stop()
+        let all = updates.withLock { $0 }
+        #expect(all.allSatisfy { $0.language == "ko" })
+        #expect(all.allSatisfy { $0.translation == nil }) // 로컬 모드는 번역을 Apple 번역 쪽(여기서는 합성)에 맡김
+        let first = try #require(all.first)
+        let sameLine = all.filter { $0.id == first.id }
+        #expect(sameLine.count >= 2)
+        #expect(sameLine.dropLast().allSatisfy { !$0.isFinal })
+        #expect(sameLine.last?.isFinal == true)
+    }
+
+    @Test("합성 세션 ②: 최종 원문의 사전 후보를 합성 Decision 이 고르고 같은 자막에 교정·재번역 적용")
+    func demoSessionCorrection() async throws {
+        let gate = NetworkGate()
+        let deps = DemoEngines.dependencies(audio: DemoAudioInput(), gate: gate, hasKey: { true },
+                                            stepInterval: .milliseconds(10), pause: .milliseconds(10),
+                                            translationDelay: .milliseconds(1))
+        let session = InterpreterSession(dependencies: deps, mode: .local, decisionEnabled: true, direction: .koToEn)
+        session.setDictionary(DemoScript.dictionary)
+        await session.start()
+        #expect(session.phase == .running)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !session.store.captions.contains(where: { $0.correctionState == .applied }), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        await session.stop()
+        let corrected = try #require(session.store.captions.first { $0.correctionState == .applied })
+        #expect(corrected.source == DemoScript.corrected.source)
+        #expect(corrected.translation == DemoScript.corrected.translation)
+        #expect(corrected.corrections.first?.original == "쿠버네티스")
+        #expect(session.store.captions.allSatisfy { $0.sourceLanguage == "ko" })
+    }
+}

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# 격리 데모(scripts/ui-demo.sh)를 장면별로 띄워 그 프로세스의 창만 screencapture -l 로 찍습니다.
+# 사용자 앱이나 다른 창은 건드리지 않고, 키 입력·클릭을 보내지 않습니다. 장면마다 데모 프로세스를 끝냅니다.
+# 사용: scripts/ui-shots.sh <출력 폴더> [장면 이름…]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT=${1:?출력 폴더}
+shift || true
+mkdir -p "$OUT" .build/ui-demo
+swiftc -O -o .build/ui-demo/ui-windows scripts/ui-windows.swift 2>/dev/null
+MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
+
+# 이름|기다릴 초|인자
+SCENES=(
+  "main-light|4|--demo-appearance=light --demo-size=980x720"
+  "main-dark-scope2|4|--demo-appearance=dark --demo-size=980x720 --demo-scope=2 --demo-direction=en-ko"
+  "narrow-light-scope2|4|--demo-appearance=light --demo-size=520x760 --demo-scope=2"
+  "narrow-dark-running|5|--demo-appearance=dark --demo-size=560x780 --demo-scope=4 --demo-running"
+  "wide-light-running|5|--demo-appearance=light --demo-size=1320x760 --demo-scope=3 --demo-running"
+  "scrolled-up-running|7|--demo-appearance=light --demo-size=760x560 --demo-running --demo-scrolled-up"
+  "overlay-large-narrow|6|--demo-appearance=dark --demo-overlay --demo-overlay-size=560x230 --demo-overlay-scale=1.5 --demo-running --demo-size=760x560"
+  "overlay-default|4|--demo-appearance=light --demo-overlay --demo-size=760x560"
+  "menu-light|4|--demo-appearance=light --demo-menu --demo-scope=2 --demo-size=760x560"
+  "menu-dark|4|--demo-appearance=dark --demo-menu --demo-scope=3 --demo-size=760x560"
+  "notices-light|4|--demo-appearance=light --demo-size=980x720 --demo-missing=model,packs --demo-error=마이크_입력이_끊겼습니다._장치를_확인한_뒤_다시_시작하세요."
+  "empty-dark|4|--demo-appearance=dark --demo-size=980x720 --demo-empty"
+  "settings-light|5|--demo-appearance=light --demo-settings --demo-scope=2 --demo-size=760x560"
+)
+
+slug() { echo "$1" | tr ' /()' '----' | tr -s '-'; }
+
+for scene in "${SCENES[@]}"; do
+  IFS='|' read -r name wait args <<<"$scene"
+  if [[ $# -gt 0 ]] && [[ ! " $* " == *" $name "* ]]; then continue; fi
+  # 인자 안의 '_' 는 공백으로 바꿔 넘깁니다 (오류 문구용).
+  read -r -a argv <<<"$args"
+  for i in "${!argv[@]}"; do argv[$i]=${argv[$i]//_/ }; done
+  MARU_DEMO_REUSE=1 scripts/ui-demo.sh "${argv[@]}" >/dev/null 2>&1 &
+  pid=$!
+  sleep "$wait"
+  while read -r wid x y w h title; do
+    [[ -z "$wid" ]] && continue
+    file="$OUT/$name--$(slug "$title").png"
+    screencapture -x -o -l "$wid" "$file"
+    echo "$file (${w}x${h})"
+  done < <(.build/ui-demo/ui-windows "$pid")
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+done
+defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true

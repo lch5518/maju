@@ -41,6 +41,8 @@ let package = Package(
             ]
         ),
         .testTarget(name: "MaruCoreTests", dependencies: ["MaruCore"]),
+        // 화면 표현 규칙과 격리 데모(--ui-demo)의 테스트. 실제 마이크·네트워크·Keychain 을 쓰지 않습니다.
+        .testTarget(name: "MaruUITests", dependencies: ["Maru", "MaruCore"]),
         .testTarget(
             name: "MaruIntegrationTests",
             dependencies: [

@@ -14,44 +14,95 @@ struct SettingsView: View {
             Tab("이름 사전", systemImage: "character.book.closed") { DictionarySettings() }
             Tab("개인정보", systemImage: "lock.shield") { PrivacySettings() }
         }
-        .frame(width: 640, height: 520)
+        .frame(width: 680, height: 600)
     }
 }
 
 // MARK: - 일반
+
+/// 데모에서는 설정 화면의 설치·키 상태가 합성 값임을 밝힙니다.
+private struct DemoSettingsNote: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.isDemo {
+            Label("데모 모드: 아래 설치·키 상태는 합성 값이며, 바꾼 설정은 메모리에만 남습니다.", systemImage: "theatermasks")
+                .font(.callout)
+                .foregroundStyle(Theme.demoText)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.demoSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+    }
+}
 
 private struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Form {
-            Section("처리와 범위") {
+            DemoSettingsNote()
+            Section {
+                LabeledContent("방향") {
+                    Picker("방향", selection: Binding(get: { model.session.direction }, set: { model.setDirection($0) })) {
+                        ForEach(Direction.allCases) { d in Text(DirectionChoice.title(d)).tag(d) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.radioGroup)
+                }
                 LabeledContent("처리 엔진") { ModePicker() }
-                LabeledContent("Gemini 교정") { DecisionToggle() }
-                LabeledContent("방향") { DirectionPicker() }
-                ScopeCard(showsAll: true)
+                LabeledContent("Gemini 교정") { DecisionToggle().labelsHidden() }
+                ScopeLegend(current: model.scope)
+                    .padding(.vertical, 4)
+            } header: {
+                Text("통역과 네트워크 범위")
+            } footer: {
+                Text("방향, 처리 엔진, Gemini 교정, 마이크는 서로 독립된 선택입니다. 범위는 처리 엔진과 교정의 조합으로 정해집니다.")
             }
             Section("마이크") {
-                MicrophoneRow()
-                if let d = model.routeDevice {
-                    LabeledContent("입력 경로", value: "\(d.name) · \(d.routeDescription)")
+                LabeledContent("입력 장치") { MicrophonePicker(maxWidth: 300) }
+                if let route = model.microphoneRoute {
+                    LabeledContent("입력 경로", value: route)
                 }
                 Text("선택한 장치 하나의 스트림을 16 kHz 모노 Float32 로 변환해 현재 엔진에 순서대로 보냅니다. 장치가 분리되면 기본 마이크로 다시 연결합니다.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
-            Section("자막 창") {
-                LabeledContent("글자 크기") {
-                    Slider(value: Binding(get: { model.overlayScale }, set: { model.overlayScale = $0 }),
-                           in: 0.7...1.8)
-                        .frame(width: 200)
-                }
-                Text("자막 창은 항상 다른 창 위에 표시됩니다 (⇧⌘K).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section {
+                ScaleRow(title: "메인 창", value: Binding(get: { model.captionScale }, set: { model.captionScale = AppModel.clampScale($0) }),
+                         shortcut: "⌘+ / ⌘− / ⌘0")
+                ScaleRow(title: "자막 창", value: Binding(get: { model.overlayScale }, set: { model.overlayScale = AppModel.clampScale($0) }),
+                         shortcut: "⌥⌘+ / ⌥⌘−")
+            } header: {
+                Text("자막 글자 크기")
+            } footer: {
+                Text("자막 창은 항상 다른 창 위에 표시됩니다 (⇧⌘K). 메인 창 자막은 창 너비에 맞춰 커지고 여기서 정한 배율을 곱합니다.")
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct ScaleRow: View {
+    let title: String
+    @Binding var value: Double
+    let shortcut: String
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 10) {
+                Slider(value: $value, in: AppModel.scaleRange, step: AppModel.scaleStep)
+                    .frame(width: 180)
+                    .accessibilityLabel("\(title) 글자 크기")
+                    .accessibilityValue("\(Int((value * 100).rounded()))%")
+                Text("\(Int((value * 100).rounded()))%")
+                    .monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+                Button("기본") { value = 1 }
+                    .disabled(value == 1)
+            }
+        }
+        .help(shortcut)
     }
 }
 
@@ -62,22 +113,21 @@ private struct ModelSettings: View {
 
     var body: some View {
         Form {
+            DemoSettingsNote()
             Section {
-                ForEach(LocalModel.allCases, id: \.self) { m in
-                    let info = LocalModelInfo(m)
-                    HStack(spacing: 12) {
-                        Image(systemName: model.localModel == m ? "largecircle.fill.circle" : "circle")
-                            .foregroundStyle(model.localModel == m ? Theme.accent : .secondary)
-                            .onTapGesture { model.localModel = m }
+                Picker("사용할 모델", selection: Binding(get: { model.localModel }, set: { model.localModel = $0 })) {
+                    ForEach(LocalModel.allCases, id: \.self) { m in
+                        let info = LocalModelInfo(m)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(info.title).fontWeight(.medium)
-                            Text(info.detail).font(.caption).foregroundStyle(.secondary)
+                            Text(info.detail).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
-                        Spacer()
-                        ModelInstallButton(model: m)
+                        .tag(m)
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.localModel = m }
+                }
+                .pickerStyle(.radioGroup)
+                ForEach(LocalModel.allCases, id: \.self) { m in
+                    LabeledContent(LocalModelInfo(m).title) { ModelInstallButton(model: m) }
                 }
             } header: {
                 Text("Whisper 모델 (로컬 인식)")
@@ -91,9 +141,10 @@ private struct ModelSettings: View {
                         .textSelection(.enabled)
                 }
                 Button("Finder에서 보기") { model.revealModels() }
+                    .disabled(model.isDemo)
                 Text("모델 파일은 처음 한 번만 내려받으며, 이후 인식은 모두 이 Mac 에서 이뤄집니다. 성능 측정 결과는 docs/LOCAL.md 를 참고하세요.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .formStyle(.grouped)
@@ -108,6 +159,7 @@ private struct PackSettings: View {
 
     var body: some View {
         Form {
+            DemoSettingsNote()
             Section {
                 LabeledContent("영어 → 한국어") { packLabel(model.packEnKo) }
                 LabeledContent("한국어 → 영어") { packLabel(model.packKoEn) }
@@ -115,6 +167,7 @@ private struct PackSettings: View {
                     PackDownloadButton()
                     Spacer()
                     Button("상태 새로고침") { Task { await model.refreshPacks() } }
+                        .disabled(model.isDemo)
                 }
             } header: {
                 Text("Apple 번역 언어 팩")
@@ -128,7 +181,7 @@ private struct PackSettings: View {
 
     private func packLabel(_ s: PackState) -> some View {
         Label(s.label, systemImage: s.isInstalled ? "checkmark.circle.fill" : (s == .checking ? "clock" : "arrow.down.circle"))
-            .foregroundStyle(s.isInstalled ? .green : (s == .unsupported ? .red : .orange))
+            .foregroundStyle(s.isInstalled ? Theme.scopeTint(.localOnly) : (s == .unsupported ? Theme.danger : Theme.warning))
     }
 }
 
@@ -141,27 +194,35 @@ private struct KeySettings: View {
 
     var body: some View {
         Form {
+            DemoSettingsNote()
             Section {
                 LabeledContent("상태") {
-                    Label(model.hasKey ? "Keychain 에 저장됨" : "저장된 키 없음",
-                          systemImage: model.hasKey ? "checkmark.seal.fill" : "key.slash")
-                        .foregroundStyle(model.hasKey ? .green : .secondary)
+                    if model.isDemo {
+                        Label(model.hasKey ? "데모: 키가 있는 것으로 가정 (Keychain 읽지 않음)" : "데모: 키 없음으로 가정",
+                              systemImage: "theatermasks")
+                            .foregroundStyle(Theme.textSecondary)
+                    } else {
+                        Label(model.hasKey ? "Keychain 에 저장됨" : "저장된 키 없음",
+                              systemImage: model.hasKey ? "checkmark.seal.fill" : "key.slash")
+                            .foregroundStyle(model.hasKey ? Theme.scopeTint(.localOnly) : Theme.textSecondary)
+                    }
                 }
                 // Return 으로는 저장하지 않습니다 (다른 곳에 치려던 글자가 실수로 키로 저장되지 않도록).
                 SecureField("새 API 키", text: $draft)
+                    .disabled(model.isDemo)
                 HStack {
                     Button("Keychain 에 저장", action: save)
-                        .disabled(draft.trimmingCharacters(in: .whitespaces).count < 20)
+                        .disabled(model.isDemo || draft.trimmingCharacters(in: .whitespaces).count < 20)
                         .help("버튼을 눌러야만 저장됩니다 (Return 으로는 저장하지 않음)")
                     Button("삭제", role: .destructive) {
                         do { try model.deleteKey(); message = "삭제했습니다." }
                         catch { message = error.localizedDescription }
                     }
-                    .disabled(!model.hasKey)
+                    .disabled(model.isDemo || !model.hasKey)
                     Spacer()
                     Link("Google AI Studio 에서 키 발급", destination: URL(string: "https://aistudio.google.com/apikey")!)
                 }
-                if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                if let message { Text(message).font(.caption).foregroundStyle(Theme.textSecondary) }
             } header: {
                 Text("Gemini API 키")
             } footer: {
@@ -193,7 +254,7 @@ private struct DictionarySettings: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("짧은 이름·용어를 표준형과 자주 틀리는 변형으로 등록합니다. 최종 원문에 변형이 보이면 그 후보만 Gemini 에 물어(②④) 채택될 때만 해당 부분을 바꿉니다.")
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Table(of: Binding<DictionaryEntry>.self, selection: $selection) {
                 TableColumn("표준형") { $entry in
@@ -226,7 +287,7 @@ private struct DictionarySettings: View {
                 Spacer()
                 Text("\(model.dictionary.filter(\.isUsable).count)개 사용 중")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Divider()
             Text("일치 미리보기 (이 Mac 에서만 계산, 전송 없음)").font(.caption.weight(.medium))
@@ -234,15 +295,15 @@ private struct DictionarySettings: View {
             let groups = DictionaryMatcher.groups(in: probe, entries: model.dictionary)
             if !probe.isEmpty {
                 if groups.isEmpty {
-                    Text("후보 없음 — Gemini 로 아무것도 보내지 않습니다.").font(.caption).foregroundStyle(.secondary)
+                    Text("후보 없음 — Gemini 로 아무것도 보내지 않습니다.").font(.caption).foregroundStyle(Theme.textSecondary)
                 } else {
                     ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                         Text("“\(g.original)” \(g.ranges.count)곳 → 후보: \(g.candidates.joined(separator: ", "))")
                             .font(.caption)
                     }
                     Text("전송될 문맥 예: \(DictionaryMatcher.boundedContext(source: probe, focus: groups[0].ranges.first))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
         }
@@ -261,10 +322,11 @@ private struct PrivacySettings: View {
                         Image(systemName: Theme.scopeSymbol(s))
                             .foregroundStyle(Theme.scopeTint(s))
                             .frame(width: 22)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(s.badge) \(s.title)").fontWeight(.medium)
-                            Text(s.detail).font(.callout).foregroundStyle(.secondary)
-                            Text(sentDescription(s)).font(.caption).foregroundStyle(.tertiary)
+                            Text(s.detail).font(.callout).foregroundStyle(Theme.textSecondary)
+                            Text(sentDescription(s)).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -276,7 +338,7 @@ private struct PrivacySettings: View {
                 Label("화자 구분이나 음성 출력(스피커 재생)을 하지 않습니다", systemImage: "speaker.slash")
             }
             Section("저장하는 것") {
-                Label("설정(처리 엔진, 방향, 마이크, 모델 선택)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
+                Label("설정(처리 엔진, 방향, 마이크, 모델 선택, 자막 글자 크기)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
                 Label("Gemini API 키 — 로그인 Keychain", systemImage: "key")
                 Label("Whisper 모델 파일 — ~/Library/Application Support/Maru/Models", systemImage: "cpu")
             }

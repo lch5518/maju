@@ -7,10 +7,61 @@ import MaruEngines
 import Observation
 import Translation
 
-/// 저장되는 설정 (대화 내용은 저장하지 않음).
+/// 설정 저장소. 실제 앱은 UserDefaults.standard, 화면 검수 데모(`--ui-demo`)는 메모리 전용입니다.
+/// 메모리 전용 저장소는 디스크의 어떤 설정도 읽거나 쓰지 않습니다.
+@MainActor
+final class PreferenceStore {
+    private let defaults: UserDefaults?
+    private var memory: [String: Any]
+
+    static let standard = PreferenceStore(defaults: .standard)
+
+    static func volatile(_ seed: [String: Any] = [:]) -> PreferenceStore {
+        PreferenceStore(defaults: nil, memory: seed)
+    }
+
+    private init(defaults: UserDefaults?, memory: [String: Any] = [:]) {
+        self.defaults = defaults
+        self.memory = memory
+    }
+
+    var isVolatile: Bool { defaults == nil }
+
+    func string(forKey key: String) -> String? { defaults?.string(forKey: key) ?? memory[key] as? String }
+    func bool(forKey key: String) -> Bool { defaults?.bool(forKey: key) ?? (memory[key] as? Bool ?? false) }
+    func double(forKey key: String) -> Double { defaults?.double(forKey: key) ?? (memory[key] as? Double ?? 0) }
+    func data(forKey key: String) -> Data? { defaults?.data(forKey: key) ?? memory[key] as? Data }
+
+    func set(_ value: Any?, forKey key: String) {
+        if let defaults {
+            defaults.set(value, forKey: key)
+        } else {
+            memory[key] = value
+        }
+    }
+}
+
+/// 저장되는 설정 (대화 내용은 저장하지 않음). 키 이름은 바꾸지 않습니다.
 @MainActor
 enum Preferences {
-    private static var d: UserDefaults { .standard }
+    static var store: PreferenceStore = {
+        guard let demo = LaunchOptions.current.demo else { return .standard }
+        return .volatile(seed(for: demo))
+    }()
+    private static var d: PreferenceStore { store }
+
+    /// 데모 시작 값 (메모리에만 있음).
+    static func seed(for demo: DemoOptions) -> [String: Any] {
+        var seed: [String: Any] = [
+            "mode": demo.scope.mode.rawValue,
+            "decision": demo.scope.decision,
+            "direction": demo.direction.rawValue,
+            "dictionary": (try? JSONEncoder().encode(DemoScript.dictionary)) ?? Data(),
+        ]
+        if let s = demo.captionScale { seed["captionScale"] = s }
+        if let s = demo.overlayScale { seed["overlayScale"] = s }
+        return seed
+    }
 
     static var mode: ProcessingMode {
         get { ProcessingMode(rawValue: d.string(forKey: "mode") ?? "") ?? .local }
@@ -40,9 +91,15 @@ enum Preferences {
         }
         set { d.set(try? JSONEncoder().encode(newValue), forKey: "dictionary") }
     }
+    /// 항상 위 자막 창 글자 배율.
     static var overlayScale: Double {
         get { let v = d.double(forKey: "overlayScale"); return v == 0 ? 1 : v }
         set { d.set(newValue, forKey: "overlayScale") }
+    }
+    /// 메인 창 자막 글자 배율.
+    static var captionScale: Double {
+        get { let v = d.double(forKey: "captionScale"); return v == 0 ? 1 : v }
+        set { d.set(newValue, forKey: "captionScale") }
     }
 }
 
@@ -78,13 +135,19 @@ enum PackState: Equatable, Sendable {
 @MainActor
 @Observable
 final class AppModel {
+    /// 글자 배율 범위 (메인 창·자막 창 공통).
+    static let scaleRange: ClosedRange<Double> = 0.7...2.0
+    static let scaleStep = 0.1
+
+    let options: LaunchOptions
     let gate = NetworkGate()
-    let capture = MicrophoneCapture()
+    /// 실제 마이크. 데모에서는 만들지 않습니다.
+    let capture: MicrophoneCapture?
     let session: InterpreterSession
 
     var devices: [AudioInputDevice] = []
     var defaultDevice: AudioInputDevice?
-    var hasKey = KeychainItem.geminiKey.exists
+    var hasKey: Bool
     var localModel: LocalModel = Preferences.localModel {
         didSet {
             Preferences.localModel = localModel
@@ -103,68 +166,89 @@ final class AppModel {
     var overlayScale: Double = Preferences.overlayScale {
         didSet { Preferences.overlayScale = overlayScale }
     }
+    var captionScale: Double = Preferences.captionScale {
+        didSet { Preferences.captionScale = captionScale }
+    }
+    /// 항상 위 자막 창이 열려 있는지 (창이 직접 알려 줌).
+    var overlayOpen = false
+    /// 실행 인자로 넣은 표본 자막. 남아 있는 동안 "실제 인식 아님" 띠를 보여 줍니다.
+    private(set) var sampleCaptionIDs: Set<UUID> = []
 
     @ObservationIgnored private var deviceMonitor: AudioDeviceMonitor?
     @ObservationIgnored private var installTasks: [LocalModel: Task<Void, Never>] = [:]
 
-    init() {
+    init(options: LaunchOptions = .current) {
+        self.options = options
         let gate = self.gate
-        let capture = self.capture
-        // 모델·키는 시작할 때마다 다시 읽습니다 (키 값은 메모리에 보관하지 않음).
-        let deps = EngineFactory.dependencies(
-            audio: capture, gate: gate,
-            localModel: { Preferences.localModel },
-            key: { KeychainItem.geminiKey.read() }
-        )
-        session = InterpreterSession(dependencies: deps,
-                                     mode: Preferences.mode,
-                                     decisionEnabled: false,
-                                     direction: Preferences.direction,
-                                     deviceUID: Preferences.deviceUID)
+        let deps: InterpreterSession.Dependencies
+        if let demo = options.demo {
+            // 격리 데모: 마이크·네트워크·Keychain·모델을 쓰지 않는 합성 부품만 연결합니다.
+            capture = nil
+            // 데모의 키 상태는 실행 인자로 정해지고 바뀌지 않습니다 (저장·삭제는 거부).
+            let demoKey = demo.hasKey && !demo.missing.contains(.key)
+            hasKey = demoKey
+            deps = DemoEngines.dependencies(audio: DemoAudioInput(), gate: gate, hasKey: { demoKey })
+            session = InterpreterSession(dependencies: deps, mode: Preferences.mode, decisionEnabled: false,
+                                         direction: Preferences.direction, deviceUID: nil)
+        } else {
+            let capture = MicrophoneCapture()
+            self.capture = capture
+            hasKey = KeychainItem.geminiKey.exists
+            // 모델·키는 시작할 때마다 다시 읽습니다 (키 값은 메모리에 보관하지 않음).
+            deps = EngineFactory.dependencies(
+                audio: capture, gate: gate,
+                localModel: { Preferences.localModel },
+                key: { KeychainItem.geminiKey.read() }
+            )
+            session = InterpreterSession(dependencies: deps,
+                                         mode: Preferences.mode,
+                                         decisionEnabled: false,
+                                         direction: Preferences.direction,
+                                         deviceUID: Preferences.deviceUID)
+        }
         session.setDictionary(dictionary)
         if Preferences.decision && hasKey { session.setDecisionEnabled(true) }
-        capture.onEvent = { [weak self] message in self?.session.report(status: message) }
+        capture?.onEvent = { [weak self] message in self?.session.report(status: message) }
         refreshDevices()
-        deviceMonitor = AudioDeviceMonitor { [weak self] in
-            Task { @MainActor in self?.refreshDevices() }
+        if !isDemo {
+            deviceMonitor = AudioDeviceMonitor { [weak self] in
+                Task { @MainActor in self?.refreshDevices() }
+            }
         }
         refreshModels()
         Task { await refreshPacks() }
-        if CommandLine.arguments.contains("--demo-captions") { loadDemoCaptions() }
+        if options.sampleCaptions || options.demo?.samples == true {
+            // 합성 통역을 바로 시작하면 인식 중 표본 줄은 넣지 않습니다 (엔진이 실제 인식 중 단계를 보여 줌).
+            let withInterim = options.demo?.autoStart != true
+            sampleCaptionIDs = SampleCaptions.load(into: session.store, includeInterim: withInterim)
+        }
+        demoError = options.demo?.error
         prewarmIfLocal()
+    }
+
+    var isDemo: Bool { options.isDemo }
+
+    /// 오류 배너 문구. 데모의 `--demo-error` 는 배너 배치 검수용입니다.
+    var errorMessage: String? { session.errorMessage ?? demoError }
+    private var demoError: String?
+
+    func dismissError() {
+        session.dismissError()
+        demoError = nil
+    }
+
+    /// 표본 자막이 아직 화면에 남아 있는지.
+    var showsSampleNotice: Bool {
+        !sampleCaptionIDs.isEmpty && session.store.captions.contains { sampleCaptionIDs.contains($0.id) }
     }
 
     /// 로컬 엔진이 선택되어 있으면 시작 전에 모델을 미리 올립니다 (LocalModels.prewarm).
     /// 새 실행 파일의 첫 로드는 Metal 셰이더 컴파일로 수 초가 걸리므로 시작 버튼 지연을 가립니다.
     /// 실패해도 무시합니다 — 실제 시작 때 같은 오류가 다시 보고됩니다.
     func prewarmIfLocal() {
-        guard session.mode == .local, LocalModels.installed(localModel) else { return }
+        guard !isDemo, session.mode == .local, LocalModels.installed(localModel) else { return }
         let model = localModel
         Task.detached(priority: .utility) { try? await LocalModels.prewarm(model) }
-    }
-
-    /// QA 용 표본 자막 (`--demo-captions`). 메모리에만 있고 실제 인식 결과가 아닙니다.
-    private func loadDemoCaptions() {
-        let store = session.store
-        let a = UUID(), b = UUID(), c = UUID()
-        store.apply(.init(id: a, source: "Good morning. Thanks for coming in today.", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
-        store.applyTranslation(id: a, revision: 1, text: "좋은 아침입니다. 오늘 와 주셔서 감사합니다.")
-        store.apply(.init(id: b, source: "어제 쿠버네티스 클러스터를 새로 올렸어요.", language: "ko", isFinal: true), engine: .local, fixedLanguage: nil)
-        store.applyTranslation(id: b, revision: 1, text: "I uploaded a new Cubernetis cluster yesterday.")
-        let entries = [DictionaryEntry(canonical: "Kubernetes", variants: ["쿠버네티스"])]
-        let groups = DictionaryMatcher.groups(in: "어제 쿠버네티스 클러스터를 새로 올렸어요.", entries: entries)
-        let applied = DictionaryMatcher.applying(groups.map { ($0, "Kubernetes") }, to: "어제 쿠버네티스 클러스터를 새로 올렸어요.")
-        let after = "I uploaded a new Kubernetes cluster yesterday."
-        store.applyCorrection(id: b, expectedRevision: 1, source: applied.source, segments: applied.segments,
-                              records: applied.corrections.map {
-                                  CorrectionRecord(id: $0.id, original: $0.original, replacement: $0.replacement,
-                                                   occurrences: $0.occurrences,
-                                                   translationBefore: "I uploaded a new Cubernetis cluster yesterday.",
-                                                   translationAfter: after)
-                              }, translation: after)
-        store.apply(.init(id: c, source: "Great, so the migration is", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
-        store.applyTranslation(id: c, revision: 1, text: "좋아요, 그럼 마이그레이션은")
-        session.report(status: "데모 자막 (실제 인식 아님)")
     }
 
     // MARK: - 세션 조작
@@ -197,6 +281,26 @@ final class AppModel {
         Task { await session.setDevice(uid) }
     }
 
+    func clearCaptions() {
+        session.clearCaptions()
+        sampleCaptionIDs = []
+    }
+
+    // MARK: - 글자 크기
+
+    func adjustCaptionScale(by steps: Int) {
+        captionScale = Self.clampScale(captionScale + Double(steps) * Self.scaleStep)
+    }
+
+    func adjustOverlayScale(by steps: Int) {
+        overlayScale = Self.clampScale(overlayScale + Double(steps) * Self.scaleStep)
+    }
+
+    static func clampScale(_ value: Double) -> Double {
+        let rounded = (value * 10).rounded() / 10
+        return min(scaleRange.upperBound, max(scaleRange.lowerBound, rounded))
+    }
+
     /// 시작 전에 알려야 할 준비 항목.
     var blockers: [Blocker] {
         var out: [Blocker] = []
@@ -209,10 +313,13 @@ final class AppModel {
             // 로컬 모드 번역과 교정 후 재번역에 필요.
             if scope.mode == .local || scope.decision { out.append(.packs) }
         }
-        if MicrophoneCapture.permission == .denied || MicrophoneCapture.permission == .restricted {
-            out.append(.microphone)
-        }
+        if microphoneDenied { out.append(.microphone) }
         return out
+    }
+
+    private var microphoneDenied: Bool {
+        if let demo = options.demo { return demo.missing.contains(.mic) }
+        return MicrophoneCapture.permission == .denied || MicrophoneCapture.permission == .restricted
     }
 
     enum Blocker: Hashable, Identifiable {
@@ -233,17 +340,36 @@ final class AppModel {
 
     /// 현재(또는 시작 시 사용할) 입력 경로.
     var routeDevice: AudioInputDevice? {
-        if let active = capture.activeDevice, session.isRunning { return active }
+        if let active = capture?.activeDevice, session.isRunning { return active }
         if let uid = session.deviceUID, let d = devices.first(where: { $0.id == uid }) { return d }
         return defaultDevice
     }
 
+    /// 마이크 표시 이름 (데모는 합성 입력이라고 밝힘).
+    var microphoneName: String {
+        if isDemo { return "데모 입력 (마이크 사용 안 함)" }
+        if let uid = session.deviceUID, !devices.contains(where: { $0.id == uid }) { return "연결 안 됨 (저장된 장치)" }
+        return routeDevice?.name ?? "마이크 없음"
+    }
+
+    var microphoneRoute: String? {
+        if isDemo { return "합성 레벨 · 오디오 없음" }
+        return routeDevice.map { "\($0.routeDescription) → 16 kHz 모노" }
+    }
+
+    var microphoneSymbol: String {
+        if isDemo { return "waveform" }
+        return routeDevice?.transport.symbol ?? "mic.slash"
+    }
+
     func refreshDevices() {
+        guard !isDemo else { return }
         devices = AudioDeviceCatalog.inputDevices()
         defaultDevice = AudioDeviceCatalog.defaultInputDevice()
     }
 
     func openMicrophoneSettings() {
+        guard !isDemo else { return }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
             NSWorkspace.shared.open(url)
         }
@@ -252,12 +378,14 @@ final class AppModel {
     // MARK: - 키
 
     func saveKey(_ value: String) throws {
+        guard !isDemo else { throw DemoRestriction() }
         try KeychainItem.geminiKey.save(value)
         hasKey = KeychainItem.geminiKey.exists
         session.credentialsChanged()
     }
 
     func deleteKey() throws {
+        guard !isDemo else { throw DemoRestriction() }
         try KeychainItem.geminiKey.delete()
         hasKey = false
         session.credentialsChanged()
@@ -267,16 +395,26 @@ final class AppModel {
         Preferences.decision = session.decisionEnabled
     }
 
+    struct DemoRestriction: LocalizedError {
+        var errorDescription: String? { "데모 모드에서는 Keychain 을 읽거나 쓰지 않습니다." }
+    }
+
     // MARK: - 로컬 모델
 
     func refreshModels() {
+        if let demo = options.demo {
+            for m in LocalModel.allCases {
+                modelStates[m] = demo.missing.contains(.model) ? .missing : .installed
+            }
+            return
+        }
         for m in LocalModel.allCases where modelStates[m] != .installing {
             modelStates[m] = LocalModels.installed(m) ? .installed : .missing
         }
     }
 
     func install(_ model: LocalModel) {
-        guard installTasks[model] == nil else { return }
+        guard !isDemo, installTasks[model] == nil else { return }
         modelStates[model] = .installing
         installTasks[model] = Task { [weak self] in
             do {
@@ -295,6 +433,7 @@ final class AppModel {
     }
 
     func revealModels() {
+        guard !isDemo else { return }
         let url = Self.modelsDirectory
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -305,6 +444,12 @@ final class AppModel {
     /// 고품질(highFidelity) 우선, 없으면 저지연(lowLatency) 설치 여부를 확인합니다.
     /// 기본 LanguageAvailability() 는 배포 대상에 따라 설치되지 않은 전략을 보고할 수 있어 전략을 명시합니다.
     func refreshPacks() async {
+        if let demo = options.demo {
+            let state: PackState = demo.missing.contains(.packs) ? .downloadable : .installed(.highFidelity)
+            packEnKo = state
+            packKoEn = state
+            return
+        }
         let en = Locale.Language(identifier: "en")
         let ko = Locale.Language(identifier: "ko")
         packEnKo = await Self.state(from: en, to: ko)

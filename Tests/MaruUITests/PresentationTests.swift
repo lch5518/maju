@@ -1,0 +1,204 @@
+import Foundation
+@testable import Maru
+import MaruCore
+import Testing
+
+@MainActor
+private func caption(_ store: CaptionStore, source: String, language: String, final: Bool,
+                     translation: String? = nil) -> Caption {
+    let id = UUID()
+    store.apply(.init(id: id, source: source, language: language, isFinal: final), engine: .local, fixedLanguage: nil)
+    if let translation { store.applyTranslation(id: id, revision: 1, text: translation) }
+    return store.caption(id)!
+}
+
+@MainActor
+@Suite("자막 표현")
+struct CaptionPresentationTests {
+    @Test("인식 중: 같은 글자 크기·자리에서 원문 뒤에 '인식 중'만 붙음")
+    func listening() {
+        let store = CaptionStore()
+        let c = caption(store, source: "Great, so the", language: "en", final: false, translation: "좋아요, 그럼")
+        let p = CaptionPresentation(c)
+        #expect(p.stage == .listening)
+        #expect(p.stateLabel == "인식 중")
+        #expect(p.translation == "좋아요, 그럼")
+        #expect(!p.isPlaceholder)
+        #expect(p.direction == "영어 → 한국어")
+    }
+
+    @Test("최종 + 번역 완료: 상태 문구 없음")
+    func final() {
+        let store = CaptionStore()
+        let c = caption(store, source: "네.", language: "ko", final: true, translation: "Yes.")
+        let p = CaptionPresentation(c)
+        #expect(p.stage == .final)
+        #expect(p.stateLabel == nil)
+        #expect(p.direction == "한국어 → 영어")
+    }
+
+    @Test("최종인데 번역이 아직 없으면 자리 표시 문구로 줄 높이를 지킴")
+    func translating() {
+        let store = CaptionStore()
+        let c = caption(store, source: "Hello.", language: "en", final: true)
+        let p = CaptionPresentation(c)
+        #expect(p.stage == .translating)
+        #expect(p.isPlaceholder)
+        #expect(p.translation == "번역 중…")
+    }
+
+    @Test("중간 결과 번역이 남아 있어도 최종 번역 실패는 실패로 표시 (이전 번역을 최종처럼 보이지 않음)")
+    func failed() {
+        let store = CaptionStore()
+        let id = UUID()
+        store.apply(.init(id: id, source: "Hello", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        store.applyTranslation(id: id, revision: 1, text: "안녕")
+        store.apply(.init(id: id, source: "Hello there.", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        store.markTranslationFailed(id: id, revision: 2, message: "언어 팩 없음")
+        let p = CaptionPresentation(store.caption(id)!)
+        #expect(p.stage == .failed("언어 팩 없음"))
+        #expect(p.isPlaceholder)
+        #expect(p.translation.contains("언어 팩 없음"))
+        #expect(!p.translation.contains("안녕"))
+    }
+
+    @Test("표본 자막: 교정 1건이 버튼 수와 VoiceOver 문장에 나타남")
+    func corrected() {
+        let store = CaptionStore()
+        SampleCaptions.load(into: store)
+        let corrected = store.captions.first { $0.correctionState == .applied }!
+        let p = CaptionPresentation(corrected)
+        #expect(p.correctionCount == 1)
+        #expect(corrected.translation == DemoScript.corrected.translation)
+        #expect(corrected.source == DemoScript.corrected.source)
+        #expect(p.accessibilitySummary.contains("사전 교정 1건"))
+        #expect(store.captions.filter { !$0.isFinal }.count == 1)
+    }
+
+    @Test("표본 자막: 인식 중 줄 없이도 넣을 수 있음 (합성 통역을 바로 시작할 때)")
+    func samplesWithoutInterim() {
+        let store = CaptionStore()
+        SampleCaptions.load(into: store, includeInterim: false)
+        let allFinal = store.captions.allSatisfy { $0.isFinal }
+        #expect(allFinal)
+    }
+}
+
+@MainActor
+@Suite("범위 표시")
+struct ScopeTextTests {
+    @Test("② 문구는 범위 한 줄에 그대로 들어감")
+    func scopeTwo() {
+        let line = ScopeText.line(.localWithDecision)
+        #expect(line == "② 로컬 + Gemini 교정 · 음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송")
+        #expect(line.hasSuffix(NetworkScope.localWithDecision.detail))
+    }
+
+    @Test("네 범위 모두 서로 다른 한 줄")
+    func four() {
+        #expect(Set(NetworkScope.allCases.map(ScopeText.line)).count == 4)
+    }
+
+    @Test("방향 이름은 한국어로, 셋이 서로 다름")
+    func directionTitles() {
+        #expect(DirectionChoice.title(.auto) == "자동 감지")
+        #expect(DirectionChoice.title(.enToKo) == "영어 → 한국어")
+        #expect(DirectionChoice.title(.koToEn) == "한국어 → 영어")
+        #expect(Set(Direction.allCases.map(DirectionChoice.shortcut)) == ["⌘1", "⌘2", "⌘3"])
+    }
+
+    @Test("상태 이름: 데모에서는 실행 중 상태에 (데모)가 붙음")
+    func stateTitles() {
+        #expect(SessionStateView.title(.idle, demo: false) == "대기")
+        #expect(SessionStateView.title(.running, demo: false) == "통역 중")
+        #expect(SessionStateView.title(.running, demo: true) == "통역 중 (데모)")
+        #expect(StartStopButton.title(.running) == "정지")
+    }
+}
+
+@Suite("자막 크기와 배치")
+struct MetricsTests {
+    @Test("번역 글자 크기: 창 너비에 따라 22–40 사이, 배율을 곱함")
+    func translationSize() {
+        #expect(CaptionMetrics.translationSize(width: 300, scale: 1) == 22)
+        #expect(CaptionMetrics.translationSize(width: 3000, scale: 1) == 40)
+        let narrow = CaptionMetrics.translationSize(width: 520, scale: 1)
+        let wide = CaptionMetrics.translationSize(width: 1300, scale: 1)
+        #expect(narrow < wide)
+        #expect(CaptionMetrics.translationSize(width: 980, scale: 1.5) > CaptionMetrics.translationSize(width: 980, scale: 1))
+    }
+
+    @Test("원문은 번역보다 작고 13pt 이상")
+    func sourceSize() {
+        for t in stride(from: 15.0, through: 80.0, by: 5.0) {
+            let s = CaptionMetrics.sourceSize(translation: t)
+            #expect(s >= 13)
+            #expect(s < t || t <= 15)
+        }
+    }
+
+    @Test("배치 구분 기준")
+    func layoutClass() {
+        #expect(LayoutClass.forWidth(520) == .compact)
+        #expect(LayoutClass.forWidth(980) == .regular)
+        #expect(LayoutClass.forWidth(1320) == .wide)
+    }
+
+    @Test("글자 배율은 0.7–2.0, 0.1 단위")
+    @MainActor
+    func clamp() {
+        #expect(AppModel.clampScale(0.1) == 0.7)
+        #expect(AppModel.clampScale(5) == 2.0)
+        #expect(AppModel.clampScale(1.04) == 1.0)
+        #expect(AppModel.clampScale(1.26) == 1.3)
+    }
+}
+
+@Suite("새 자막 따라가기")
+struct ScrollFollowTests {
+    typealias M = ScrollFollow.Metrics
+
+    @Test("맨 아래에서 내용이 길어지면 따라가기를 유지하고 다시 맨 아래로 붙임")
+    func growthKeepsFollowing() {
+        let old = M(offset: 400, content: 1000, container: 600)
+        let grown = M(offset: 400, content: 1180, container: 600) // 새 자막: 위치는 그대로, 내용만 늘어남
+        #expect(!grown.atBottom)
+        let next = ScrollFollow.next(following: true, old: old, new: grown)
+        #expect(next.following)
+        #expect(next.scrollToBottom)
+    }
+
+    @Test("읽는 사람이 위로 올리면 따라가기 해제, 그 뒤 새 자막이 와도 끌어내리지 않음")
+    func userScrollUpStops() {
+        let bottom = M(offset: 400, content: 1000, container: 600)
+        let up = M(offset: 120, content: 1000, container: 600)
+        let afterUp = ScrollFollow.next(following: true, old: bottom, new: up)
+        #expect(!afterUp.following)
+        #expect(!afterUp.scrollToBottom)
+        let grown = M(offset: 120, content: 1300, container: 600)
+        let afterGrowth = ScrollFollow.next(following: afterUp.following, old: up, new: grown)
+        #expect(!afterGrowth.following)
+        #expect(!afterGrowth.scrollToBottom)
+    }
+
+    @Test("맨 아래로 다시 내리면(또는 '최신 자막으로') 따라가기 재개")
+    func returnToBottomResumes() {
+        let up = M(offset: 120, content: 1300, container: 600)
+        let bottom = M(offset: 700, content: 1300, container: 600)
+        #expect(ScrollFollow.next(following: false, old: up, new: bottom).following)
+    }
+
+    @Test("창 높이를 줄여도 따라가기는 유지 (내용 위치만 다시 맞춤)")
+    func resizeKeepsFollowing() {
+        let old = M(offset: 400, content: 1000, container: 600)
+        let resized = M(offset: 400, content: 1000, container: 420)
+        let next = ScrollFollow.next(following: true, old: old, new: resized)
+        #expect(next.following)
+        #expect(next.scrollToBottom)
+    }
+
+    @Test("내용이 창보다 짧으면 맨 아래로 봄")
+    func shortContent() {
+        #expect(M(offset: 0, content: 200, container: 600).atBottom)
+    }
+}

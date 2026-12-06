@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# 화면 검수용 격리 데모를 실행합니다.
+# - 사용자 앱(app.maru.Maru)과 다른 번들 식별자 app.maru.Maru.uidemo 로 .build/ui-demo/MaruUIDemo.app 을 만듭니다.
+# - --ui-demo 로 실행: 합성 대본·합성 입력·합성 번역만 쓰고 마이크·네트워크·Keychain·모델 파일·사용자 설정을 건드리지 않습니다.
+#   설정 변경은 메모리에만 남고, 메뉴 막대 아이콘도 넣지 않습니다.
+# 사용: scripts/ui-demo.sh [--demo-* 인자…]
+#   예) scripts/ui-demo.sh --demo-appearance=light --demo-size=560x720 --demo-scope=2 --demo-overlay
+#   값은 꼭 '=' 로 붙여 쓰세요. 낱개 인자는 AppKit 이 열 파일로 보고 첫 창을 열지 않습니다.
+# 인자 목록은 Sources/Maru/LaunchOptions.swift 를 보세요.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+APP=.build/ui-demo/MaruUIDemo.app
+DOMAIN=app.maru.Maru.uidemo
+# MARU_DEMO_REUSE=1 이면 이미 만든 데모 번들을 그대로 씁니다 (scripts/ui-shots.sh).
+if [[ "${MARU_DEMO_REUSE:-0}" == 1 && -x "$APP/Contents/MacOS/Maru" ]]; then
+  defaults delete "$DOMAIN" >/dev/null 2>&1 || true
+  exec "$APP/Contents/MacOS/Maru" --ui-demo "$@"
+fi
+swift build >/dev/null
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
+cp .build/debug/Maru "$APP/Contents/MacOS/Maru"
+cp -R .build/debug/whisper.framework "$APP/Contents/Frameworks/"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Maru" 2>/dev/null
+sed -e 's/__VERSION__/ui-demo/' -e 's/__BUILD__/0/' scripts/Info.plist > "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $DOMAIN" \
+  -c "Set :CFBundleName Maru UI Demo" -c "Set :CFBundleDisplayName Maru UI Demo" "$APP/Contents/Info.plist"
+codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+# 이전 데모 실행이 남긴 창 위치(데모 전용 도메인)만 지웁니다.
+defaults delete "$DOMAIN" >/dev/null 2>&1 || true
+[[ "${MARU_DEMO_PREPARE_ONLY:-0}" == 1 ]] && exit 0
+exec "$APP/Contents/MacOS/Maru" --ui-demo "$@"
