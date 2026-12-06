@@ -82,7 +82,7 @@ import Testing
         let openID = recorder.rows[1].id
 
         first.serverCloses(code: 1011, reason: "Internal error encountered.")
-        let second = try #require(await server.connection(1))
+        let second = try #require(await server.connectionAfterSetup(1))
         #expect(second.setup?.dict("sessionResumption")?.string("handle") == "h-1")
         #expect(second.setup?.string("model") == "models/gemini-4-live")
         #expect(await eventually { recorder.hasStatus { $0 == .resumed(direction: nil, sessionKept: true) } })
@@ -130,7 +130,7 @@ import Testing
         let (interpreter, recorder, first) = try await started(server)
         #expect(await eventually { await interpreter.hasResumptionHandle })
         first.serverSends("{\"goAway\":{\"timeLeft\":\"9s\"}}")
-        let second = try #require(await server.connection(1))
+        let second = try #require(await server.connectionAfterSetup(1))
         #expect(await eventually { first.closedByClient })
         #expect(second.setup?.dict("sessionResumption")?.string("handle") == "h-1")
         #expect(recorder.hasStatus { $0 == .handover })
@@ -188,7 +188,7 @@ import Testing
         let (interpreter, _, _) = try await started(server, language: "ko", configuration: configuration)
         #expect(await eventually { await interpreter.hasResumptionHandle })
         await interpreter.setLanguage("en")
-        let second = try #require(await server.connection(1))
+        let second = try #require(await server.connectionAfterSetup(1))
         let text = (second.setup?.dict("systemInstruction")?["parts"] as? [[String: Any]])?.first?["text"] as? String
         #expect(text?.contains("The speaker is speaking English") == true)
         #expect(second.setup?.dict("sessionResumption")?.string("handle") == "h-1")
@@ -202,14 +202,13 @@ import Testing
         await interpreter.setLanguage("ko")
         #expect(await eventually { first.contextUpdates.count == 1 })
         first.serverCloses(code: 1007, reason: "Invalid JSON payload received. Unknown name \"contextUpdate\"")
-        let second = try #require(await server.connection(1))
+        let second = try #require(await server.connectionAfterSetup(1))
         let text = (second.setup?.dict("systemInstruction")?["parts"] as? [[String: Any]])?.first?["text"] as? String
         #expect(text?.contains("The speaker is speaking Korean") == true)
         #expect(await eventually { recorder.hasStatus { $0 == .resumed(direction: "ko", sessionKept: true) } })
         // Later direction changes go straight to a reconnect.
         await interpreter.setLanguage("en")
-        let third = try #require(await server.connection(2))
-        #expect(await eventually { third.setup != nil })
+        _ = try #require(await server.connectionAfterSetup(2))
         #expect(second.contextUpdates.isEmpty)
         #expect(!recorder.hasStatus { if case .failed = $0 { return true } else { return false } })
         await interpreter.stop()
@@ -307,7 +306,8 @@ import Testing
         await interpreter.push(taggedChunk(1))
         try? await Task.sleep(for: .milliseconds(50))
         #expect(recorder.updates.count == count)
-        #expect(connection.closedByClient)
+        // Teardown closes the socket on its own task; wait for it instead of reading it immediately.
+        #expect(await eventually { connection.closedByClient })
     }
 
     @Test func stopIsBoundedWhenServerNeverAnswers() async throws {

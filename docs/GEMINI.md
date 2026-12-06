@@ -206,6 +206,12 @@ MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google
 - `Test run with 64 tests in 6 suites passed`. 62개는 실행되어 통과했고, 실제 API 2개는 키가 없어 skip되었습니다.
 - 5회 연속 실행 모두 통과했습니다.
 - Thread Sanitizer 실행에서도 모두 통과했고 경고는 0건입니다.
+- 후속 수정(테스트 픽스처 동기화):
+  - 모의 서버가 연결을 등록하는 시점은 클라이언트가 `setup`을 보내기 전입니다. 그래서 재연결 테스트가 `server.connection(1)` 직후 `setup`을 읽으면 가끔 비어 있었습니다. 수정 전 트리에서 `LiveInterpreterTests`를 최대 150회 반복하자 `:86`의 handle 검사에서 실패가 재현되었습니다. 이후의 `resumed(sessionKept: true)` 검사는 통과했으므로 제품이 handle을 버린 것은 아닙니다.
+  - 해당 테스트 4개는 이제 `connectionAfterSetup`으로 setup 수신을 기다립니다.
+  - `stop()` 뒤 소켓 닫힘 확인도 비동기 teardown을 기다리도록 바꿨습니다.
+  - 라이브러리 코드는 바꾸지 않았습니다.
+  - 수정 뒤 결과: `LiveInterpreterTests` 300회, 전체 오프라인 스위트 40회, Thread Sanitizer 10회 반복 모두 실패 0건, TSan 경고 0건.
 
 | 스위트 | 검증 내용 |
 |---|---|
