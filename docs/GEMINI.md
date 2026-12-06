@@ -206,6 +206,12 @@ MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google
 - `Test run with 64 tests in 6 suites passed`. 62개는 실행되어 통과했고, 실제 API 2개는 키가 없어 skip되었습니다.
 - 5회 연속 실행 모두 통과했습니다.
 - Thread Sanitizer 실행에서도 모두 통과했고 경고는 0건입니다.
+- 후속 수정(테스트 픽스처 동기화):
+  - 모의 서버가 연결을 등록하는 시점은 클라이언트가 `setup`을 보내기 전입니다. 그래서 재연결 테스트가 `server.connection(1)` 직후 `setup`을 읽으면 가끔 비어 있었습니다. 수정 전 트리에서 `LiveInterpreterTests`를 최대 150회 반복하자 `:86`의 handle 검사에서 실패가 재현되었습니다. 이후의 `resumed(sessionKept: true)` 검사는 통과했으므로 제품이 handle을 버린 것은 아닙니다.
+  - 해당 테스트 4개는 이제 `connectionAfterSetup`으로 setup 수신을 기다립니다.
+  - `stop()` 뒤 소켓 닫힘 확인도 비동기 teardown을 기다리도록 바꿨습니다.
+  - 라이브러리 코드는 바꾸지 않았습니다.
+  - 수정 뒤 결과: `LiveInterpreterTests` 300회, 전체 오프라인 스위트 40회, Thread Sanitizer 10회 반복 모두 실패 0건, TSan 경고 0건.
 
 | 스위트 | 검증 내용 |
 |---|---|
@@ -220,7 +226,9 @@ MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google
 - `RealAPITests` 2/2 통과(12.285 s, 기준 `a1bf942`)는 코디네이터가 별도로 실행했습니다.
 - 실서비스 검수 도구 `GeminiLiveQA`의 실행 1회에서 22개 검사가 모두 통과했습니다.
   - 자동 모드 세션 하나에서 "Can we move the delivery to Thursday?"(Samantha) → "네, 오전에만 가능해요."(Yuna) → "Don't ship fifteen units yet."(Samantha)를 보냈습니다. 발화마다 확정 원문과 번역 행이 따로 나왔고, 방향·질문·오전 한정·부정·15가 모두 유지되었습니다.
-  - Decision은 Novara→Novera 교체(`use_01` 0.97)와 도시 이름 Novara 유지(`keep_original` 0.99) 모두 원시 응답 그대로였고, 후보가 없으면 요청 0건이었습니다.
+  - Decision은 두 결과 모두 원시 응답 그대로였고, 후보가 없으면 요청 0건이었습니다.
+    - 철자 단서 문장을 함께 넣은 두 문장 컨텍스트의 Novara→Novera 교체(`use_01` 0.97). WordDecision 클라이언트 단독 결과이며 앱 자동 교정 전체 흐름의 증명은 아닙니다.
+    - 한 문장짜리 도시 이름 Novara 유지(`keep_original` 0.99).
   - 원문·응답·요청 수·시간 그대로의 기록과 재현 방법은 [GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md)에 있습니다. GeminiBridge 라이브러리 코드는 수정이 필요하지 않았습니다.
 
 **4가지 모드 라우팅**(UI가 모드에 따라 LocalKit과 GeminiBridge 중 어디로 보낼지)은 UI 담당이 루트 테스트에서 확인합니다. 이를 위해 `GeminiEndpoint.override`와 loopback 서버 방식을 제공했고, 주입 지점과 인증 방식은 UI 작업자에게 전달했습니다.

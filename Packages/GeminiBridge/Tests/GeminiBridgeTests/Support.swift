@@ -261,6 +261,15 @@ final class MockLiveServer: LiveTransport, @unchecked Sendable {
         await eventually { self.connections.count > index }
         return connections.count > index ? connections[index] : nil
     }
+
+    /// The `index`th connection after the client has sent its `setup` frame. A connection is registered
+    /// here as soon as `connect` returns, and the interpreter sends `setup` afterwards on its own task, so
+    /// reading `setup` right after `connection(_:)` races. Nil if no setup arrives within the timeout.
+    func connectionAfterSetup(_ index: Int) async -> MockConnection? {
+        guard let connection = await connection(index) else { return nil }
+        await eventually { connection.setup != nil }
+        return connection.setup != nil ? connection : nil
+    }
 }
 
 /// Configuration with short timings for tests.
