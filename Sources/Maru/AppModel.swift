@@ -127,6 +127,31 @@ final class AppModel {
         }
         refreshModels()
         Task { await refreshPacks() }
+        if CommandLine.arguments.contains("--demo-captions") { loadDemoCaptions() }
+    }
+
+    /// QA 용 표본 자막 (`--demo-captions`). 메모리에만 있고 실제 인식 결과가 아닙니다.
+    private func loadDemoCaptions() {
+        let store = session.store
+        let a = UUID(), b = UUID(), c = UUID()
+        store.apply(.init(id: a, source: "Good morning. Thanks for coming in today.", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        store.applyTranslation(id: a, revision: 1, text: "좋은 아침입니다. 오늘 와 주셔서 감사합니다.")
+        store.apply(.init(id: b, source: "어제 쿠버네티스 클러스터를 새로 올렸어요.", language: "ko", isFinal: true), engine: .local, fixedLanguage: nil)
+        store.applyTranslation(id: b, revision: 1, text: "I uploaded a new Cubernetis cluster yesterday.")
+        let entries = [DictionaryEntry(canonical: "Kubernetes", variants: ["쿠버네티스"])]
+        let groups = DictionaryMatcher.groups(in: "어제 쿠버네티스 클러스터를 새로 올렸어요.", entries: entries)
+        let applied = DictionaryMatcher.applying(groups.map { ($0, "Kubernetes") }, to: "어제 쿠버네티스 클러스터를 새로 올렸어요.")
+        let after = "I uploaded a new Kubernetes cluster yesterday."
+        store.applyCorrection(id: b, expectedRevision: 1, source: applied.source, segments: applied.segments,
+                              records: applied.corrections.map {
+                                  CorrectionRecord(id: $0.id, original: $0.original, replacement: $0.replacement,
+                                                   occurrences: $0.occurrences,
+                                                   translationBefore: "I uploaded a new Cubernetis cluster yesterday.",
+                                                   translationAfter: after)
+                              }, translation: after)
+        store.apply(.init(id: c, source: "Great, so the migration is", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        store.applyTranslation(id: c, revision: 1, text: "좋아요, 그럼 마이그레이션은")
+        session.report(status: "데모 자막 (실제 인식 아님)")
     }
 
     // MARK: - 세션 조작

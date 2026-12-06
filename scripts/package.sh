@@ -112,6 +112,15 @@ plutil -extract NSMicrophoneUsageDescription raw "$APP/Contents/Info.plist" >/de
   || { echo "오류: NSMicrophoneUsageDescription 누락" >&2; exit 1; }
 codesign -dv "$APP" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Signature|Runtime Version)' || true
 
+say "번들 실행 점검: 깨끗한 환경에서 --self-check (dyld·서명·프레임워크 로드 회귀 감지)"
+if ! env -i HOME="$HOME" PATH=/usr/bin:/bin "$APP/Contents/MacOS/Maru" --self-check > "$DIST/.selfcheck.out" 2>&1; then
+  echo "오류: 번들 실행 실패 — $DIST/.selfcheck.out" >&2
+  sed -n 1,20p "$DIST/.selfcheck.out" >&2
+  exit 3
+fi
+grep -E '^(번들|로컬 모델|언어 팩 \[고품질\])' "$DIST/.selfcheck.out" | sed 's/^/    /'
+rm -f "$DIST/.selfcheck.out"
+
 HASH="$(shasum -a 256 "$APP/Contents/MacOS/Maru" | cut -d' ' -f1)"
 echo "$HASH  Maru.app/Contents/MacOS/Maru" > "$DIST/Maru.sha256"
 say "실행 파일 SHA-256: $HASH"

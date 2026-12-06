@@ -147,12 +147,12 @@ private struct KeySettings: View {
                           systemImage: model.hasKey ? "checkmark.seal.fill" : "key.slash")
                         .foregroundStyle(model.hasKey ? .green : .secondary)
                 }
+                // Return 으로는 저장하지 않습니다 (다른 곳에 치려던 글자가 실수로 키로 저장되지 않도록).
                 SecureField("새 API 키", text: $draft)
-                    .onSubmit(save)
                 HStack {
-                    Button("저장", action: save)
-                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .keyboardShortcut(.defaultAction)
+                    Button("Keychain 에 저장", action: save)
+                        .disabled(draft.trimmingCharacters(in: .whitespaces).count < 20)
+                        .help("버튼을 눌러야만 저장됩니다 (Return 으로는 저장하지 않음)")
                     Button("삭제", role: .destructive) {
                         do { try model.deleteKey(); message = "삭제했습니다." }
                         catch { message = error.localizedDescription }
