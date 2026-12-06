@@ -117,7 +117,7 @@ public struct LocalModelInfo: Sendable, Identifiable {
     public var detail: String {
         switch model {
         case .turbo: "기본값 · 전체 정밀도(F16) · 1.62 GB"
-        case .q5: "q5_0 양자화 · 574 MB · 이 Mac 측정에서 지연이 조금 짧음"
+        case .q5: "q5_0 양자화 · 574 MB · 메모리 약 1 GB 절약"
         }
     }
 

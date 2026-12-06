@@ -86,7 +86,10 @@ final class AppModel {
     var defaultDevice: AudioInputDevice?
     var hasKey = KeychainItem.geminiKey.exists
     var localModel: LocalModel = Preferences.localModel {
-        didSet { Preferences.localModel = localModel }
+        didSet {
+            Preferences.localModel = localModel
+            prewarmIfLocal()
+        }
     }
     var modelStates: [LocalModel: ModelState] = [:]
     var packEnKo: PackState = .checking
@@ -128,6 +131,16 @@ final class AppModel {
         refreshModels()
         Task { await refreshPacks() }
         if CommandLine.arguments.contains("--demo-captions") { loadDemoCaptions() }
+        prewarmIfLocal()
+    }
+
+    /// 로컬 엔진이 선택되어 있으면 시작 전에 모델을 미리 올립니다 (LocalModels.prewarm).
+    /// 새 실행 파일의 첫 로드는 Metal 셰이더 컴파일로 수 초가 걸리므로 시작 버튼 지연을 가립니다.
+    /// 실패해도 무시합니다 — 실제 시작 때 같은 오류가 다시 보고됩니다.
+    func prewarmIfLocal() {
+        guard session.mode == .local, LocalModels.installed(localModel) else { return }
+        let model = localModel
+        Task.detached(priority: .utility) { try? await LocalModels.prewarm(model) }
     }
 
     /// QA 용 표본 자막 (`--demo-captions`). 메모리에만 있고 실제 인식 결과가 아닙니다.
@@ -163,7 +176,10 @@ final class AppModel {
 
     func setMode(_ mode: ProcessingMode) {
         Preferences.mode = mode
-        Task { await session.setMode(mode) }
+        Task {
+            await session.setMode(mode)
+            prewarmIfLocal()
+        }
     }
 
     func setDecision(_ on: Bool) {
@@ -266,6 +282,7 @@ final class AppModel {
             do {
                 try await LocalModels.install(model)
                 self?.modelStates[model] = LocalModels.installed(model) ? .installed : .failed("설치를 확인하지 못했습니다")
+                if model == self?.localModel { self?.prewarmIfLocal() }
             } catch {
                 self?.modelStates[model] = .failed(error.localizedDescription)
             }
