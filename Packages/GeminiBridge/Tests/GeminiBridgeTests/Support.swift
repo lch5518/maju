@@ -130,6 +130,8 @@ final class MockConnection: LiveConnection, @unchecked Sendable {
     private var _sent: [String] = []
     private var _closedByClient = false
     private var dead = false
+    private var _stallSends = false
+    private var stalled: [CheckedContinuation<Void, any Error>] = []
     var autoSetupComplete: Bool
     var resumptionHandle: String?
 
@@ -157,7 +159,20 @@ final class MockConnection: LiveConnection, @unchecked Sendable {
 
     var contextUpdates: [[String: Any]] { sent.compactMap { json($0).dict("contextUpdate") } }
 
+    /// When set, every later send blocks until the client closes the connection (a stalled socket).
+    func stallSends() { lock.withLock { _stallSends = true } }
+
     func send(_ text: String) async throws {
+        if lock.withLock({ _stallSends }) {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let isDead: Bool = lock.withLock {
+                    if dead { return true }
+                    stalled.append(continuation)
+                    return false
+                }
+                if isDead { continuation.resume(throwing: GeminiBridgeError.closed(code: 1006, reason: nil)) }
+            }
+        }
         let isSetup: Bool = try lock.withLock {
             if dead { throw GeminiBridgeError.closed(code: 1006, reason: nil) }
             _sent.append(text)
@@ -174,7 +189,13 @@ final class MockConnection: LiveConnection, @unchecked Sendable {
     func receive() async throws -> LiveFrame { try await queue.next() }
 
     func close() async {
-        lock.withLock { _closedByClient = true; dead = true }
+        let waiting: [CheckedContinuation<Void, any Error>] = lock.withLock {
+            _closedByClient = true
+            dead = true
+            defer { stalled = [] }
+            return stalled
+        }
+        waiting.forEach { $0.resume(throwing: GeminiBridgeError.closed(code: 1000, reason: nil)) }
         queue.finish(GeminiBridgeError.closed(code: 1000, reason: nil))
     }
 

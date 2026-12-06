@@ -267,6 +267,31 @@ final class LoopbackHTTPServer: @unchecked Sendable {
         await interpreter.stop()
     }
 
+    @Test func failedHandshakeIsTypedAndReleasesTheSession() async throws {
+        let server = LoopbackHTTPServer(status: 403, body: #"{"error":{"code":403,"status":"PERMISSION_DENIED"}}"#)
+        let port = try await server.start()
+        defer {
+            GeminiEndpoint.override(live: nil, rest: nil)
+            server.stop()
+        }
+        GeminiEndpoint.override(live: URL(string: "ws://127.0.0.1:\(port)/ws/live"), rest: nil)
+        let interpreter = LiveInterpreter(configuration: fastConfiguration())
+        let recorder = Recorder()
+        await #expect(throws: GeminiBridgeError.authenticationFailed) {
+            try await interpreter.start(key: dummyKey, language: nil, onUpdate: recorder.onUpdate, onStatusChange: recorder.onStatus)
+        }
+        #expect(server.requests.first?.headers["x-goog-api-key"] == dummyKey)
+        #expect(server.requests.first?.line.contains(dummyKey) == false)
+        // Every URLSession-backed connection created so far in this serialized suite has been released.
+        #expect(await eventually { URLSessionLiveConnection.liveInstances.withLock { $0 } == 0 })
+        // Refused TCP connection: typed, retried once, and also released.
+        GeminiEndpoint.override(live: URL(string: "ws://127.0.0.1:1/ws/live"), rest: nil)
+        await #expect(throws: GeminiBridgeError.self) {
+            try await interpreter.start(key: dummyKey, language: nil, onUpdate: { _ in }, onStatus: { _ in })
+        }
+        #expect(await eventually { URLSessionLiveConnection.liveInstances.withLock { $0 } == 0 })
+    }
+
     @Test func realDecisionsRequestAgainstLoopbackServer() async throws {
         let server = LoopbackHTTPServer(status: 200, body: #"{"answers":{"word":{"type":"choice","choice":"use_01","confidence":0.97,"probabilities":{"keep_original":0.03,"use_01":0.97}}},"usage":{"total_input_tokens":80,"total_output_tokens":0,"total_tokens":80}}"#)
         let port = try await server.start()
