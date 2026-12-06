@@ -92,38 +92,60 @@ struct DirectionPicker: View {
     }
 }
 
-/// 현재 네트워크 범위 + 네 가지 범위 전체 표시.
+/// 현재 네트워크 범위. 메인 화면에서는 한 줄로 짧게, 네 범위 비교는 ⓘ 팝오버(또는 설정)에서 봅니다.
 struct ScopeCard: View {
     @Environment(AppModel.self) private var model
-    var showsAll = true
+    /// true 면 네 범위 비교를 카드 안에 펼쳐 보여 줍니다 (설정 화면용).
+    var showsAll = false
+    @ViewState private var showingLegend = false
 
     var body: some View {
         let current = model.scope
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: Theme.scopeSymbol(current))
-                    .font(.title2)
+                    .font(.title3)
                     .foregroundStyle(Theme.scopeTint(current))
-                    .frame(width: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(current.badge) \(current.title)")
-                        .font(.headline)
-                    Text(current.detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+                    .frame(width: 26)
+                Text("\(current.badge) \(current.title)")
+                    .font(.headline)
+                    .fixedSize()
+                Text(current.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
                 if !current.sendsAnything {
                     Pill(text: "키 불필요", symbol: "key.slash", tint: .green)
+                }
+                if !showsAll {
+                    Button {
+                        showingLegend.toggle()
+                    } label: {
+                        Image(systemName: "info.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("네 가지 네트워크 범위 비교")
+                    .popover(isPresented: $showingLegend, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("네트워크 범위").font(.headline)
+                            Text("처리 엔진(로컬/Gemini Live) × 교정 스위치로 정해집니다.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            ScopeLegend(current: current)
+                        }
+                        .padding(14)
+                        .frame(width: 520)
+                    }
                 }
             }
             if showsAll {
                 ScopeLegend(current: current)
             }
         }
-        .padding(12)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 12)
+        .padding(.vertical, showsAll ? 12 : 8)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .contain)
     }
 }
 

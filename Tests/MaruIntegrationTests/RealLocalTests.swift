@@ -124,8 +124,7 @@ struct RealLocalTests {
     @Test("② 교정: 실제 Apple 재번역 + 실제 GeminiBridge(모의 서버) → 같은 자막에 원자적 적용",
           .enabled(if: RealEnv.translatorInstalled))
     func correctionWithRealRetranslation() async throws {
-        let h = try await WireHarness.make(scope: .localWithDecision, translator: MacTranslatorAdapter())
-        defer { h.shutdown() }
+      try await WireHarness.run(scope: .localWithDecision, translator: MacTranslatorAdapter()) { h in
         await h.session.start()
         #expect(await h.speak(0))
         #expect(await h.speak(1))
@@ -139,6 +138,7 @@ struct RealLocalTests {
         #expect(c.translation.contains("Kubernetes"))
         #expect(!Lang.containsHangul(c.translation))
         #expect(h.decisionServer.requests.count >= 1)
+      }
     }
 
     @Test("실제 Whisper(turbo) 영어 발화 → 최종 자막 + 실제 번역", .enabled(if: RealEnv.local), .timeLimit(.minutes(3)))
@@ -175,8 +175,9 @@ struct RealLocalTests {
     func realWhisperKoreanWithCorrection() async throws {
         let server = MockDecisionServer()
         let rest = try await server.start()
-        GeminiEndpoint.override(live: nil, rest: rest)
-        defer { GeminiEndpoint.override(live: nil, rest: nil); server.stop() }
+        defer { server.stop() }
+        // Live 칸은 닫힌 루프백 포트, Decision 은 모의 서버 (공개 엔드포인트로는 아무것도 나가지 않음)
+        try await Endpoints.exclusive(live: nil, rest: rest) {
 
         var samples = try await Speech.synthesize("오늘 쿠버네티스 클러스터를 새로 올렸습니다.", language: "ko-KR")
         samples += [Float](repeating: 0, count: 16_000 * 2)
@@ -211,6 +212,7 @@ struct RealLocalTests {
             #expect(joined.contains("Kubernetes"))
             #expect(finals.contains { !$0.corrections.isEmpty })
             for r in server.requests { #expect(r.json["model"] as? String == "gemini-decision-1") }
+        }
         }
     }
 }
