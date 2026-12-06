@@ -15,14 +15,19 @@ enum MaruMain {
 struct MaruApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @ViewState private var model = AppModel()
+    /// 데모에서는 메뉴 막대 아이콘을 넣지 않습니다 (사용자가 실행 중인 앱 아이콘과 헷갈리지 않도록).
+    @ViewState private var showsMenuBarExtra = !LaunchOptions.current.isDemo
+
+    private static let demo = LaunchOptions.current.demo
 
     var body: some Scene {
         Window("마루 통역", id: WindowID.main) {
             MainView()
+                .demoPresenter()
                 .environment(model)
-                .frame(minWidth: 820, minHeight: 600)
+                .frame(minWidth: 520, minHeight: 460)
         }
-        .defaultSize(width: 980, height: 720)
+        .defaultSize(Self.demo?.mainSize ?? CGSize(width: 980, height: 720))
         .commands { MaruCommands(model: model) }
 
         // 항상 위에 떠 있는 자막 창.
@@ -34,14 +39,16 @@ struct MaruApp: App {
         .windowStyle(.plain)
         .windowResizability(.contentMinSize)
         .windowBackgroundDragBehavior(.enabled)
-        .defaultSize(width: 760, height: 220)
-        .defaultWindowPlacement { _, context in
+        .defaultSize(Self.demo?.overlaySize ?? CGSize(width: 820, height: 260))
+        .defaultWindowPlacement { content, context in
             let screen = context.defaultDisplay.visibleRect
-            return WindowPlacement(CGPoint(x: screen.midX - 380, y: screen.maxY - 260))
+            let size = content.sizeThatFits(.unspecified)
+            let width = max(size.width, Self.demo?.overlaySize?.width ?? 820)
+            return WindowPlacement(CGPoint(x: screen.midX - width / 2, y: screen.maxY - 300))
         }
         .restorationBehavior(.disabled)
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $showsMenuBarExtra) {
             MenuBarView()
                 .environment(model)
         } label: {
@@ -62,20 +69,66 @@ enum WindowID {
     static let captions = "captions"
 }
 
+/// 메뉴 명령: 모든 주요 선택을 키보드로 바꿀 수 있습니다.
 struct MaruCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Commands {
         CommandMenu("통역") {
             Button(model.isRunning ? "정지" : "시작") { model.toggle() }
                 .keyboardShortcut(.return, modifiers: .command)
+                .disabled(model.session.phase == .stopping)
             Divider()
-            Button("자막 창 보기") { openWindow(id: WindowID.captions) }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
-            Button("자막 지우기") { model.session.clearCaptions() }
+            Section("방향") {
+                directionItem(.auto, key: "1")
+                directionItem(.enToKo, key: "2")
+                directionItem(.koToEn, key: "3")
+            }
+            Divider()
+            Section("처리 엔진") {
+                Toggle("로컬 (이 Mac)", isOn: Binding(get: { model.session.mode == .local },
+                                                    set: { if $0 { model.setMode(.local) } }))
+                Toggle("Gemini Live", isOn: Binding(get: { model.session.mode == .live },
+                                                   set: { if $0 { model.setMode(.live) } }))
+            }
+            Toggle("Gemini 교정", isOn: Binding(get: { model.session.decisionEnabled },
+                                              set: { model.setDecision($0) }))
+                .disabled(!model.hasKey)
+            Divider()
+            Button(model.overlayOpen ? "자막 창 닫기" : "자막 창 보기") {
+                if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+            Button("자막 지우기") { model.clearCaptions() }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
+                .disabled(model.session.store.captions.isEmpty)
         }
+        CommandGroup(after: .toolbar) {
+            Button("자막 글자 크게") { model.adjustCaptionScale(by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(model.captionScale >= AppModel.scaleRange.upperBound)
+            Button("자막 글자 작게") { model.adjustCaptionScale(by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(model.captionScale <= AppModel.scaleRange.lowerBound)
+            Button("자막 글자 기본 크기") { model.captionScale = 1 }
+                .keyboardShortcut("0", modifiers: .command)
+            Divider()
+            Button("자막 창 글자 크게") { model.adjustOverlayScale(by: 1) }
+                .keyboardShortcut("+", modifiers: [.command, .option])
+                .disabled(model.overlayScale >= AppModel.scaleRange.upperBound)
+            Button("자막 창 글자 작게") { model.adjustOverlayScale(by: -1) }
+                .keyboardShortcut("-", modifiers: [.command, .option])
+                .disabled(model.overlayScale <= AppModel.scaleRange.lowerBound)
+            Divider()
+        }
+    }
+
+    private func directionItem(_ d: Direction, key: KeyEquivalent) -> some View {
+        Toggle(DirectionChoice.title(d), isOn: Binding(get: { model.session.direction == d },
+                                                       set: { if $0 { model.setDirection(d) } }))
+            .keyboardShortcut(key, modifiers: .command)
     }
 }
 
@@ -84,6 +137,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `swift run` 처럼 번들 없이 실행해도 일반 앱처럼 보이게 합니다.
         if Bundle.main.bundleIdentifier == nil {
             NSApp.setActivationPolicy(.regular)
+        }
+        if let demo = LaunchOptions.current.demo {
+            // 데모는 다른 앱의 포커스를 빼앗지 않고, 요청한 모양만 이 프로세스에 적용합니다.
+            switch demo.appearance {
+            case .light: NSApp.appearance = NSAppearance(named: .aqua)
+            case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+            case .system: break
+            }
+            return
         }
         NSApp.activate()
     }
