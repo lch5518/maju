@@ -148,7 +148,6 @@ private struct KeySettings: View {
                         .foregroundStyle(model.hasKey ? .green : .secondary)
                 }
                 SecureField("새 API 키", text: $draft)
-                    .textContentType(.password)
                     .onSubmit(save)
                 HStack {
                     Button("저장", action: save)

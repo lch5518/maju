@@ -18,6 +18,9 @@ cd "$ROOT"
 DIST="${MARU_DIST:-$ROOT/dist}"
 APP="$DIST/Maru.app"
 IDENTITY="${MARU_SIGN_IDENTITY:--}"
+# ad-hoc 서명은 Team ID 가 없어 Hardened Runtime 라이브러리 검증이 포함 프레임워크를 거부하므로
+# ad-hoc 일 때만 disable-library-validation 이 추가된 entitlements 를 사용합니다.
+if [[ "$IDENTITY" == "-" ]]; then ENTITLEMENTS=scripts/Maru.adhoc.entitlements; else ENTITLEMENTS=scripts/Maru.entitlements; fi
 VERIFY_REPRO=0
 [[ "${1:-}" == "--verify-repro" ]] && VERIFY_REPRO=1
 
@@ -45,24 +48,31 @@ say "릴리스 빌드 (arm64, SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH)"
 BIN="$(build)"
 BIN_DIR="$(dirname "$BIN")"
 
+# 실행 파일 후처리 (번들과 재현성 검사에서 동일하게 사용): 디버그 심볼 제거 + 프레임워크 rpath.
+prepare_binary() {
+  install -m 0755 "$1" "$2"
+  strip -S "$2"
+  if [[ "${3:-0}" == 1 ]] && ! otool -l "$2" | grep -q '@executable_path/../Frameworks'; then
+    install_name_tool -add_rpath '@executable_path/../Frameworks' "$2"
+  fi
+}
+
 say "번들 조립: $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-install -m 0755 "$BIN" "$APP/Contents/MacOS/Maru"
-strip -S "$APP/Contents/MacOS/Maru"
 # 동적 프레임워크 포함 (예: LocalKit 의 whisper.framework 바이너리 타깃)
 FRAMEWORKS=()
 while IFS= read -r -d '' fw; do FRAMEWORKS+=("$fw"); done \
   < <(find "$BIN_DIR" -maxdepth 1 -name '*.framework' -print0 | sort -z)
+HAS_FW=0
 if (( ${#FRAMEWORKS[@]} )); then
+  HAS_FW=1
   mkdir -p "$APP/Contents/Frameworks"
   for fw in "${FRAMEWORKS[@]}"; do
     ditto --norsrc "$fw" "$APP/Contents/Frameworks/$(basename "$fw")"
   done
-  if ! otool -l "$APP/Contents/MacOS/Maru" | grep -q '@executable_path/../Frameworks'; then
-    install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP/Contents/MacOS/Maru"
-  fi
 fi
+prepare_binary "$BIN" "$APP/Contents/MacOS/Maru" "$HAS_FW"
 # SwiftPM 리소스 번들(있으면)
 find "$BIN_DIR" -maxdepth 1 -name '*.bundle' -print0 | sort -z | while IFS= read -r -d '' b; do
   ditto --norsrc "$b" "$APP/Contents/Resources/$(basename "$b")"
@@ -91,7 +101,7 @@ if [[ -d "$APP/Contents/Frameworks" ]]; then
 fi
 codesign --force --options runtime --timestamp=none \
   --identifier app.maru.Maru \
-  --entitlements scripts/Maru.entitlements \
+  --entitlements "$ENTITLEMENTS" \
   --sign "$IDENTITY" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 
@@ -107,19 +117,19 @@ echo "$HASH  Maru.app/Contents/MacOS/Maru" > "$DIST/Maru.sha256"
 say "실행 파일 SHA-256: $HASH"
 
 if [[ $VERIFY_REPRO == 1 ]]; then
-  say "재현성 확인: 깨끗한 두 번째 빌드"
-  rm -rf .build/arm64-apple-macosx/release
-  BIN2="$(build)"
+  say "재현성 확인: 빌드 산출물을 지우고 처음부터 다시 빌드"
   TMP="$(mktemp -d)"
-  cp "$BIN2" "$TMP/Maru" && strip -S "$TMP/Maru"
-  codesign --force --options runtime --timestamp=none --identifier app.maru.Maru \
-    --entitlements scripts/Maru.entitlements --sign - "$TMP/Maru" 2>/dev/null
-  cp "$APP/Contents/MacOS/Maru" "$TMP/Maru.first"
-  # 번들 서명은 Info.plist 를 봉인하므로 단독 실행 파일은 동일 조건으로 다시 서명해 비교
-  codesign --force --options runtime --timestamp=none --identifier app.maru.Maru \
-    --entitlements scripts/Maru.entitlements --sign - "$TMP/Maru.first" 2>/dev/null
-  H1="$(shasum -a 256 "$TMP/Maru.first" | cut -d' ' -f1)"
-  H2="$(shasum -a 256 "$TMP/Maru" | cut -d' ' -f1)"
+  # 첫 번째 결과: 번들의 서명된 실행 파일과 같은 처리를 한 단독 사본
+  prepare_binary "$BIN" "$TMP/Maru.1" "$HAS_FW"
+  rm -rf "$BIN_DIR" "$ROOT/.build/out/Intermediates.noindex"
+  BIN2="$(build)"
+  prepare_binary "$BIN2" "$TMP/Maru.2" "$HAS_FW"
+  for f in "$TMP/Maru.1" "$TMP/Maru.2"; do
+    codesign --force --options runtime --timestamp=none --identifier app.maru.Maru \
+      --entitlements "$ENTITLEMENTS" --sign - "$f" 2>/dev/null
+  done
+  H1="$(shasum -a 256 "$TMP/Maru.1" | cut -d' ' -f1)"
+  H2="$(shasum -a 256 "$TMP/Maru.2" | cut -d' ' -f1)"
   rm -rf "$TMP"
   if [[ "$H1" == "$H2" ]]; then say "재현성 OK ($H1)"; else echo "재현성 불일치: $H1 vs $H2" >&2; exit 2; fi
 fi
