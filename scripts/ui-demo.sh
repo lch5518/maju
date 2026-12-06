@@ -16,7 +16,9 @@ if [[ "${MARU_DEMO_REUSE:-0}" == 1 && -x "$APP/Contents/MacOS/Maru" ]]; then
   defaults delete "$DOMAIN" >/dev/null 2>&1 || true
   exec "$APP/Contents/MacOS/Maru" --ui-demo "$@"
 fi
-swift build >/dev/null
+# 실제 SDK 버전(예: 27.2)을 실행 파일에 적어 macOS 27 모양으로 그려지게 합니다 (scripts/sdk-link-flags.sh).
+read -r -a LINK <<<"$(scripts/sdk-link-flags.sh | tr '\n' ' ')"
+swift build "${LINK[@]}" >/dev/null
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 cp .build/debug/Maru "$APP/Contents/MacOS/Maru"

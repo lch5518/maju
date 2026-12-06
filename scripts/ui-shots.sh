@@ -35,7 +35,8 @@ for scene in "${SCENES[@]}"; do
   # 인자 안의 '_' 는 공백으로 바꿔 넘깁니다 (오류 문구용).
   read -r -a argv <<<"$args"
   for i in "${!argv[@]}"; do argv[$i]=${argv[$i]//_/ }; done
-  MARU_DEMO_REUSE=1 scripts/ui-demo.sh "${argv[@]}" >/dev/null 2>&1 &
+  # --demo-activate: 데모를 앞으로 가져와 창을 활성 상태(실제 사용 모양)로 찍습니다. 장면이 끝나면 데모를 끝냅니다.
+  MARU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-activate "${argv[@]}" >/dev/null 2>&1 &
   pid=$!
   sleep "$wait"
   while read -r wid x y w h title; do

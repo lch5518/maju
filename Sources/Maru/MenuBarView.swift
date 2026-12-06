@@ -1,69 +1,177 @@
 import MaruCore
 import SwiftUI
 
-/// 메뉴 막대 창: 시작/정지, 방향, 범위와 그것을 정하는 선택, 최근 자막.
+/// 메뉴 막대 창. 메인 창·설정과 같은 컨트롤을 같은 이름으로 씁니다.
+/// 시작/정지 → 방향 → (처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 → 창 열기.
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
-                Text("마루")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.text)
-                SessionStateView(showsLevel: false)
-                Spacer(minLength: 0)
-            }
+            header
             if model.isDemo || model.showsSampleNotice {
                 Label(model.isDemo ? SampleNotice.demoText : SampleNotice.sampleText, systemImage: "theatermasks")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.demoText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Theme.demoSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .font(.callout)
+                    .foregroundStyle(Theme.textSecondary)
+                    .help(model.isDemo ? SampleNotice.demoHelp : SampleNotice.sampleHelp)
             }
-            StartStopButton(size: .large, fullWidth: true)
-            DirectionChoice(stretch: true, height: 30)
+            StartStopButton(placement: .panel)
+            DirectionPicker(stretch: true)
 
-            VStack(alignment: .leading, spacing: 8) {
-                ScopeSummary(showsLegendButton: false)
-                HStack(spacing: 12) {
-                    ModePicker()
-                    DecisionToggle()
+            VStack(alignment: .leading, spacing: 6) {
+                RowGroup {
+                    PanelRow("처리 엔진") { EnginePicker().labelsHidden().fixedSize() }
+                    Divider()
+                    PanelRow("Gemini 교정") { CorrectionToggle().labelsHidden() }
+                    Divider()
+                    PanelRow("마이크") { MicrophonePicker().labelsHidden().frame(maxWidth: 190) }
                 }
+                ScopeStatement(scope: model.scope)
+                    .font(.callout)
+                    .padding(.horizontal, 4)
             }
-            .padding(10)
-            .background(Theme.scopeTint(model.scope).opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Theme.scopeTint(model.scope).opacity(0.35)))
 
             if let latest = model.session.store.latest {
-                CaptionRow(caption: latest, translationSize: 18, sourceSize: 13, translationLineLimit: 4)
-                    .padding(.vertical, 2)
+                CaptionRow(caption: latest, translationSize: 17, sourceSize: 13, speaker: .inline,
+                           translationLineLimit: 3)
+                    .padding(.horizontal, 4)
             }
             if let error = model.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Rectangle().fill(Theme.separator).frame(height: 1)
-            HStack(spacing: 14) {
-                Button("메인 창") {
+
+            Divider()
+            VStack(spacing: 0) {
+                PanelAction("메인 창 열기") {
                     openWindow(id: WindowID.main)
                     NSApp.activate()
                 }
-                OverlayToggle()
-                SettingsLink { Text("설정…") }
-                Spacer()
-                Button("종료") { NSApp.terminate(nil) }
+                PanelAction(model.overlayOpen ? "자막 창 닫기" : "자막 창 보기", shortcut: "⇧⌘K") {
+                    if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
+                }
+                SettingsLink {
+                    PanelActionLabel(title: "설정…", shortcut: "⌘,")
+                }
+                .buttonStyle(PanelActionStyle())
+                PanelAction("마루 종료", shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
-            .buttonStyle(.borderless)
-            .font(.system(size: 13))
         }
         .padding(14)
-        .frame(width: 380)
+        .frame(width: 360)
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("마루 통역")
+                .font(.headline)
+            Spacer()
+            HStack(spacing: 5) {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 7))
+                    .foregroundStyle(model.isRunning ? Theme.live : Theme.textSecondary.opacity(0.6))
+                    .accessibilityHidden(true)
+                Text(SessionStatus.title(model.session.phase, demo: model.isDemo))
+            }
+            .foregroundStyle(Theme.textSecondary)
+        }
+    }
+}
+
+/// 묶인 설정 줄 (macOS 설정의 그룹 모양: 연한 채움, 줄 사이 구분선).
+struct RowGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+        }
+        .padding(.horizontal, 10)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// 이름은 왼쪽, 컨트롤은 오른쪽.
+struct PanelRow<Control: View>: View {
+    let title: String
+    @ViewBuilder var control: Control
+
+    init(_ title: String, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 12)
+            control
+        }
+        .frame(minHeight: 32)
+    }
+}
+
+/// 메뉴 항목처럼 보이는 창 열기 동작 (마우스를 올리면 강조, 키보드 초점 가능).
+struct PanelAction: View {
+    let title: String
+    var shortcut: String?
+    let action: () -> Void
+
+    init(_ title: String, shortcut: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.shortcut = shortcut
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            PanelActionLabel(title: title, shortcut: shortcut)
+        }
+        .buttonStyle(PanelActionStyle())
+    }
+}
+
+struct PanelActionLabel: View {
+    let title: String
+    var shortcut: String?
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            if let shortcut {
+                Text(shortcut)
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+struct PanelActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PanelActionBody(configuration: configuration)
+    }
+
+    private struct PanelActionBody: View {
+        let configuration: ButtonStyleConfiguration
+        @ViewState private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                .contentShape(Rectangle())
+                .background {
+                    if hovering || configuration.isPressed {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.fill.secondary)
+                    }
+                }
+                .onHover { hovering = $0 }
+        }
     }
 }

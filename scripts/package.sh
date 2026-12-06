@@ -36,8 +36,11 @@ for p in Packages/LocalKit/Package.swift Packages/GeminiBridge/Package.swift; do
   [[ -f "$p" ]] || { echo "오류: $p 가 없습니다. LocalKit/GeminiBridge 브랜치를 먼저 병합하세요." >&2; exit 1; }
 done
 
+# 실행 파일에 실제 SDK 버전을 적습니다 (minos 26.0 유지, sdk = xcrun 이 고른 SDK). scripts/sdk-link-flags.sh 참고.
+read -r -a LINK_FLAGS <<<"$(scripts/sdk-link-flags.sh | tr '\n' ' ')"
+
 build() {
-  swift build -c release --arch arm64 --product Maru \
+  swift build -c release --arch arm64 --product Maru "${LINK_FLAGS[@]}" \
     -Xswiftc -file-prefix-map -Xswiftc "$ROOT=." \
     -Xcc -ffile-prefix-map="$ROOT=." >&2
   echo "$(swift build -c release --arch arm64 --show-bin-path)/Maru"
@@ -106,6 +109,10 @@ codesign --force --options runtime --timestamp=none \
 codesign --verify --strict --verbose=2 "$APP"
 
 say "검증"
+xcrun vtool -show-build "$APP/Contents/MacOS/Maru" | awk '/minos|sdk/ {printf "    %s %s\n", $1, $2}'
+SDK_STAMP="$(xcrun vtool -show-build "$APP/Contents/MacOS/Maru" | awk '$1=="sdk" {print $2}')"
+[[ "$SDK_STAMP" == "$(xcrun --sdk macosx --show-sdk-version)" ]] \
+  || { echo "오류: 실행 파일 SDK($SDK_STAMP)가 사용한 SDK와 다릅니다" >&2; exit 1; }
 codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - | grep -q 'audio-input' \
   || { echo "오류: 마이크 entitlement 누락" >&2; exit 1; }
 plutil -extract NSMicrophoneUsageDescription raw "$APP/Contents/Info.plist" >/dev/null \

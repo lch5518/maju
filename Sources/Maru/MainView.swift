@@ -4,201 +4,206 @@ import MaruEngines
 import SwiftUI
 import Translation
 
-/// 메인 창: 위에 조작 두 줄(시작·방향 / 범위·처리·교정·마이크), 나머지는 모두 자막.
+/// 메인 창.
+/// - 창 툴바(시스템 Liquid Glass): 통역 시작/정지 · 방향 세그먼트 · 자막 창 · 통역 옵션(처리 엔진, Gemini 교정, 마이크).
+///   제목 옆 부제목에 상태(대기 / 통역 중 · 엔진 상태)를 보입니다.
+/// - 내용: 번역을 읽는 면 하나. 준비·오류 안내는 있을 때만 위에 뜹니다.
+/// - 아래 막대: 지금 무엇이 이 Mac 밖으로 나가는지 한 문장과 입력 장치.
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @ViewState private var width: CGFloat = LaunchOptions.current.demo?.mainSize?.width ?? 980
 
     var body: some View {
-        // 창 너비는 GeometryReader 로 잽니다. 내용 폭으로 재면 넘친 내용이 다시 넓은 배치를 고르는 고리가 생깁니다(실측).
-        GeometryReader { geo in
-            content(width: geo.size.width)
-        }
-        .background(Theme.chromeSurface)
-        .task { await model.refreshPacks() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.refreshModels()
-            model.refreshDevices()
-            Task { await model.refreshPacks() }
-        }
-    }
-
-    private func content(width: CGFloat) -> some View {
         let layout = LayoutClass.forWidth(width)
-        let gutter: CGFloat = layout == .compact ? 16 : 20
-        return VStack(spacing: 0) {
-            if model.isDemo || model.showsSampleNotice {
-                SampleNotice()
+        CaptionList(width: width)
+            .scrollEdgeEffectStyle(.hard, for: .bottom)
+            .safeAreaBar(edge: .top) { NoticeStack() }
+            .safeAreaBar(edge: .bottom) { PrivacyBar(layout: layout) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .navigationTitle("마루 통역")
+            .navigationSubtitle(SessionStatus.subtitle(model))
+            .toolbar { MainToolbar(layout: layout) }
+            .toolbar(removing: layout == .compact ? .title : nil)
+            .task { await model.refreshPacks() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.refreshModels()
+                model.refreshDevices()
+                Task { await model.refreshPacks() }
             }
-            ControlBar()
-                .padding(.horizontal, gutter)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
-            DataPathBar(layout: layout)
-                .padding(.horizontal, gutter)
-                .padding(.bottom, 10)
-            NoticeStack()
-                .padding(.horizontal, gutter)
-            Rectangle().fill(Theme.separator).frame(height: 1)
-            CaptionList(width: width)
-        }
-        .frame(width: width)
     }
 }
 
-/// 첫 줄: 시작/정지와 상태, 방향, 자막 창·설정. 한 줄에 다 들어가지 않으면 방향을 다음 줄 전체 폭으로 내립니다.
-private struct ControlBar: View {
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 16) {
-                StartStopButton(size: .large)
-                SessionStateView()
-                Spacer(minLength: 8)
-                DirectionChoice()
-                Spacer(minLength: 8)
-                OverlayToggle()
-                SettingsButton()
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center, spacing: 12) {
-                    StartStopButton(size: .large, showsShortcut: false)
-                    SessionStateView()
-                    Spacer(minLength: 0)
-                    OverlayToggle(iconOnly: true)
-                    SettingsButton(iconOnly: true)
-                }
-                DirectionChoice(stretch: true)
-            }
-        }
-    }
-}
-
-struct SettingsButton: View {
-    var iconOnly = false
-
-    var body: some View {
-        SettingsLink {
-            if iconOnly {
-                Image(systemName: "gearshape")
-            } else {
-                Label("설정", systemImage: "gearshape")
-            }
-        }
-        .help("설정 (⌘,)")
-        .accessibilityLabel("설정")
-    }
-}
-
-/// 둘째 줄: 지금 무엇이 이 Mac 밖으로 나가는지(범위)와, 그것을 정하는 독립 선택들.
-private struct DataPathBar: View {
-    @Environment(AppModel.self) private var model
+/// 창 툴바. 항목은 시스템이 유리 묶음으로 그립니다.
+/// 좁은 창(최소 520pt)에서도 시작/정지와 세 방향이 툴바에 그대로 남도록 방향 이름을 줄이고 창 제목을 숨깁니다.
+struct MainToolbar: ToolbarContent {
     let layout: LayoutClass
 
-    var body: some View {
-        let tint = Theme.scopeTint(model.scope)
-        Group {
-            if layout == .wide {
-                HStack(alignment: .center, spacing: 16) {
-                    ScopeSummary()
-                    controls
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    ScopeSummary()
-                    controls
-                }
-            }
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            StartStopButton(placement: .toolbar)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(tint.opacity(0.35)))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("처리와 네트워크 범위")
-    }
+        // 강조 버튼은 자체가 유리라서 공용 유리 바탕 위에 겹치지 않게 따로 둡니다.
+        .sharedBackgroundVisibility(.hidden)
 
-    private var controls: some View {
-        FlowLayout(spacing: 16, lineSpacing: 8) {
-            InlineLabeled(title: "처리") { ModePicker() }
-            DecisionToggle()
-            InlineLabeled(title: "마이크") { MicrophonePicker(maxWidth: layout == .compact ? 220 : 280) }
+        ToolbarItem(placement: .principal) {
+            DirectionPicker(short: layout == .compact)
         }
-        .fixedSize(horizontal: layout == .wide, vertical: true)
+
+        ToolbarItemGroup(placement: .primaryAction) {
+            OverlayToggle()
+            InterpreterOptionsMenu()
+        }
     }
 }
 
-/// 데모·표본 자막 표시. 실제 인식과 헷갈리지 않도록 자막이 남아 있는 동안 계속 보입니다.
-/// 자세한 격리 범위는 도움말(마우스를 올리면)과 docs/UI-REVIEW.md 에 둡니다.
-struct SampleNotice: View {
+/// 아래 막대: 개인정보 한 문장(범위 이름과 정확한 문구) + 네 범위 비교 버튼 + 입력 장치와 레벨.
+struct PrivacyBar: View {
+    @Environment(AppModel.self) private var model
+    let layout: LayoutClass
+    @ViewState private var showingScopes = false
+
+    var body: some View {
+        Group {
+            if layout == .compact {
+                VStack(alignment: .leading, spacing: 6) {
+                    statement
+                    InputIndicator()
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    statement
+                    Spacer(minLength: 0)
+                    InputIndicator()
+                        .layoutPriority(-1)
+                }
+            }
+        }
+        .padding(.horizontal, layout == .compact ? 20 : 32)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var statement: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            ScopeStatement(scope: model.scope)
+            Button {
+                showingScopes.toggle()
+            } label: {
+                Image(systemName: "info.circle")
+            }
+            .buttonStyle(.borderless)
+            .help("네 가지 네트워크 범위 비교")
+            .accessibilityLabel("네 가지 네트워크 범위 비교")
+            .popover(isPresented: $showingScopes, arrowEdge: .top) {
+                ScopeComparison(current: model.scope)
+            }
+        }
+    }
+}
+
+/// 지금(또는 시작하면) 듣는 입력 장치. 통역 중에는 입력 레벨이 함께 보입니다. 바꾸는 곳은 통역 옵션과 설정입니다.
+struct InputIndicator: View {
     @Environment(AppModel.self) private var model
 
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: model.microphoneSymbol)
+                .accessibilityHidden(true)
+            Text(model.microphoneName)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if model.isRunning {
+                LevelMeter(level: model.session.inputLevel, active: true)
+                    .frame(width: 56)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            }
+        }
+        .foregroundStyle(Theme.textSecondary)
+        .help(model.microphoneRoute.map { "입력 경로: \($0)" } ?? "마이크")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("마이크, \(model.microphoneName)")
+    }
+}
+
+/// 데모·표본 자막 표시 문구. 실제 인식과 헷갈리지 않도록 자막이 남아 있는 동안 계속 보입니다.
+/// 자세한 격리 범위는 도움말(마우스를 올리면)과 docs/UI-REVIEW.md 에 둡니다.
+enum SampleNotice {
     static let demoText = "화면 미리보기 · 합성 자막 · 마이크 꺼짐"
     static let demoHelp = "--ui-demo: 합성 대본과 합성 입력만 씁니다. 마이크, 음성 인식, 번역, 네트워크, Keychain 을 쓰지 않고 설정을 저장하지 않습니다."
     static let sampleText = "표본 자막 · 실제 인식 결과 아님"
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "theatermasks")
-                .accessibilityHidden(true)
-            Text(model.isDemo ? Self.demoText : Self.sampleText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
-            if !model.isDemo {
-                Button("표본 지우기") { model.clearSampleCaptions() }
-                    .help("표본 자막만 지웁니다. 실제 통역 자막은 그대로 둡니다.")
-                    .buttonStyle(.borderless)
-            }
-        }
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(Theme.demoText)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.demoSurface)
-        .help(model.isDemo ? Self.demoHelp : "--demo-captions 로 넣은 표본입니다. 표본을 지우면 이 표시도 사라집니다.")
-        .accessibilityElement(children: .combine)
-    }
+    static let sampleHelp = "--demo-captions 로 넣은 표본입니다. 표본을 지우면 이 표시도 사라집니다."
 }
 
-/// 준비 항목과 오류. 있을 때만 자리를 차지합니다.
+/// 위쪽 안내: 오류, 시작 전 준비 항목, 데모·표본 표시. 있을 때만 자리를 차지하고 자막 위에 유리로 뜹니다.
 private struct NoticeStack: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let blockers = model.blockers
         let error = model.errorMessage
-        if !blockers.isEmpty || error != nil {
-            VStack(spacing: 6) {
-                if let error {
-                    ErrorBanner(message: error) { model.dismissError() }
+        let sample = model.isDemo || model.showsSampleNotice
+        if !blockers.isEmpty || error != nil || sample {
+            GlassEffectContainer(spacing: 6) {
+                VStack(spacing: 6) {
+                    if let error {
+                        NoticeRow(symbol: "exclamationmark.triangle.fill", tint: Theme.danger, text: error,
+                                  accessibilityPrefix: "오류") {
+                            Button("닫기") { model.dismissError() }
+                        }
+                    }
+                    ForEach(blockers) { BlockerRow(blocker: $0) }
+                    if sample {
+                        NoticeRow(symbol: "theatermasks", tint: Theme.textSecondary,
+                                  text: model.isDemo ? SampleNotice.demoText : SampleNotice.sampleText,
+                                  compact: true) {
+                            if !model.isDemo {
+                                Button("표본 지우기") { model.clearSampleCaptions() }
+                                    .help("표본 자막만 지웁니다. 실제 통역 자막은 그대로 둡니다.")
+                            }
+                        }
+                        .help(model.isDemo ? SampleNotice.demoHelp : SampleNotice.sampleHelp)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                ForEach(blockers) { BlockerRow(blocker: $0) }
             }
-            .padding(.bottom, 10)
+            .frame(maxWidth: CaptionMetrics.readingWidth)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity)
         }
     }
 }
 
-struct ErrorBanner: View {
-    let message: String
-    let dismiss: () -> Void
+/// 안내 한 줄: 의미 색 기호 + 문장 + 동작 버튼. 유리 면(투명도 줄이기에서는 불투명 면).
+struct NoticeRow<Action: View>: View {
+    let symbol: String
+    let tint: Color
+    let text: String
+    var accessibilityPrefix: String?
+    /// 내용 폭만 차지하는 작은 알약 모양 (데모·표본 표시).
+    var compact = false
+    @ViewBuilder var action: Action
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Theme.danger)
-                .accessibilityLabel("오류")
-            Text(message)
-                .foregroundStyle(Theme.text)
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 8 : 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .frame(width: compact ? nil : 18)
+                .accessibilityLabel(accessibilityPrefix ?? "")
+                .accessibilityHidden(accessibilityPrefix == nil)
+            Text(text)
+                .foregroundStyle(compact ? Theme.textSecondary : Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button("닫기", action: dismiss)
+                .frame(maxWidth: compact ? nil : .infinity, alignment: .leading)
+            action
         }
-        .font(.system(size: 13))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.danger.opacity(0.4)))
+        .font(compact ? .callout : .body)
+        .padding(.horizontal, compact ? 12 : 14)
+        .padding(.vertical, compact ? 6 : 9)
+        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 16 : 14, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -208,23 +213,9 @@ struct BlockerRow: View {
     let blocker: AppModel.Blocker
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol)
-                .foregroundStyle(blocker == .microphone ? Theme.danger : Theme.warning)
-                .frame(width: 18)
-                .accessibilityHidden(true)
-            Text(message)
-                .foregroundStyle(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        NoticeRow(symbol: symbol, tint: blocker == .microphone ? Theme.danger : Theme.warning, text: message) {
             action
         }
-        .font(.system(size: 13))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Theme.warning.opacity(0.09), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.warning.opacity(0.35)))
-        .accessibilityElement(children: .contain)
     }
 
     private var symbol: String {
@@ -239,8 +230,8 @@ struct BlockerRow: View {
     private var message: String {
         switch blocker {
         case .model(let m): "로컬 모델이 필요합니다: \(LocalModelInfo(m).title)"
-        case .key: "이 범위는 Gemini API 키가 필요합니다. 완전 로컬(①)은 키 없이 동작합니다."
-        case .packs: "Apple 번역 언어 팩(영어·한국어)을 내려받아야 이 Mac 에서 번역할 수 있습니다."
+        case .key: "이 범위는 Gemini API 키가 필요합니다. 완전 로컬은 키 없이 동작합니다."
+        case .packs: "Apple 번역 언어 팩(영어·한국어)을 내려받아야 이 Mac에서 번역할 수 있습니다."
         case .microphone: "마이크 권한이 꺼져 있습니다."
         }
     }
@@ -266,7 +257,7 @@ struct ModelInstallButton: View {
     var body: some View {
         switch model.modelStates[model_] ?? .unknown {
         case .installed:
-            Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.scopeTint(.localOnly))
+            Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
         case .installing:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
@@ -297,7 +288,7 @@ struct PackDownloadButton: View {
                 ProgressView().controlSize(.small)
                 Text("언어 팩 준비 중…").foregroundStyle(Theme.textSecondary)
             } else if model.packsReady {
-                Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.scopeTint(.localOnly))
+                Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
             } else {
                 if let failure { Text(failure).foregroundStyle(Theme.danger).lineLimit(1) }
                 Button("언어 팩 내려받기") { begin() }

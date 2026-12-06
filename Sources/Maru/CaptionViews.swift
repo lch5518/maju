@@ -15,6 +15,8 @@ struct CaptionPresentation: Equatable {
     }
 
     let stage: Stage
+    /// 말한 쪽: "영어" / "한국어"
+    let speaker: String
     /// "영어 → 한국어"
     let direction: String
     /// 번역 또는 자리 표시 문구.
@@ -36,6 +38,7 @@ struct CaptionPresentation: Equatable {
         } else {
             stage = .final
         }
+        speaker = Lang.displayName(c.sourceLanguage)
         direction = "\(Lang.displayName(c.sourceLanguage)) → \(Lang.displayName(c.targetLanguage))"
         if let failure {
             translation = "번역하지 못했습니다 (\(failure))"
@@ -66,36 +69,26 @@ struct CaptionPresentation: Equatable {
     }
 }
 
-/// 자막 색. 메인 창은 밝은/어두운 모양을 따르고, 항상 위 자막 창은 늘 어두운 바탕을 씁니다.
-struct CaptionPalette {
-    var text: Color
-    var secondary: Color
-    var english: Color
-    var korean: Color
-    var correction: Color
-    var danger: Color
-
-    static let standard = CaptionPalette(text: Theme.text, secondary: Theme.textSecondary,
-                                         english: Theme.english, korean: Theme.korean,
-                                         correction: Theme.correction, danger: Theme.danger)
-    /// 검은 반투명 바탕(약 #141414) 위 고정 색. 모두 7:1 이상.
-    static let overlay = CaptionPalette(text: .white, secondary: Color(white: 0.8),
-                                        english: Color(red: 0.55, green: 0.70, blue: 1.0),
-                                        korean: Color(red: 0.36, green: 0.86, blue: 0.70),
-                                        correction: Color(red: 1.0, green: 0.74, blue: 0.35),
-                                        danger: Color(red: 1.0, green: 0.55, blue: 0.5))
-
-    func language(_ code: String) -> Color { code == Lang.korean ? korean : english }
+/// 말한 쪽 표시("영어", "한국어")를 어디에 둘지.
+enum SpeakerPlacement: Equatable {
+    /// 넓은 창: 왼쪽 여백 열. 이어 말한 자막은 빈 열로 정렬만 맞춥니다.
+    case margin(shown: Bool)
+    /// 좁은 창: 말하는 쪽이 바뀔 때만 번역 위에.
+    case above(shown: Bool)
+    /// 자막 창·메뉴 막대 창: 원문 앞에 짧게.
+    case inline
 }
 
-/// 한 자막: 번역은 크게, 원문은 작게. 왼쪽 막대와 "영어 → 한국어" 표시는 말한 쪽 언어입니다.
-/// 인식 중이면 막대가 속이 빈 모양이 되고 원문 뒤에 "인식 중"이 붙습니다. 글자 크기와 배치는 최종이 되어도 그대로입니다.
+/// 한 자막: 번역(크게, 주된 글자) → 원문(작게, 보조색). 말한 쪽은 대화 차례를 묶는 데만 씁니다.
+/// - 인식 중: 번역이 보조색이고 원문 뒤에 강조색 "인식 중…"이 붙습니다. 글자 크기와 배치는 최종이 되어도 그대로입니다.
+/// - 교정: 바뀐 단어는 강조색 밑줄(눌러서 전/후 보기), 원문 뒤에 "교정 N건" 버튼.
+/// - 실패: 빨간 기호와 문구. 앞서 받은 중간 번역을 최종처럼 보이지 않습니다.
 struct CaptionRow: View {
     let caption: Caption
     var translationSize: CGFloat = 28
     var sourceSize: CGFloat = 15
-    var palette: CaptionPalette = .standard
-    /// 이전 자막을 덜 두드러지게 (글자색만 보조색으로, 흐리게 하지 않음).
+    var speaker: SpeakerPlacement = .above(shown: true)
+    /// 자막 창의 이전 자막: 글자색만 보조색으로 (흐리게 하지 않음).
     var recedes = false
     var showsSource = true
     var translationLineLimit: Int?
@@ -104,9 +97,22 @@ struct CaptionRow: View {
 
     var body: some View {
         let p = CaptionPresentation(caption)
-        HStack(alignment: .top, spacing: 12) {
-            languageBar(p)
-            VStack(alignment: .leading, spacing: max(4, sourceSize * 0.35)) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if case .margin(let shown) = speaker {
+                Group {
+                    if shown {
+                        speakerLabel(p)
+                    } else {
+                        Color.clear.frame(height: 1).accessibilityHidden(true)
+                    }
+                }
+                .frame(width: CaptionMetrics.speakerColumn, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: max(4, sourceSize * 0.38)) {
+                if case .above(true) = speaker {
+                    speakerLabel(p)
+                        .padding(.bottom, 2)
+                }
                 translationText(p)
                 if showsSource { sourceLine(p) }
             }
@@ -120,49 +126,52 @@ struct CaptionRow: View {
         .accessibilityLabel(p.accessibilitySummary)
     }
 
-    private func languageBar(_ p: CaptionPresentation) -> some View {
-        let color = palette.language(caption.sourceLanguage)
-        return RoundedRectangle(cornerRadius: 2, style: .continuous)
-            .fill(p.stage == .listening ? Color.clear : color)
-            .overlay {
-                if p.stage == .listening {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                }
-            }
-            .frame(width: 4)
-            .padding(.vertical, 3)
+    private var labelSize: CGFloat { CaptionMetrics.labelSize(source: sourceSize) }
+
+    private func speakerLabel(_ p: CaptionPresentation) -> some View {
+        Text(p.speaker)
+            .font(.system(size: labelSize, weight: .semibold))
+            .foregroundStyle(Theme.textSecondary)
+            .lineLimit(1)
+            .fixedSize()
             .accessibilityHidden(true)
     }
 
     private func translationText(_ p: CaptionPresentation) -> some View {
-        let color: Color = if p.isPlaceholder {
-            if case .failed = p.stage { palette.danger } else { palette.secondary }
-        } else if recedes {
-            palette.secondary
+        let failed: Bool = if case .failed = p.stage { true } else { false }
+        let color: Color = if failed {
+            Theme.danger
+        } else if p.isPlaceholder || recedes || p.stage == .listening {
+            Theme.textSecondary
         } else {
-            palette.text
+            Theme.text
         }
-        return Text(p.translation)
-            .font(.system(size: translationSize, weight: .semibold))
-            .lineSpacing(CaptionMetrics.lineSpacing(translationSize))
-            .foregroundStyle(color)
-            .opacity(p.stage == .listening && !p.isPlaceholder ? 0.86 : 1)
-            .lineLimit(translationLineLimit)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if failed {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: translationSize * 0.7))
+                    .foregroundStyle(Theme.danger)
+                    .accessibilityHidden(true)
+            }
+            Text(p.translation)
+                .font(.system(size: translationSize, weight: .medium))
+                .lineSpacing(CaptionMetrics.lineSpacing(translationSize))
+                .foregroundStyle(color)
+                .lineLimit(translationLineLimit)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func sourceLine(_ p: CaptionPresentation) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(p.direction)
-                .font(.system(size: max(11, sourceSize * 0.8), weight: .semibold))
-                .foregroundStyle(palette.language(caption.sourceLanguage))
-                .fixedSize()
+            if speaker == .inline {
+                speakerLabel(p)
+            }
             Text(sourceWithState(p))
                 .font(.system(size: sourceSize))
-                .foregroundStyle(palette.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(CaptionMetrics.lineSpacing(sourceSize) * 0.6)
                 .fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { url in
@@ -175,18 +184,18 @@ struct CaptionRow: View {
                     ProgressView().controlSize(.mini)
                     Text("교정 확인 중")
                 }
-                .font(.system(size: max(11, sourceSize * 0.8)))
-                .foregroundStyle(palette.secondary)
+                .font(.system(size: labelSize))
+                .foregroundStyle(Theme.textSecondary)
                 .fixedSize()
                 .help("Gemini 교정 확인 중 (그동안 원문을 그대로 둡니다)")
             }
             if p.correctionCount > 0 {
                 Button { showingCorrections = true } label: {
-                    Label("교정 \(p.correctionCount)건", systemImage: "checkmark.seal.fill")
-                        .font(.system(size: max(11, sourceSize * 0.8), weight: .semibold))
-                        .foregroundStyle(palette.correction)
+                    Label("교정 \(p.correctionCount)건", systemImage: "checkmark.seal")
+                        .font(.system(size: labelSize, weight: .medium))
                 }
                 .buttonStyle(.borderless)
+                .foregroundStyle(.tint)
                 .fixedSize()
                 .help("사전 교정 전/후 보기")
                 .accessibilityLabel("사전 교정 \(p.correctionCount)건, 교정 전후 보기")
@@ -197,7 +206,7 @@ struct CaptionRow: View {
         }
     }
 
-    /// 원문(교정된 단어는 밑줄·강조색 링크) + 상태 문구. 한 덩어리로 줄바꿈되어 상태가 늘 끝에 붙습니다.
+    /// 원문(교정된 단어는 강조색 밑줄 링크) + 상태 문구. 한 덩어리로 줄바꿈되어 상태가 늘 끝에 붙습니다.
     private func sourceWithState(_ p: CaptionPresentation) -> AttributedString {
         var out = AttributedString()
         for segment in caption.segments {
@@ -208,13 +217,14 @@ struct CaptionRow: View {
                 var a = AttributedString(s)
                 a.link = URL(string: "maru-fix://\(id.uuidString)")
                 a.underlineStyle = .single
-                a.foregroundColor = palette.correction
+                a.foregroundColor = Theme.accent
                 out += a
             }
         }
         if let state = p.stateLabel {
-            var tag = AttributedString("  · \(state)…")
-            tag.font = .system(size: max(11, sourceSize * 0.8), weight: .medium)
+            var tag = AttributedString("  \(state)…")
+            tag.font = .system(size: labelSize, weight: .semibold)
+            tag.foregroundColor = Theme.accent
             out += tag
         }
         return out
@@ -239,18 +249,18 @@ struct CorrectionDetail: View {
                         Text(record.original).strikethrough().foregroundStyle(Theme.textSecondary)
                         Image(systemName: "arrow.right").foregroundStyle(Theme.textSecondary)
                             .accessibilityLabel("에서")
-                        Text(record.replacement).fontWeight(.semibold).foregroundStyle(Theme.correction)
+                        Text(record.replacement).fontWeight(.semibold).foregroundStyle(.tint)
                         if record.occurrences > 1 {
                             Text("\(record.occurrences)곳").font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                         GridRow {
-                            Text("교정 전 번역").font(.caption).foregroundStyle(Theme.textSecondary)
+                            Text("교정 전 번역").foregroundStyle(Theme.textSecondary)
                             Text(record.translationBefore.isEmpty ? "—" : record.translationBefore)
                         }
                         GridRow {
-                            Text("교정 후 번역").font(.caption).foregroundStyle(Theme.textSecondary)
+                            Text("교정 후 번역").foregroundStyle(Theme.textSecondary)
                             Text(record.translationAfter)
                         }
                     }
@@ -258,7 +268,7 @@ struct CorrectionDetail: View {
                 }
             }
             Text("Gemini 가 사전 후보 중에서 고른 표준형입니다. 일치한 부분만 바꾸고 이 Mac 에서 다시 번역했습니다.")
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -293,13 +303,11 @@ struct ScrollFollow: Equatable {
 }
 
 /// 맨 아래를 보고 있으면 새 내용을 따라가고, 위로 올려 읽는 중이면 끌어내리지 않는 스크롤 영역.
-/// 따라가지 않는 동안에는 "최신 자막으로" 버튼(⌘↓)을 보여 줍니다. 메인 창과 자막 창이 같이 씁니다.
+/// 따라가지 않는 동안에는 "최신 자막으로" 유리 버튼(⌘↓)이 내용 위에 뜹니다. 메인 창과 자막 창이 같이 씁니다.
 struct FollowingScrollView<Content: View>: View {
     var startAtTop = false
     /// 내용이 짧을 때 아래에 붙일지 (자막 창). 메인 창은 위에서부터 채웁니다.
     var shortContentAtBottom = false
-    var buttonFill: Color = Theme.text
-    var buttonForeground: Color = Theme.readingSurface
     var showsReturnButton = true
     @ViewBuilder var content: Content
 
@@ -327,18 +335,16 @@ struct FollowingScrollView<Content: View>: View {
                 position.scrollTo(edge: .top)
             }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .overlay(alignment: .bottom) {
             if showsReturnButton, !following {
                 Button {
                     following = true
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { position.scrollTo(edge: .bottom) }
                 } label: {
                     Label("최신 자막으로", systemImage: "arrow.down")
-                        .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 30)
                 }
-                .buttonStyle(FilledButtonStyle(fill: buttonFill, foreground: buttonForeground, radius: 15))
+                .buttonStyle(.glass)
+                .controlSize(.large)
                 .keyboardShortcut(.downArrow, modifiers: [.command])
                 .padding(12)
                 .help("새 자막을 다시 따라갑니다 (⌘↓)")
@@ -347,33 +353,33 @@ struct FollowingScrollView<Content: View>: View {
     }
 }
 
-/// 메인 창 자막 목록.
+/// 메인 창 자막 목록. 같은 사람이 이어 말한 자막은 가깝게 묶고, 말하는 쪽이 바뀌면 간격을 넓히고 말한 쪽을 표시합니다.
 struct CaptionList: View {
     @Environment(AppModel.self) private var model
     let width: CGFloat
 
     var body: some View {
         let captions = model.session.store.captions
+        let layout = LayoutClass.forWidth(width)
         let tSize = CaptionMetrics.translationSize(width: width, scale: model.captionScale)
         let sSize = CaptionMetrics.sourceSize(translation: tSize)
-        let gutter: CGFloat = width < 600 ? 16 : 28
+        let gutter: CGFloat = layout == .compact ? 20 : 32
         FollowingScrollView(startAtTop: model.options.demo?.startScrolledUp == true,
                             showsReturnButton: !captions.isEmpty) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(captions) { caption in
-                    CaptionRow(caption: caption, translationSize: tSize, sourceSize: sSize)
-                        .padding(.vertical, max(10, tSize * 0.42))
+                ForEach(Array(captions.enumerated()), id: \.element.id) { index, caption in
+                    let turnStart = index == 0 || captions[index - 1].sourceLanguage != caption.sourceLanguage
+                    CaptionRow(caption: caption, translationSize: tSize, sourceSize: sSize,
+                               speaker: layout == .compact ? .above(shown: turnStart) : .margin(shown: turnStart))
+                        .padding(.top, index == 0 ? 0
+                                 : (turnStart ? CaptionMetrics.turnSpacing(tSize) : CaptionMetrics.groupSpacing(tSize)))
                         .id(caption.id)
-                    if caption.id != captions.last?.id {
-                        Rectangle().fill(Theme.separator).frame(height: 1)
-                            .accessibilityHidden(true)
-                    }
                 }
             }
             .frame(maxWidth: CaptionMetrics.readingWidth, alignment: .leading)
             .padding(.horizontal, gutter)
-            .padding(.top, 8)
-            .padding(.bottom, 56)
+            .padding(.top, 20)
+            .padding(.bottom, 28)
             .frame(maxWidth: .infinity)
         }
         .overlay {
@@ -383,37 +389,27 @@ struct CaptionList: View {
     }
 }
 
-/// 자막이 없을 때: 지금 상태에서 할 일만 짧게 적습니다.
+/// 자막이 없을 때: 지금 상태에서 할 일만 짧게 적습니다 (시스템 빈 화면 구성).
 struct EmptyCaptions: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: model.isRunning ? "waveform" : "person.2.wave.2")
-                .font(.system(size: 36, weight: .regular))
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityHidden(true)
-            Text(model.isRunning ? "듣고 있습니다" : "통역 시작(⌘↩)을 누른 뒤 말하세요")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Theme.text)
+        ContentUnavailableView {
+            Label(model.isRunning ? "듣고 있습니다" : "통역 시작(⌘↩)을 누른 뒤 말하세요",
+                  systemImage: model.isRunning ? "waveform" : "person.2.wave.2")
+        } description: {
             Text(Self.hint(model.session.direction))
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.textSecondary)
             if !model.isRunning {
-                Text("번역은 크게, 원문은 작게 표시합니다 · 대화 내용과 오디오는 저장하지 않습니다")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.textSecondary)
+                Text("대화 내용과 오디오는 저장하지 않습니다.")
             }
         }
-        .multilineTextAlignment(.center)
-        .padding(24)
     }
 
     static func hint(_ d: Direction) -> String {
         switch d {
-        case .auto: "자동 감지: 영어와 한국어를 모두 듣고 상대 언어로 번역합니다"
-        case .enToKo: "영어로 말하면 한국어로 번역합니다"
-        case .koToEn: "한국어로 말하면 영어로 번역합니다"
+        case .auto: "자동 감지: 영어와 한국어를 모두 듣고 상대 언어로 번역합니다."
+        case .enToKo: "영어로 말하면 한국어로 번역합니다."
+        case .koToEn: "한국어로 말하면 영어로 번역합니다."
         }
     }
 }

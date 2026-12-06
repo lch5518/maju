@@ -25,6 +25,7 @@ struct CaptionPresentationTests {
         #expect(p.translation == "좋아요, 그럼")
         #expect(!p.isPlaceholder)
         #expect(p.direction == "영어 → 한국어")
+        #expect(p.speaker == "영어")
     }
 
     @Test("최종 + 번역 완료: 상태 문구 없음")
@@ -79,11 +80,18 @@ struct CaptionPresentationTests {
 @MainActor
 @Suite("범위 표시")
 struct ScopeTextTests {
-    @Test("② 문구는 범위 한 줄에 그대로 들어감")
+    @Test("② 문구는 개인정보 한 문장에 그대로 들어감 (번호 없이 이름: 문구)")
     func scopeTwo() {
         let line = ScopeText.line(.localWithDecision)
-        #expect(line == "② 로컬 + Gemini 교정 · 음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송")
+        #expect(line == "로컬 + Gemini 교정: 음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송")
         #expect(line.hasSuffix(NetworkScope.localWithDecision.detail))
+        #expect(!line.contains("②"))
+    }
+
+    @Test("범위마다 전송 내용 설명이 서로 다르고, 완전 로컬은 전송 없음")
+    func sent() {
+        #expect(Set(NetworkScope.allCases.map(ScopeText.sent)).count == 4)
+        #expect(ScopeText.sent(.localOnly).hasPrefix("전송: 없음"))
     }
 
     @Test("네 범위 모두 서로 다른 한 줄")
@@ -97,14 +105,17 @@ struct ScopeTextTests {
         #expect(DirectionChoice.title(.enToKo) == "영어 → 한국어")
         #expect(DirectionChoice.title(.koToEn) == "한국어 → 영어")
         #expect(Set(Direction.allCases.map(DirectionChoice.shortcut)) == ["⌘1", "⌘2", "⌘3"])
+        // 좁은 창의 줄인 이름도 셋이 서로 다름.
+        #expect(Set(Direction.allCases.map(DirectionChoice.shortTitle)) == ["자동", "영 → 한", "한 → 영"])
     }
 
-    @Test("상태 이름: 데모에서는 실행 중 상태에 (데모)가 붙음")
+    @Test("상태 이름: 데모에서는 실행 중 상태에 (데모)가 붙음. 시작/정지 이름은 모든 창에서 같음")
     func stateTitles() {
-        #expect(SessionStateView.title(.idle, demo: false) == "대기")
-        #expect(SessionStateView.title(.running, demo: false) == "통역 중")
-        #expect(SessionStateView.title(.running, demo: true) == "통역 중 (데모)")
-        #expect(StartStopButton.title(.running) == "정지")
+        #expect(SessionStatus.title(.idle, demo: false) == "대기")
+        #expect(SessionStatus.title(.running, demo: false) == "통역 중")
+        #expect(SessionStatus.title(.running, demo: true) == "통역 중 (데모)")
+        #expect(StartStopButton.title(.idle) == "통역 시작")
+        #expect(StartStopButton.title(.running) == "통역 정지")
     }
 }
 

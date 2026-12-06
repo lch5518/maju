@@ -7,65 +7,75 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("일반", systemImage: "slider.horizontal.3") { GeneralSettings() }
+            Tab("일반", systemImage: "gearshape") { GeneralSettings() }
             Tab("로컬 모델", systemImage: "cpu") { ModelSettings() }
             Tab("언어 팩", systemImage: "character.bubble") { PackSettings() }
             Tab("Gemini", systemImage: "key") { KeySettings() }
             Tab("이름 사전", systemImage: "character.book.closed") { DictionarySettings() }
-            Tab("개인정보", systemImage: "lock.shield") { PrivacySettings() }
+            Tab("개인정보", systemImage: "hand.raised") { PrivacySettings() }
         }
-        .frame(width: 680, height: 600)
+        .frame(width: 640, height: 580)
     }
 }
 
 // MARK: - 일반
 
-/// 데모에서는 설정 화면의 설치·키 상태가 합성 값임을 밝힙니다.
+/// 데모에서는 설정 화면의 설치·키 상태가 합성 값임을 밝힙니다 (데모일 때만).
 private struct DemoSettingsNote: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if model.isDemo {
-            Label("데모 모드: 아래 설치·키 상태는 합성 값이며, 바꾼 설정은 메모리에만 남습니다.", systemImage: "theatermasks")
-                .font(.callout)
-                .foregroundStyle(Theme.demoText)
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.demoSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            Section {
+                Label("화면 미리보기: 설치·키 상태는 합성 값이고, 바꾼 설정은 메모리에만 남습니다.", systemImage: "theatermasks")
+                    .foregroundStyle(Theme.textSecondary)
+            }
         }
     }
 }
 
 private struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
+    @ViewState private var showingScopes = false
 
     var body: some View {
         Form {
             DemoSettingsNote()
             Section {
-                LabeledContent("방향") {
-                    Picker("방향", selection: Binding(get: { model.session.direction }, set: { model.setDirection($0) })) {
-                        ForEach(Direction.allCases) { d in Text(DirectionChoice.title(d)).tag(d) }
+                LabeledContent("방향") { DirectionPicker() }
+                EnginePicker()
+                CorrectionToggle()
+                LabeledContent {
+                    Button {
+                        showingScopes.toggle()
+                    } label: {
+                        Image(systemName: "info.circle")
                     }
-                    .labelsHidden()
-                    .pickerStyle(.radioGroup)
+                    .buttonStyle(.borderless)
+                    .help("네 가지 네트워크 범위 비교")
+                    .accessibilityLabel("네 가지 네트워크 범위 비교")
+                    .popover(isPresented: $showingScopes, arrowEdge: .trailing) {
+                        ScopeComparison(current: model.scope)
+                    }
+                } label: {
+                    Text("네트워크 범위")
+                    Text(ScopeText.line(model.scope))
                 }
-                LabeledContent("처리 엔진") { ModePicker() }
-                LabeledContent("Gemini 교정") { DecisionToggle().labelsHidden() }
-                ScopeLegend(current: model.scope)
-                    .padding(.vertical, 4)
             } header: {
-                Text("통역과 네트워크 범위")
+                Text("통역")
             } footer: {
-                Text("방향, 처리 엔진, Gemini 교정, 마이크는 서로 독립된 선택입니다. 범위는 처리 엔진과 교정의 조합으로 정해집니다.")
+                Text("방향, 처리 엔진, Gemini 교정, 마이크는 서로 독립된 선택입니다. 네트워크 범위는 처리 엔진과 Gemini 교정의 조합으로 정해집니다.")
+                    .foregroundStyle(Theme.textSecondary)
             }
-            Section("마이크") {
-                LabeledContent("입력 장치") { MicrophonePicker(maxWidth: 300) }
+            Section {
+                MicrophonePicker()
                 if let route = model.microphoneRoute {
                     LabeledContent("입력 경로", value: route)
                 }
-                Text("선택한 장치 하나의 스트림을 16 kHz 모노 Float32 로 변환해 현재 엔진에 순서대로 보냅니다. 장치가 분리되면 기본 마이크로 다시 연결합니다.")
-                    .font(.caption)
+            } header: {
+                Text("입력")
+            } footer: {
+                Text("선택한 장치 하나의 소리를 16 kHz 모노로 바꿔 현재 엔진에 보냅니다. 장치가 분리되면 기본 마이크로 다시 연결합니다.")
                     .foregroundStyle(Theme.textSecondary)
             }
             Section {
@@ -76,7 +86,8 @@ private struct GeneralSettings: View {
             } header: {
                 Text("자막 글자 크기")
             } footer: {
-                Text("자막 창은 항상 다른 창 위에 표시됩니다 (⇧⌘K). 메인 창 자막은 창 너비에 맞춰 커지고 여기서 정한 배율을 곱합니다.")
+                Text("메인 창 자막은 창 너비에 맞춰 커지고 여기서 정한 배율을 곱합니다. 자막 창은 늘 다른 창 위에 뜹니다 (⇧⌘K).")
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .formStyle(.grouped)
@@ -97,6 +108,7 @@ private struct ScaleRow: View {
                     .accessibilityValue("\(Int((value * 100).rounded()))%")
                 Text("\(Int((value * 100).rounded()))%")
                     .monospacedDigit()
+                    .foregroundStyle(Theme.textSecondary)
                     .frame(width: 44, alignment: .trailing)
                 Button("기본") { value = 1 }
                     .disabled(value == 1)
@@ -172,7 +184,7 @@ private struct PackSettings: View {
             } header: {
                 Text("Apple 번역 언어 팩")
             } footer: {
-                Text("로컬 처리(①②)의 번역과, 교정 후 재번역(②④)은 이 Mac 의 Apple 번역으로 이뤄집니다. 내려받기는 macOS 시스템 창에서 진행되며, 상태는 실제 시스템 값을 그대로 보여 줍니다.")
+                Text("처리 엔진이 로컬일 때의 번역과 Gemini 교정 뒤 재번역은 이 Mac의 Apple 번역으로 이뤄집니다. 내려받기는 macOS 시스템 창에서 진행되며, 상태는 실제 시스템 값을 그대로 보여 줍니다.")
             }
         }
         .formStyle(.grouped)
@@ -181,7 +193,7 @@ private struct PackSettings: View {
 
     private func packLabel(_ s: PackState) -> some View {
         Label(s.label, systemImage: s.isInstalled ? "checkmark.circle.fill" : (s == .checking ? "clock" : "arrow.down.circle"))
-            .foregroundStyle(s.isInstalled ? Theme.scopeTint(.localOnly) : (s == .unsupported ? Theme.danger : Theme.warning))
+            .foregroundStyle(s.isInstalled ? Theme.success : (s == .unsupported ? Theme.danger : Theme.warning))
     }
 }
 
@@ -204,7 +216,7 @@ private struct KeySettings: View {
                     } else {
                         Label(model.hasKey ? "Keychain 에 저장됨" : "저장된 키 없음",
                               systemImage: model.hasKey ? "checkmark.seal.fill" : "key.slash")
-                            .foregroundStyle(model.hasKey ? Theme.scopeTint(.localOnly) : Theme.textSecondary)
+                            .foregroundStyle(model.hasKey ? Theme.success : Theme.textSecondary)
                     }
                 }
                 // Return 으로는 저장하지 않습니다 (다른 곳에 치려던 글자가 실수로 키로 저장되지 않도록).
@@ -226,7 +238,7 @@ private struct KeySettings: View {
             } header: {
                 Text("Gemini API 키")
             } footer: {
-                Text("키는 이 Mac 의 로그인 Keychain(항목 이름 “Maru – Gemini API 키”)에만 저장되며 화면·로그에 다시 표시하지 않습니다. ③④ 범위와 교정(②④)에만 쓰이고, 로컬 전용(①)은 키 없이 동작합니다.")
+                Text("키는 이 Mac 의 로그인 Keychain(항목 이름 “Maru – Gemini API 키”)에만 저장되며 화면·로그에 다시 표시하지 않습니다. Gemini Live와 Gemini 교정에만 쓰이고, 완전 로컬은 키 없이 동작합니다.")
             }
         }
         .formStyle(.grouped)
@@ -252,7 +264,7 @@ private struct DictionarySettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("짧은 이름·용어를 표준형과 자주 틀리는 변형으로 등록합니다. 최종 원문에 변형이 보이면 그 후보만 Gemini 에 물어(②④) 채택될 때만 해당 부분을 바꿉니다.")
+            Text("짧은 이름·용어를 표준형과 자주 틀리는 변형으로 등록합니다. Gemini 교정이 켜져 있으면, 최종 원문에 변형이 보일 때 그 후보만 Gemini에 물어 채택될 때만 해당 부분을 바꿉니다.")
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -314,22 +326,20 @@ private struct DictionarySettings: View {
 // MARK: - 개인정보
 
 private struct PrivacySettings: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         Form {
-            Section("네 가지 네트워크 범위") {
+            Section {
                 ForEach(NetworkScope.allCases) { s in
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: Theme.scopeSymbol(s))
-                            .foregroundStyle(Theme.scopeTint(s))
-                            .frame(width: 22)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(s.badge) \(s.title)").fontWeight(.medium)
-                            Text(s.detail).font(.callout).foregroundStyle(Theme.textSecondary)
-                            Text(sentDescription(s)).font(.caption).foregroundStyle(Theme.textSecondary)
-                        }
-                    }
+                    ScopeRow(scope: s, current: model.scope, showsSent: true)
+                        .padding(.vertical, 2)
                 }
+            } header: {
+                Text("네트워크 범위")
+            } footer: {
+                Text("체크 표시가 현재 범위입니다. 일반 탭의 처리 엔진과 Gemini 교정으로 바꿉니다.")
+                    .foregroundStyle(Theme.textSecondary)
             }
             Section("저장하지 않는 것") {
                 Label("대화 기록(원문·번역)은 메모리에만 있고 파일로 저장하지 않습니다", systemImage: "doc.badge.ellipsis")
@@ -344,14 +354,5 @@ private struct PrivacySettings: View {
             }
         }
         .formStyle(.grouped)
-    }
-
-    private func sentDescription(_ s: NetworkScope) -> String {
-        switch s {
-        case .localOnly: "전송: 없음 · 키: 불필요"
-        case .localWithDecision: "전송: 사전 후보가 있는 최종 문장 일부(최대 \(DecisionLimits.maxContextCharacters)자) + 후보 표준형 · 오디오는 전송 안 함"
-        case .live: "전송: 마이크 오디오(16 kHz 모노) · 교정 텍스트 없음"
-        case .liveWithDecision: "전송: 마이크 오디오 + 교정용 문장 일부와 후보"
-        }
     }
 }

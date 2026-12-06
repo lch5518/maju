@@ -4,63 +4,39 @@ import MaruCore
 import MaruEngines
 import SwiftUI
 
+// 모든 창(메인 창 툴바, 메뉴 막대 창, 자막 창, 설정)이 같이 쓰는 컨트롤.
+// 같은 선택에는 어디서나 같은 이름과 같은 종류의 컨트롤을 씁니다.
+//   방향 → 세그먼트 · 처리 엔진 → 팝업 메뉴 · Gemini 교정 → 스위치 · 마이크 → 팝업 메뉴 · 시작/정지 → 강조 버튼
+
 // MARK: - 시작/정지
 
-/// 채워진 버튼 모양. 눌림은 색 농도로만 보여 주어 배치가 흔들리지 않습니다.
-struct FilledButtonStyle: ButtonStyle {
-    var fill: Color
-    var foreground: Color
-    var radius: CGFloat = 10
-    @Environment(\.isEnabled) private var isEnabled
+/// 컨트롤이 놓이는 곳. 크기만 달라지고 이름·기호·색은 같습니다.
+enum ControlPlacement { case toolbar, panel }
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(foreground)
-            .background(fill.opacity(configuration.isPressed ? 0.8 : 1),
-                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-/// 연속 통역 시작/정지. 대기 중에는 청록, 통역 중에는 빨강으로 상태와 동작을 함께 보여 줍니다.
+/// 연속 통역 시작/정지. 대기 중에는 시스템 강조색, 통역 중에는 시스템 빨강(녹음 중과 같은 의미)입니다.
 struct StartStopButton: View {
-    enum Size { case large, regular }
     @Environment(AppModel.self) private var model
-    var size: Size = .large
-    var showsShortcut = true
-    var fullWidth = false
+    var placement: ControlPlacement = .toolbar
 
     var body: some View {
         let phase = model.session.phase
         let running = model.isRunning
         Button { model.toggle() } label: {
-            HStack(spacing: 8) {
-                ZStack {
-                    if phase == .starting || phase == .stopping {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: running ? "stop.fill" : "mic.fill")
-                    }
-                }
-                .frame(width: 18)
+            Label {
                 Text(Self.title(phase))
-                    .fontWeight(.semibold)
-                if showsShortcut {
-                    Text("⌘↩")
-                        .font(.system(size: 12, weight: .medium))
-                        .opacity(0.85)
-                        .accessibilityHidden(true)
+            } icon: {
+                if phase == .starting || phase == .stopping {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: running ? "stop.fill" : "mic.fill")
                 }
             }
-            .font(.system(size: size == .large ? 15 : 13))
-            .padding(.horizontal, size == .large ? 16 : 12)
-            .frame(minWidth: size == .large ? 150 : 96,
-                   maxWidth: fullWidth ? .infinity : nil,
-                   minHeight: size == .large ? 40 : 30)
+            .labelStyle(.titleAndIcon)
+            .frame(maxWidth: placement == .panel ? .infinity : nil)
         }
-        .buttonStyle(FilledButtonStyle(fill: running ? Theme.live : Theme.accent,
-                                       foreground: running ? Theme.onLive : Theme.onAccent))
+        .buttonStyle(.glassProminent)
+        .tint(running ? Theme.live : Theme.accent)
+        .controlSize(placement == .panel ? .large : .regular)
         .disabled(phase == .stopping)
         .help("연속 통역 시작/정지 (⌘↩)")
         .accessibilityLabel(running ? "통역 정지" : "통역 시작")
@@ -71,46 +47,14 @@ struct StartStopButton: View {
         switch phase {
         case .idle: "통역 시작"
         case .starting: "시작 중…"
-        case .running: "정지"
+        case .running: "통역 정지"
         case .stopping: "정지 중…"
         }
     }
 }
 
-/// 시작 버튼 옆 상태: 대기 / 통역 중 + 엔진 상태 문구 + 입력 레벨.
-struct SessionStateView: View {
-    @Environment(AppModel.self) private var model
-    var showsLevel = true
-
-    var body: some View {
-        let s = model.session
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(s.phase == .running ? Theme.live : Theme.textSecondary.opacity(0.5))
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Text(Self.title(s.phase, demo: model.isDemo))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-            }
-            if let status = s.status, s.phase != .idle {
-                Text(status)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(status)
-            }
-            if showsLevel, s.phase == .running {
-                LevelMeter(level: s.inputLevel, active: true)
-                    .frame(width: 96)
-            }
-        }
-        .frame(minWidth: 96, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
+/// 세션 상태 이름: 대기 / 시작 중 / 통역 중 / 정지 중. 데모에서는 실행 중 상태에 "(데모)"를 붙입니다.
+enum SessionStatus {
     static func title(_ phase: InterpreterSession.Phase, demo: Bool) -> String {
         let base: String = switch phase {
         case .idle: "대기"
@@ -120,55 +64,35 @@ struct SessionStateView: View {
         }
         return demo && phase != .idle ? "\(base) (데모)" : base
     }
+
+    /// 창 부제목: 상태와 (실행 중이면) 엔진 상태 문구.
+    @MainActor
+    static func subtitle(_ model: AppModel) -> String {
+        let s = model.session
+        let title = Self.title(s.phase, demo: model.isDemo)
+        if let status = s.status, s.phase != .idle { return "\(title) · \(status)" }
+        return title
+    }
 }
 
 // MARK: - 방향
 
-/// 통역 방향: 자동 감지 / 영어 → 한국어 / 한국어 → 영어.
-/// 선택한 칸은 글자색과 바탕을 뒤집어(검정 바탕 흰 글자, 어두운 모양에서는 반대) 멀리서도 보이게 합니다.
-struct DirectionChoice: View {
-    @Environment(AppModel.self) private var model
-    var stretch = false
-    var height: CGFloat = 34
-
-    var body: some View {
-        let current = model.session.direction
-        HStack(spacing: 3) {
-            ForEach(Direction.allCases) { d in
-                let selected = current == d
-                Button { model.setDirection(d) } label: {
-                    Text(Self.title(d))
-                        .font(.system(size: 14, weight: selected ? .semibold : .medium))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: stretch ? .infinity : nil, minHeight: height)
-                        .foregroundStyle(selected ? Theme.readingSurface : Theme.text)
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.text)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("\(Self.help(d)) (\(Self.shortcut(d)))")
-                .accessibilityLabel(d.label)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
-                .accessibilityHint(Self.help(d))
-            }
-        }
-        .padding(3)
-        .background(Theme.track, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("통역 방향")
-    }
-
+/// 방향 이름과 단축키.
+enum DirectionChoice {
     static func title(_ d: Direction) -> String {
         switch d {
         case .auto: "자동 감지"
         case .enToKo: "영어 → 한국어"
         case .koToEn: "한국어 → 영어"
+        }
+    }
+
+    /// 좁은 창에서 쓰는 이름 (접근성 이름은 전체 이름 그대로).
+    static func shortTitle(_ d: Direction) -> String {
+        switch d {
+        case .auto: "자동"
+        case .enToKo: "영 → 한"
+        case .koToEn: "한 → 영"
         }
     }
 
@@ -189,199 +113,236 @@ struct DirectionChoice: View {
     }
 }
 
-// MARK: - 처리 엔진 · 교정 · 마이크 (네 선택은 서로 독립)
-
-/// 처리 엔진(로컬/Gemini Live) 선택 — 교정 토글과 독립.
-struct ModePicker: View {
+/// 통역 방향 세그먼트: 자동 감지 / 영어 → 한국어 / 한국어 → 영어 (⌘1/⌘2/⌘3).
+struct DirectionPicker: View {
     @Environment(AppModel.self) private var model
+    var short = false
+    var stretch = false
 
     var body: some View {
-        Picker("처리", selection: Binding(get: { model.session.mode }, set: { model.setMode($0) })) {
-            Text("로컬 (이 Mac)").tag(ProcessingMode.local)
-            Text("Gemini Live").tag(ProcessingMode.live)
+        Picker("통역 방향", selection: Binding(get: { model.session.direction }, set: { model.setDirection($0) })) {
+            ForEach(Direction.allCases) { d in
+                Text(short ? DirectionChoice.shortTitle(d) : DirectionChoice.title(d))
+                    .accessibilityLabel(d.label)
+                    .tag(d)
+            }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .fixedSize()
-        .help("로컬: 음성을 이 Mac에서만 처리 (키 불필요) · Gemini Live: 음성을 Google로 전송")
-        .accessibilityLabel("처리 엔진")
+        .fixedSize(horizontal: !stretch, vertical: false)
+        .help("통역 방향 · 자동 감지 ⌘1 · 영어 → 한국어 ⌘2 · 한국어 → 영어 ⌘3")
+        .accessibilityLabel("통역 방향")
     }
 }
 
-/// Gemini 교정(Decision) 토글 — 처리 엔진과 독립.
-struct DecisionToggle: View {
+// MARK: - 처리 엔진 · 교정 · 마이크 (네 선택은 서로 독립)
+
+enum EngineChoice {
+    static func title(_ m: ProcessingMode) -> String { m.label }
+    static let help = "로컬: 음성을 이 Mac에서만 처리 (키 불필요) · Gemini Live: 음성을 Google로 전송"
+}
+
+/// 처리 엔진 팝업: 로컬 (이 Mac) / Gemini Live. 교정 스위치와 독립입니다.
+struct EnginePicker: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Toggle(isOn: Binding(get: { model.session.decisionEnabled }, set: { model.setDecision($0) })) {
-            Text("Gemini 교정")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.text)
+        Picker("처리 엔진", selection: Binding(get: { model.session.mode }, set: { model.setMode($0) })) {
+            ForEach(ProcessingMode.allCases) { m in
+                Text(EngineChoice.title(m)).tag(m)
+            }
         }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .fixedSize()
-        .disabled(!model.hasKey)
-        .help(model.hasKey
-              ? "사전에 있는 이름 후보만 Gemini 에 물어 교정합니다"
-              : "Gemini API 키를 저장하면 켤 수 있습니다 (설정 › Gemini)")
+        .pickerStyle(.menu)
+        .help(EngineChoice.help)
     }
 }
 
-/// 마이크 선택 (실제 경로는 도움말에). 데모에서는 합성 입력임을 그대로 표시합니다.
+/// Gemini 교정 스위치. 처리 엔진과 독립이고, 키가 저장되어 있어야 켤 수 있습니다.
+struct CorrectionToggle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Toggle("Gemini 교정", isOn: Binding(get: { model.session.decisionEnabled }, set: { model.setDecision($0) }))
+            .toggleStyle(.switch)
+            .disabled(!model.hasKey)
+            .help(Self.help(hasKey: model.hasKey))
+    }
+
+    static func help(hasKey: Bool) -> String {
+        hasKey ? "사전에 있는 이름 후보만 Gemini 에 물어 교정합니다"
+            : "Gemini API 키를 저장하면 켤 수 있습니다 (설정 › Gemini)"
+    }
+}
+
+/// 마이크 팝업. 데모에서는 합성 입력 하나만 보이고 고를 수 없습니다(마이크를 열지 않음).
 struct MicrophonePicker: View {
     @Environment(AppModel.self) private var model
-    var maxWidth: CGFloat = 230
+
+    var body: some View {
+        Picker("마이크", selection: Binding(get: { model.selectedDeviceUID }, set: { model.selectDevice($0) })) {
+            MicrophoneOptions()
+        }
+        .pickerStyle(.menu)
+        .disabled(model.isDemo)
+        .help(model.microphoneRoute.map { "입력 경로: \($0)" } ?? "마이크 선택")
+    }
+}
+
+/// 마이크 선택지 (팝업과 툴바 메뉴가 같이 씀).
+struct MicrophoneOptions: View {
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         if model.isDemo {
-            Label(model.microphoneName, systemImage: model.microphoneSymbol)
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .help(model.microphoneRoute ?? "")
+            Text(model.microphoneName).tag(model.selectedDeviceUID)
         } else {
-            Picker(selection: Binding(get: { model.selectedDeviceUID }, set: { model.selectDevice($0) })) {
-                Text("시스템 기본값" + (model.defaultDevice.map { " (\($0.name))" } ?? ""))
-                    .tag(String?.none)
-                if !model.devices.isEmpty { Divider() }
-                ForEach(model.devices) { d in
-                    Text(d.name).tag(Optional(d.id))
-                }
-                if let uid = model.selectedDeviceUID, !model.devices.contains(where: { $0.id == uid }) {
-                    Text("연결 안 됨 (저장된 장치)").tag(Optional(uid))
-                }
-            } label: {
-                Label("마이크", systemImage: model.microphoneSymbol)
+            Text("시스템 기본값" + (model.defaultDevice.map { " (\($0.name))" } ?? ""))
+                .tag(String?.none)
+            if !model.devices.isEmpty { Divider() }
+            ForEach(model.devices) { d in
+                Text(d.name).tag(Optional(d.id))
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(maxWidth: maxWidth)
-            .help(model.microphoneRoute.map { "입력 경로: \($0)" } ?? "마이크 선택")
-            .accessibilityLabel("마이크")
+            if let uid = model.selectedDeviceUID, !model.devices.contains(where: { $0.id == uid }) {
+                Text("연결 안 됨 (저장된 장치)").tag(Optional(uid))
+            }
         }
     }
 }
 
-/// 짧은 이름표 + 컨트롤.
-struct InlineLabeled<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
+/// 메인 창 툴바의 "통역 옵션" 메뉴: 처리 엔진, Gemini 교정, 마이크, 설정.
+/// 메뉴 막대의 "통역" 메뉴와 같은 이름을 씁니다.
+struct InterpreterOptionsMenu: View {
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityHidden(true)
-            content
+        Menu {
+            Picker("처리 엔진", selection: Binding(get: { model.session.mode }, set: { model.setMode($0) })) {
+                ForEach(ProcessingMode.allCases) { m in
+                    Text(EngineChoice.title(m)).tag(m)
+                }
+            }
+            .pickerStyle(.inline)
+            Section {
+                Toggle("Gemini 교정", isOn: Binding(get: { model.session.decisionEnabled }, set: { model.setDecision($0) }))
+                    .disabled(!model.hasKey)
+                if !model.hasKey {
+                    Text("Gemini API 키가 있어야 켤 수 있습니다")
+                }
+            }
+            Section {
+                Picker("마이크", selection: Binding(get: { model.selectedDeviceUID }, set: { model.selectDevice($0) })) {
+                    MicrophoneOptions()
+                }
+                .pickerStyle(.menu)
+                .disabled(model.isDemo)
+            }
+            Section {
+                SettingsLink { Text("설정…") }
+            }
+        } label: {
+            Label("통역 옵션", systemImage: "slider.horizontal.3")
         }
+        .help("통역 옵션: 처리 엔진, Gemini 교정, 마이크")
+        .accessibilityLabel("통역 옵션")
     }
 }
 
 // MARK: - 네트워크 범위
 
 enum ScopeText {
-    /// 화면과 VoiceOver 에 쓰는 한 줄. 범위 문구(`detail`)는 그대로 씁니다.
+    /// 화면과 VoiceOver 에 쓰는 한 문장. 범위 문구(`detail`)는 그대로 씁니다.
     static func line(_ scope: NetworkScope) -> String {
-        "\(scope.badge) \(scope.title) · \(scope.detail)"
+        "\(scope.title): \(scope.detail)"
     }
-}
 
-/// 현재 범위 한 줄: 번호·이름(굵게) + 정확한 범위 문구. 좁으면 문구가 다음 줄로 넘어가며 잘리지 않습니다.
-struct ScopeSummary: View {
-    @Environment(AppModel.self) private var model
-    var showsLegendButton = true
-    @ViewState private var showingLegend = false
-
-    var body: some View {
-        let s = model.scope
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: Theme.scopeSymbol(s))
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.scopeTint(s))
-                .frame(width: 18)
-                .accessibilityHidden(true)
-            Text("\(Text("\(s.badge) \(s.title)").fontWeight(.semibold).foregroundStyle(Theme.text))   \(Text(s.detail).foregroundStyle(Theme.textSecondary))")
-                .font(.system(size: 13))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("네트워크 범위 \(ScopeText.line(s))")
-            if showsLegendButton {
-                Button {
-                    showingLegend.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 14))
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help("네 가지 네트워크 범위 비교")
-                .accessibilityLabel("네 가지 네트워크 범위 비교")
-                .popover(isPresented: $showingLegend, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("네트워크 범위").font(.headline)
-                        Text("처리 엔진(로컬/Gemini Live)과 Gemini 교정 스위치의 조합으로 정해집니다.")
-                            .font(.callout)
-                            .foregroundStyle(Theme.textSecondary)
-                        ScopeLegend(current: s)
-                    }
-                    .padding(16)
-                    .frame(width: 540)
-                }
-            }
+    /// 범위마다 실제로 전송되는 것 (설정 › 개인정보).
+    static func sent(_ s: NetworkScope) -> String {
+        switch s {
+        case .localOnly: "전송: 없음 · 키: 불필요"
+        case .localWithDecision: "전송: 사전 후보가 있는 최종 문장 일부(최대 \(DecisionLimits.maxContextCharacters)자)와 후보 표준형 · 오디오는 전송 안 함"
+        case .live: "전송: 마이크 오디오(16 kHz 모노) · 교정 텍스트 없음"
+        case .liveWithDecision: "전송: 마이크 오디오, 교정용 문장 일부와 후보"
         }
     }
 }
 
-/// 네 범위 비교. 현재 범위는 테두리와 체크 표시로 구분합니다 (흐리게 처리하지 않음).
-struct ScopeLegend: View {
+/// 개인정보 한 문장: 범위 이름(굵게)과 정확한 범위 문구. 좁으면 줄바꿈하며 자르지 않습니다.
+struct ScopeStatement: View {
+    let scope: NetworkScope
+
+    var body: some View {
+        Label {
+            Text("\(Text(scope.title).fontWeight(.semibold)): \(scope.detail)")
+                .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: Theme.scopeSymbol(scope))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("네트워크 범위, \(ScopeText.line(scope))")
+    }
+}
+
+/// 범위 한 줄 (비교 목록용). 현재 범위는 체크 표시로만 구분하고 흐리게 하지 않습니다.
+struct ScopeRow: View {
+    let scope: NetworkScope
+    let current: NetworkScope
+    var showsSent = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: Theme.scopeSymbol(scope))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(scope.title)
+                    .foregroundStyle(Theme.text)
+                Text(scope.detail)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if showsSent {
+                    Text(ScopeText.sent(scope))
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            if scope == current {
+                Image(systemName: "checkmark")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(scope == current ? [.isSelected] : [])
+    }
+}
+
+/// 네 범위 비교 (팝오버). 범위는 처리 엔진과 Gemini 교정의 조합으로 정해집니다.
+struct ScopeComparison: View {
     let current: NetworkScope
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-            GridRow {
-                cell(.localOnly)
-                cell(.localWithDecision)
-            }
-            GridRow {
-                cell(.live)
-                cell(.liveWithDecision)
-            }
-        }
-    }
-
-    private func cell(_ s: NetworkScope) -> some View {
-        let isCurrent = s == current
-        return HStack(alignment: .top, spacing: 8) {
-            Image(systemName: Theme.scopeSymbol(s))
-                .foregroundStyle(Theme.scopeTint(s))
-                .frame(width: 20)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 4) {
-                    Text("\(s.badge) \(s.title)").fontWeight(.semibold)
-                    if isCurrent {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Theme.scopeTint(s))
-                            .accessibilityLabel("현재 범위")
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("네트워크 범위")
+                .font(.headline)
+            Text("처리 엔진과 Gemini 교정의 조합으로 정해집니다. 툴바의 통역 옵션이나 설정에서 바꿉니다.")
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(NetworkScope.allCases) { s in
+                    ScopeRow(scope: s, current: current)
+                        .padding(.vertical, 8)
+                    if s != NetworkScope.allCases.last { Divider() }
                 }
-                .foregroundStyle(Theme.text)
-                Text(s.detail)
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.system(size: 12))
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(isCurrent ? Theme.scopeTint(s).opacity(0.1) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(isCurrent ? Theme.scopeTint(s) : Theme.separator, lineWidth: isCurrent ? 1.5 : 1))
-        .accessibilityElement(children: .combine)
+        .padding(16)
+        .frame(width: 420)
     }
 }
 
@@ -391,17 +352,12 @@ struct OverlayToggle: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    var iconOnly = false
 
     var body: some View {
         Toggle(isOn: Binding(get: { model.overlayOpen }, set: { on in
             if on { openWindow(id: WindowID.captions) } else { dismissWindow(id: WindowID.captions) }
         })) {
-            if iconOnly {
-                Image(systemName: "pip")
-            } else {
-                Label("자막 창", systemImage: "pip")
-            }
+            Label("자막 창", systemImage: "pip")
         }
         .toggleStyle(.button)
         .help(model.overlayOpen ? "항상 위 자막 창 닫기 (⇧⌘K)" : "항상 위 자막 창 열기 (⇧⌘K)")

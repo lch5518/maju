@@ -24,15 +24,18 @@ struct MaruApp: App {
         Window("마루 통역", id: WindowID.main) {
             MainView()
                 .demoPresenter()
+                .demoAccessibility()
                 .environment(model)
                 .frame(minWidth: 520, minHeight: 460)
         }
+        .windowToolbarStyle(.unified)
         .defaultSize(Self.demo?.mainSize ?? CGSize(width: 980, height: 720))
         .commands { MaruCommands(model: model) }
 
         // 항상 위에 떠 있는 자막 창.
         Window("자막", id: WindowID.captions) {
             OverlayView()
+                .demoAccessibility()
                 .environment(model)
         }
         .windowLevel(.floating)
@@ -50,6 +53,7 @@ struct MaruApp: App {
 
         MenuBarExtra(isInserted: $showsMenuBarExtra) {
             MenuBarView()
+                .demoAccessibility()
                 .environment(model)
         } label: {
             Image(systemName: model.isRunning ? "waveform.circle.fill" : "waveform.circle")
@@ -59,6 +63,7 @@ struct MaruApp: App {
 
         Settings {
             SettingsView()
+                .demoAccessibility()
                 .environment(model)
         }
     }
@@ -77,7 +82,7 @@ struct MaruCommands: Commands {
 
     var body: some Commands {
         CommandMenu("통역") {
-            Button(model.isRunning ? "정지" : "시작") { model.toggle() }
+            Button(model.isRunning ? "통역 정지" : "통역 시작") { model.toggle() }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(model.session.phase == .stopping)
             Divider()
@@ -88,10 +93,10 @@ struct MaruCommands: Commands {
             }
             Divider()
             Section("처리 엔진") {
-                Toggle("로컬 (이 Mac)", isOn: Binding(get: { model.session.mode == .local },
-                                                    set: { if $0 { model.setMode(.local) } }))
-                Toggle("Gemini Live", isOn: Binding(get: { model.session.mode == .live },
-                                                   set: { if $0 { model.setMode(.live) } }))
+                ForEach(ProcessingMode.allCases) { m in
+                    Toggle(EngineChoice.title(m), isOn: Binding(get: { model.session.mode == m },
+                                                              set: { if $0 { model.setMode(m) } }))
+                }
             }
             Toggle("Gemini 교정", isOn: Binding(get: { model.session.decisionEnabled },
                                               set: { model.setDecision($0) }))
@@ -145,9 +150,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
             case .system: break
             }
+            if demo.activate { Self.activateForScreenshot() }
             return
         }
         NSApp.activate()
+    }
+
+    /// 스크린샷용 활성화. 셸에서 바로 실행한 프로세스는 `activate()` 요청이 거절될 수 있어 예전 방식도 함께 씁니다.
+    @MainActor
+    static func activateForScreenshot() {
+        NSApp.activate()
+        if !NSApp.isActive {
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+            NSApp.windows.first { $0.title == "마루 통역" }?.makeKeyAndOrderFront(nil)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

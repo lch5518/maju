@@ -62,6 +62,8 @@ struct LaunchOptions: Equatable, Sendable {
         demo.openSettings = args.contains("--demo-settings")
         demo.startScrolledUp = args.contains("--demo-scrolled-up")
         demo.error = value("--demo-error")
+        demo.reduceTransparency = args.contains("--demo-reduce-transparency")
+        demo.activate = args.contains("--demo-activate")
         out.demo = demo
         return out
     }
@@ -101,4 +103,8 @@ struct DemoOptions: Equatable, Sendable {
     var startScrolledUp = false
     /// 오류 배너 표시 검수용 문구.
     var error: String?
+    /// 이 데모 프로세스의 SwiftUI 환경에서만 "투명도 줄이기"를 켠 것처럼 그립니다 (시스템 설정은 바꾸지 않음).
+    var reduceTransparency = false
+    /// 데모 앱을 앞으로 가져와 창을 활성 상태로 그립니다 (스크린샷용. 기본은 다른 앱의 포커스를 빼앗지 않음).
+    var activate = false
 }

@@ -42,6 +42,15 @@ struct LaunchOptionsTests {
         #expect(d.autoStart && d.openOverlay && !d.hasKey && !d.samples)
     }
 
+    @Test("접근성·활성화 검수 인자는 --ui-demo 와 함께일 때만, 기본은 꺼짐")
+    func accessibilityFlags() {
+        let on = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-reduce-transparency", "--demo-activate"]).demo!
+        #expect(on.reduceTransparency && on.activate)
+        let off = LaunchOptions.parse(["Maru", "--ui-demo"]).demo!
+        #expect(!off.reduceTransparency && !off.activate)
+        #expect(LaunchOptions.parse(["Maru", "--demo-reduce-transparency", "--demo-activate"]).demo == nil)
+    }
+
     @Test("잘못된 값은 기본값 유지")
     func invalid() {
         let d = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=9", "--demo-size=wide",
