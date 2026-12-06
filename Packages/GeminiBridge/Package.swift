@@ -9,6 +9,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "GeminiBridge"),
+        // Opt-in live-service QA (scripts/live-qa.sh). Not a product, never linked into the app.
+        .executableTarget(name: "GeminiLiveQA", dependencies: ["GeminiBridge"]),
         .testTarget(name: "GeminiBridgeTests", dependencies: ["GeminiBridge"]),
     ]
 )
