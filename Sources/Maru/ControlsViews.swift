@@ -97,11 +97,13 @@ struct ScopeCard: View {
     @Environment(AppModel.self) private var model
     /// true 면 네 범위 비교를 카드 안에 펼쳐 보여 줍니다 (설정 화면용).
     var showsAll = false
+    /// true 면 설명을 제목 아래 줄에 둡니다 (좁은 메뉴 막대 창). 범위 문구는 절대 잘리지 않게 합니다.
+    var stacked = false
     @ViewState private var showingLegend = false
 
     var body: some View {
         let current = model.scope
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: stacked ? 4 : 8) {
             HStack(spacing: 10) {
                 Image(systemName: Theme.scopeSymbol(current))
                     .font(.title3)
@@ -110,10 +112,12 @@ struct ScopeCard: View {
                 Text("\(current.badge) \(current.title)")
                     .font(.headline)
                     .fixedSize()
-                Text(current.detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                if !stacked {
+                    Text(current.detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 4)
                 if !current.sendsAnything {
                     Pill(text: "키 불필요", symbol: "key.slash", tint: .green)
@@ -137,6 +141,13 @@ struct ScopeCard: View {
                         .frame(width: 520)
                     }
                 }
+            }
+            if stacked {
+                Text(current.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 36)
             }
             if showsAll {
                 ScopeLegend(current: current)

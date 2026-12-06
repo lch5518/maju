@@ -35,6 +35,7 @@ open dist/Maru.app
 dist/Maru.app/Contents/MacOS/Maru --self-check   # 실제 준비 상태 출력 후 종료
 ```
 `--self-check`는 다음을 실제 시스템 값으로 출력합니다: 언어 팩(전략별), 로컬 모델 설치 여부, 입력 장치와 경로, 마이크 권한, Keychain에 키 항목이 있는지 여부. 키 값은 출력하지 않습니다.
+`--demo-captions`는 화면 검수용 플래그입니다. 표본 자막 3개(교정된 단어 1개, 인식 중인 줄 1개 포함)를 메모리에 넣고 상태 줄에 "데모 자막 (실제 인식 아님)"을 표시합니다.
 
 ### 사용법
 | 동작 | 방법 |
@@ -69,13 +70,30 @@ dist/Maru.app/Contents/MacOS/Maru --self-check   # 실제 준비 상태 출력 �
 
 | 모델 | 설명 | 크기 | 기본 |
 |---|---|---|---|
-| `turbo` | Whisper **large-v3-turbo** | 1.62 GB | ✅ 기본값 |
-| `q5` | large-v3-turbo q5 양자화 (가벼움) | 574 MB | |
+| `turbo` | Whisper **large-v3-turbo**, 전체 정밀도(F16) | 1.62 GB | ✅ 기본값 |
+| `q5` | 같은 모델의 q5_0 양자화본 | 574 MB | |
+
+### 두 모델 비교 (이 M6 실측)
+
+LocalKit 벤치마크 하네스(`maru-local-bench stream`)로 측정했습니다. 합성 음성 9개(영어 5, 한국어 4)를 실시간 속도로 흘려 `LocalRecognizer` → `MacTranslator`를 거쳤습니다. 아래 수치는 warm 통과 2회(자동 감지 + 고정 방향, 18발화)의 중앙값입니다. 방법과 원본 표는 **[docs/LOCAL.md](docs/LOCAL.md)** 에 있습니다.
+
+| 항목 | `turbo` (기본) | `q5` |
+|---|---|---|
+| 첫 중간 결과 | 913 ms | 831 ms |
+| 발화 끝 → 최종 원문 | 1,280 ms | 1,209 ms |
+| 발화 끝 → 번역 표시 | 1,801 ms | 1,565 ms |
+| 핵심어 누락 (원문 / 번역, 18발화) | 4 / 8 | 3 / 7 |
+| 수량·날짜 (15개/50개, 3월 15일 오전 10시, 12월 6일) | 원문·번역 모두 정확 | 원문·번역 모두 정확 |
+| 고유명사 | "제미니 위스퍼 빌드" → "재민이 위스퍼필드", 영어 "Gemini Whisper" 번역 → "제미니 휘퍼" | 같음 |
+| 단독 "네" | 2회 놓침 (자동 감지에서 영어로 오인 1, 고정 방향에서 "0." 1) | 1회 놓침 (자동 감지) |
+
+- **기본값을 turbo로 둔 이유**: 요청 사양이 large-v3-turbo 전체 모델이기 때문입니다. 이 작은 합성 표본에서는 q5가 지연이 조금 짧고(번역 표시 약 240 ms 빠름) 누락도 비슷하거나 약간 적었습니다. 하지만 표본이 작아 정확도 우열을 단정하지 않습니다. 설정 › 로컬 모델에서 q5로 바꿀 수 있습니다.
+- 두 모델 모두 틀린 고유명사(예: 제미니 → 재민이)는 이름 사전과 Gemini 교정(②④)이 다루는 경우입니다.
 
 - 설정 › **로컬 모델**에서 두 모델 각각의 실제 설치 상태를 보고, 내려받고, 사용할 모델을 고릅니다. 모델 파일은 고정 리비전이며 SHA-256으로 검증합니다.
 - 저장 위치: `~/Library/Application Support/Maru/Models` (설정에서 **Finder에서 보기**)
 - 요청한 모델이 없으면 다른 모델이나 CPU로 대신하지 않습니다. 시작 전에 배너로 설치를 안내합니다.
-- 성능 측정, 모델 출처, 인식 동작은 **[docs/LOCAL.md](docs/LOCAL.md)** 를 참고하세요. 벤치마크도 이 문서에 있습니다.
+- 모델 출처(고정 리비전과 SHA-256), 인식 동작, 전체 벤치마크 방법은 **[docs/LOCAL.md](docs/LOCAL.md)** 를 참고하세요.
 
 ## 4. Apple 번역 언어 팩
 
@@ -145,11 +163,13 @@ scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 전체 `MARU_REAL_LOCAL=1 scripts/test.sh`는 연속 4회 통과했습니다(통합 12 + 코어 54).
 
 | 스위트 | 내용 |
 |---|---|
 | `MaruCoreTests` (54) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
-| `FourModeWireTests` (5, 직렬) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
+| `FourModeWireTests` (5, 직렬 + 스위트 간 단일 잠금) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
+| `CaptureTests` (3) | 48 kHz 스테레오(인터리브와 비인터리브) → 16 kHz 모노 1600샘플 조각(길이·다운믹스 값), 16비트 정수 다운믹스, 실제 CoreAudio 입력 장치 목록·UID·경로 |
 | `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MARU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역 |
 
 ## 11. 패키징과 서명
@@ -173,7 +193,8 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | 항목 | 상태 | 근거 |
 |---|---|---|
 | 루트 SwiftPM 빌드 (CLT만, Swift 6.4.2) | **실제** | `swift build`, `scripts/package.sh` |
-| 서명된 `.app` 실행 (ad-hoc + Hardened Runtime + whisper.framework 내장) | **실제** | 번들 실행 파일 `--self-check` 정상 종료, 메인 창과 설정 창 화면 확인 |
+| 서명된 `.app` 실행 (ad-hoc + Hardened Runtime + whisper.framework 내장) | **실제** | `package.sh`가 서명 뒤 깨끗한 환경에서 번들 `--self-check`를 실행합니다(실패하면 중단). 라이브러리 검증 예외를 뺀 사본은 dyld 134로 실패하는 것을 확인했습니다. |
+| 화면 (메인, 항상 위 자막 창, 메뉴 막대 창, 설정, 교정 전/후 팝오버) | **실제 렌더링 + 데모 자막** | `--demo-captions`로 표본 자막을 넣어 각 창을 캡처해 확인했습니다. 자막 창의 창 레벨은 19로 일반 창(0)보다 위입니다. 자막 내용은 실제 인식 결과가 아닙니다. |
 | 언어 팩 상태 (고품질 설치됨 / 저지연 내려받기 필요) | **실제** | 이 M6에서 `--self-check`, 다운로드 배너 없음 |
 | Apple 번역 영↔한, 교정 후 재번역 | **실제** | `RealLocalTests` |
 | Whisper large-v3-turbo 인식 → 자막 → 번역 | **실제 (합성 음성)** | `RealLocalTests` (`MARU_REAL_LOCAL=1`), AVSpeechSynthesizer 음성을 메모리에서만 사용 |
