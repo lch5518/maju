@@ -13,11 +13,9 @@ struct MenuBarView: View {
                 Spacer()
                 StartStopButton(compact: true)
             }
-            ScopeCard()
-            HStack(spacing: 10) {
-                ModePicker()
-                DecisionToggle()
-            }
+            ScopeCard(stacked: true)
+            ModePicker()
+            DecisionToggle()
             DirectionPicker()
             if let latest = model.session.store.latest {
                 Divider()
@@ -41,6 +39,6 @@ struct MenuBarView: View {
             .buttonStyle(.borderless)
         }
         .padding(14)
-        .frame(width: 380)
+        .frame(width: 400)
     }
 }
