@@ -99,11 +99,12 @@ public final class CaptionStore {
         var translationChanged = false
         // 교정이 적용된 자막은 같은 원문에 대한 늦은 Live 번역으로 되돌리지 않습니다.
         let correctionLocked = c.correctionState == .applied && !sourceChanged
-        if let liveTranslation, !correctionLocked, !liveTranslation.isEmpty || sourceChanged {
+        // 빈 Live 번역은 "아직 없음" — 버전을 올리지 않아 최종 시 로컬 보완 번역이 가능하게 둡니다.
+        if let liveTranslation, !correctionLocked, !liveTranslation.isEmpty {
             if liveTranslation != c.translation || c.translatedRevision != c.revision {
                 c.translation = liveTranslation
                 c.translatedRevision = c.revision
-                c.translationStatus = liveTranslation.isEmpty ? .pending : .done
+                c.translationStatus = .done
                 translationChanged = true
             }
         }
@@ -116,8 +117,9 @@ public final class CaptionStore {
         case .local:
             needs = sourceChanged && !c.source.isEmpty
         case .live:
-            // Live 가 최종 번역을 비워 보낸 경우에만 로컬 번역으로 보완합니다.
-            needs = c.isFinal && !c.source.isEmpty && c.translation.isEmpty
+            // Live 가 최종 원문에 대한 번역을 (아직) 주지 않았으면 로컬 번역으로 보완합니다.
+            // 나중에 Live 번역이 오면 같은 버전으로 덮어씁니다.
+            needs = c.isFinal && !c.source.isEmpty && !c.isTranslationCurrent
         }
         return ApplyResult(outcome: .updated, sourceChanged: sourceChanged, becameFinal: becameFinal, needsTranslation: needs)
     }
@@ -128,6 +130,8 @@ public final class CaptionStore {
         guard let i = index[id] else { return false }
         var c = captions[i]
         guard revision > c.translatedRevision, revision <= c.revision else { return false }
+        // 최종 자막에는 최종 원문 버전의 번역만 표시 (늦게 끝난 중간 결과 번역으로 최종을 오염시키지 않음).
+        if c.isFinal && revision != c.revision { return false }
         c.translation = text
         c.translatedRevision = revision
         c.translationStatus = revision == c.revision ? .done : .pending

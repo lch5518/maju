@@ -91,3 +91,21 @@ final class FakeDecider: WordDeciding {
         return try await answer(r)
     }
 }
+
+/// 지정한 원문만 latch 에서 기다리는 번역기.
+final class SelectiveTranslator: TextTranslator {
+    let blocked: Set<String>
+    let latch: Latch
+    let started = Counter()
+
+    init(blocked: Set<String>, latch: Latch) {
+        self.blocked = blocked
+        self.latch = latch
+    }
+
+    func translate(_ text: String, from: String, to: String) async throws -> String {
+        started.increment()
+        if blocked.contains(text) { await latch.wait() }
+        return "[\(to)] \(text)"
+    }
+}

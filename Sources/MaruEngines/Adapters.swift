@@ -18,16 +18,16 @@ public final class LocalEngineAdapter: SpeechEngine {
 
     public func start(language: String?,
                       onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
-                      onStatus: @escaping @Sendable (String) -> Void) async throws {
+                      onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
         guard LocalModels.installed(model) else {
             throw SessionError.modelNotInstalled(LocalModelInfo(model).title)
         }
-        onStatus("로컬 모델 불러오는 중…")
+        onStatus(EngineStatus("로컬 모델 불러오는 중…"))
         try await recognizer.start(model: model, language: language) { u in
             onUpdate(RecognitionUpdate(id: u.id, source: u.source, translation: nil,
                                        language: u.language, isFinal: u.isFinal))
         }
-        onStatus("이 Mac 에서 인식 중")
+        onStatus(EngineStatus("이 Mac 에서 인식 중"))
     }
 
     public func push(_ samples: [Float]) async { await recognizer.push(samples) }
@@ -49,12 +49,16 @@ public final class LiveEngineAdapter: SpeechEngine {
 
     public func start(language: String?,
                       onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
-                      onStatus: @escaping @Sendable (String) -> Void) async throws {
+                      onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
         guard gate.allowsAudio else { throw ScopeRestricted() }
         try await interpreter.start(key: key, language: language, onUpdate: { u in
             onUpdate(RecognitionUpdate(id: u.id, source: u.source, translation: u.translation,
                                        language: u.language, isFinal: u.isFinal))
-        }, onStatus: onStatus)
+        }, onStatusChange: { status in
+            // 재연결 소진 등 종료 실패만 실패로 전달 (사용자 정지의 .stopped 는 실패 아님).
+            let failed: Bool = if case .failed = status { true } else { false }
+            onStatus(EngineStatus(status.description, isFailure: failed))
+        })
     }
 
     public func push(_ samples: [Float]) async {

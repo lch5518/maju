@@ -38,6 +38,12 @@ final class FakeAudio: AudioInput {
         continuation = nil
     }
 
+    /// 장치 분리처럼 입력 스트림이 예기치 않게 끝남.
+    func endUnexpectedly() {
+        continuation?.finish()
+        continuation = nil
+    }
+
     /// 순서 확인용으로 첫 샘플에 일련번호를 넣은 100 ms 조각.
     func send(_ n: Int) {
         for _ in 0..<n {
@@ -56,6 +62,7 @@ final class ScriptedEngine: SpeechEngine {
     private let gate: NetworkGate
     private let script: [String]
     private let state = Mutex<(pushes: Int, order: [Float], language: String??, onUpdate: (@Sendable (RecognitionUpdate) -> Void)?, ids: [UUID])>((0, [], nil, nil, []))
+    private let statusSink = Mutex<(@Sendable (EngineStatus) -> Void)?>(nil)
     let stopped = Counter()
 
     init(mode: ProcessingMode, wire: Wire, gate: NetworkGate, script: [String]) {
@@ -70,13 +77,14 @@ final class ScriptedEngine: SpeechEngine {
     var language: String?? { state.withLock { $0.language } }
 
     func start(language: String?, onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
-               onStatus: @escaping @Sendable (String) -> Void) async throws {
+               onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
         state.withLock { $0.onUpdate = onUpdate; $0.language = .some(language) }
+        statusSink.withLock { $0 = onStatus }
         if mode == .live {
             guard gate.allowsAudio else { throw ScopeRestricted() }
             wire.record(.liveSetup, Data(#"{"setup":{"model":"live"}}"#.utf8))
         }
-        onStatus(mode == .live ? "Gemini Live 연결됨" : "이 Mac 에서 인식 중")
+        onStatus(EngineStatus(mode == .live ? "Gemini Live 연결됨" : "이 Mac 에서 인식 중"))
     }
 
     func push(_ samples: [Float]) async {
@@ -111,7 +119,17 @@ final class ScriptedEngine: SpeechEngine {
     }
 
     func setLanguage(_ language: String?) async { state.withLock { $0.language = .some(language) } }
-    func stop() async { stopped.increment() }
+
+    /// 사용자 정지도 실제 Live 처럼 종료 상태(실패 아님)를 보냅니다.
+    func stop() async {
+        stopped.increment()
+        statusSink.withLock { $0 }?(EngineStatus("통역 중지됨"))
+    }
+
+    /// 재연결 소진 같은 종료 실패를 흉내 냅니다.
+    func fail(_ message: String) {
+        statusSink.withLock { $0 }?(EngineStatus(message, isFailure: true))
+    }
 }
 
 /// GeminiDecider 와 같은 규칙(취소·게이트 확인 후 전송)으로 요청을 직렬화해 선에 기록.
@@ -419,6 +437,67 @@ struct SessionRestrictionTests {
         h.audio.send(3)
         #expect(await eventually { h.engine?.pushes == 3 })
         await h.session.stop()
+    }
+
+    @Test("Live 종료 실패(재연결 소진): 입력 차단 → 대기 상태, 즉시 다시 시작 가능")
+    func liveTerminalFailure() async throws {
+        let h = Harness(scope: .live)
+        await h.session.start()
+        h.audio.send(3)
+        #expect(await eventually { h.engine?.pushes == 3 })
+        let failed = try #require(h.engine)
+        failed.fail("연결 실패: 재연결 6회 실패")
+        #expect(await eventually { h.session.phase == .idle })
+        #expect(h.session.errorMessage == "연결 실패: 재연결 6회 실패")
+        #expect(!h.gate.allowsAudio)
+        #expect(h.audio.stops >= 1)
+        #expect(failed.stopped.count == 1)
+        let sent = h.wire.count(.liveAudio)
+        h.audio.send(3) // 스트림이 닫혀 아무 데도 가지 않음
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(h.wire.count(.liveAudio) == sent)
+
+        // 바로 다시 시작
+        await h.session.start()
+        #expect(h.session.phase == .running)
+        #expect(h.session.errorMessage == nil)
+        #expect(h.engines.count == 2)
+        h.audio.send(3)
+        #expect(await eventually { h.engine?.pushes == 3 })
+        await h.session.stop()
+    }
+
+    @Test("사용자 정지의 종료 상태는 오류가 아님")
+    func userStopIsNotFailure() async {
+        let h = Harness(scope: .live)
+        await h.session.start()
+        await h.session.stop()
+        #expect(h.session.phase == .idle)
+        #expect(h.session.errorMessage == nil)
+        #expect(h.session.status == "통역 중지됨")
+    }
+
+    @Test("이전 엔진의 늦은 실패는 새 엔진을 멈추지 않음")
+    func staleFailureIgnored() async throws {
+        let h = Harness(scope: .live)
+        await h.session.start()
+        let old = try #require(h.engine)
+        await h.session.setMode(.local)
+        old.fail("연결 실패: 늦게 도착")
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(h.session.phase == .running)
+        #expect(h.session.activeMode == .local)
+        await h.session.stop()
+    }
+
+    @Test("마이크 입력이 예기치 않게 끝나면 대기 상태로 돌아감")
+    func inputEndedStops() async {
+        let h = Harness(scope: .localOnly)
+        await h.session.start()
+        h.audio.endUnexpectedly()
+        #expect(await eventually { h.session.phase == .idle })
+        #expect(h.session.errorMessage?.contains("마이크") == true)
+        #expect(h.engine?.stopped.count == 1)
     }
 
     @Test("연속 시작/정지 반복 후에도 깨끗하게 정리")

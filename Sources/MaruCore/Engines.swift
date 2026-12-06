@@ -20,12 +20,24 @@ public struct AudioChunk: Sendable {
     }
 }
 
+/// 엔진 상태 문구. `isFailure` 는 재연결을 모두 소진한 등 더 이상 동작하지 않는 종료 실패입니다
+/// (사용자가 정지해서 끝난 경우는 실패가 아님).
+public struct EngineStatus: Sendable, Equatable {
+    public var message: String
+    public var isFailure: Bool
+
+    public init(_ message: String, isFailure: Bool = false) {
+        self.message = message
+        self.isFailure = isFailure
+    }
+}
+
 /// 음성 인식(+번역) 엔진. LocalRecognizer / LiveInterpreter 가 어댑터로 구현합니다.
 public protocol SpeechEngine: AnyObject, Sendable {
     var mode: ProcessingMode { get }
     func start(language: String?,
                onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
-               onStatus: @escaping @Sendable (String) -> Void) async throws
+               onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws
     func push(_ samples: [Float]) async
     func setLanguage(_ language: String?) async
     func stop() async

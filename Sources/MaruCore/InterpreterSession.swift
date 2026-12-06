@@ -61,7 +61,7 @@ public final class InterpreterSession {
 
     private enum Event: Sendable {
         case update(RecognitionUpdate)
-        case status(String)
+        case status(EngineStatus)
     }
 
     public private(set) var phase: Phase = .idle
@@ -90,6 +90,7 @@ public final class InterpreterSession {
     @ObservationIgnored private var continuation: AsyncStream<Event>.Continuation?
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var lastOp: Task<Void, Never>?
+    @ObservationIgnored private var pumpID = 0
 
     public init(dependencies: Dependencies, mode: ProcessingMode = .local, decisionEnabled: Bool = false,
                 direction: Direction = .auto, deviceUID: String? = nil, captionLimit: Int = 200) {
@@ -305,6 +306,8 @@ public final class InterpreterSession {
 
     private func startPump(_ stream: AsyncStream<AudioChunk>) {
         let slot = self.slot
+        pumpID += 1
+        let myPump = pumpID
         pump = Task.detached(priority: .userInitiated) { [weak self] in
             var tick = 0
             for await chunk in stream {
@@ -318,6 +321,27 @@ public final class InterpreterSession {
                     Task { @MainActor [weak self] in self?.inputLevel = level }
                 }
             }
+            // 정지·장치 변경으로 취소된 경우가 아니라면 입력이 예기치 않게 끝난 것.
+            if !Task.isCancelled {
+                Task { @MainActor [weak self] in self?.inputEnded(pump: myPump) }
+            }
+        }
+    }
+
+    private func inputEnded(pump id: Int) {
+        guard id == pumpID, phase == .running else { return }
+        errorMessage = "마이크 입력이 끊겼습니다. 장치를 확인한 뒤 다시 시작하세요."
+        Task { await self.stopAfterFailure(epoch: epoch) }
+    }
+
+    /// 엔진의 종료 실패(재연결 소진 등) 또는 입력 중단: 입력을 즉시 막고 대기 상태로 돌아가 바로 다시 시작할 수 있게 합니다.
+    private func stopAfterFailure(epoch failedEpoch: Int) async {
+        guard failedEpoch == epoch else { return }
+        slot.set(nil)
+        deps.gate.setAudio(false)
+        await serialized { [self] in
+            guard failedEpoch == epoch, phase != .idle else { return }
+            await teardown()
         }
     }
 
@@ -325,7 +349,11 @@ public final class InterpreterSession {
         guard myEpoch == epoch else { return }
         switch event {
         case .status(let s):
-            status = s
+            status = s.message
+            if s.isFailure, phase == .running {
+                errorMessage = s.message
+                Task { await self.stopAfterFailure(epoch: myEpoch) }
+            }
         case .update(let u):
             let result = store.apply(u, engine: engineMode, fixedLanguage: direction.sourceLanguage)
             guard result.outcome != .ignored else { return }

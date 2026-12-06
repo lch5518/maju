@@ -31,13 +31,17 @@ struct CaptionRow: View {
 
     @ViewBuilder
     private var translationText: some View {
-        let text = caption.translation.isEmpty ? placeholder : caption.translation
+        // 번역 실패 시 이전(중간 결과) 번역을 최종처럼 보이지 않게 실패 문구를 표시합니다.
+        let failed: Bool = if case .failed = caption.translationStatus { true } else { false }
+        let showPlaceholder = caption.translation.isEmpty || failed
+        let text = showPlaceholder ? placeholder : caption.translation
         Text(text)
             .font(.system(size: translationSize, weight: .semibold))
-            .foregroundStyle(caption.translation.isEmpty ? AnyShapeStyle(.tertiary)
+            .foregroundStyle(showPlaceholder ? AnyShapeStyle(.tertiary)
                              : (onDark ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
+            .opacity(caption.isTranslationCurrent || showPlaceholder ? 1 : 0.6) // 최신 원문 번역 대기 중
             .contentTransition(.opacity)
             .animation(.easeOut(duration: 0.15), value: caption.translation)
     }

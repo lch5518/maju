@@ -179,6 +179,23 @@ struct CorrectionTests {
         #expect(translator.texts == ["a", "a b c"])
     }
 
+    @Test("스케줄러: 중간 결과 번역이 최종 뒤에 끝나도 최종에는 최종 번역만 표시")
+    func schedulerStaleInterimThenFinal() async {
+        let store = CaptionStore()
+        let first = Latch()
+        let translator = SelectiveTranslator(blocked: ["a"], latch: first)
+        let scheduler = TranslationScheduler(store: store, translator: translator)
+        let id = UUID()
+        store.apply(.init(id: id, source: "a", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        scheduler.request(id)
+        #expect(await eventually { translator.started.count == 1 })
+        store.apply(.init(id: id, source: "a b", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        scheduler.request(id)
+        first.open()
+        #expect(await eventually { store.caption(id)?.isTranslationCurrent == true })
+        #expect(store.caption(id)?.translation == "[ko] a b")
+    }
+
     @Test("번역 실패는 표시만 하고 원문은 유지")
     func translationFailure() async {
         let store = CaptionStore()

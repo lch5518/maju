@@ -85,6 +85,36 @@ struct CaptionStoreTests {
         #expect(r2.needsTranslation)
     }
 
+    @Test("Live 원문이 바뀌고 번역이 빈 문자열이면 번역 버전을 올리지 않음 → 최종 시 로컬 보완")
+    func liveEmptyTranslationKeepsPending() {
+        let store = CaptionStore()
+        store.apply(.init(id: id, source: "hello", translation: "안녕", language: "en", isFinal: false), engine: .live, fixedLanguage: nil)
+        let r1 = store.apply(.init(id: id, source: "hello there", translation: "", language: "en", isFinal: false), engine: .live, fixedLanguage: nil)
+        #expect(r1.sourceChanged)
+        #expect(store.caption(id)?.translatedRevision == 1)
+        #expect(store.caption(id)?.isTranslationCurrent == false)
+        let r2 = store.apply(.init(id: id, source: "hello there", translation: "", language: "en", isFinal: true), engine: .live, fixedLanguage: nil)
+        #expect(r2.becameFinal && r2.needsTranslation)
+        #expect(store.applyTranslation(id: id, revision: 2, text: "안녕 거기"))
+        #expect(store.caption(id)?.translation == "안녕 거기")
+    }
+
+    @Test("최종이 도착한 뒤 늦게 끝난 중간 결과 번역은 최종 자막에 쓰지 않음")
+    func staleInterimTranslationRejectedOnFinal() {
+        let store = CaptionStore()
+        store.apply(.init(id: id, source: "a", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        store.apply(.init(id: id, source: "a b", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        #expect(!store.applyTranslation(id: id, revision: 1, text: "가"))
+        #expect(store.caption(id)?.translation == "")
+        #expect(store.applyTranslation(id: id, revision: 2, text: "가 나"))
+        // 중간 결과에는 이전 버전 번역을 임시로 보여 줄 수 있음
+        let other = UUID()
+        store.apply(.init(id: other, source: "x", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        store.apply(.init(id: other, source: "x y", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        #expect(store.applyTranslation(id: other, revision: 1, text: "엑스"))
+        #expect(store.caption(other)?.translationStatus == .pending)
+    }
+
     @Test("엔진이 보고한 발화 언어가 현재 고정 방향보다 우선, 보고가 없을 때만 고정 방향 사용")
     func reportedLanguageWins() {
         let store = CaptionStore()
