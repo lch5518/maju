@@ -11,7 +11,10 @@ import SwiftUI
 // MARK: - 시작/정지
 
 /// 컨트롤이 놓이는 곳. 크기만 달라지고 이름·기호·색은 같습니다.
-enum ControlPlacement { case toolbar, panel }
+/// - toolbar / panel: 시스템 유리 강조 버튼(`.glassProminent`).
+/// - floating: 늘 떠 있는 자막 창. 이 창은 보통 활성 창이 아니어서(다른 앱을 쓰는 중) 시스템 강조 버튼은 색이 빠집니다.
+///   상태 색(강조색/빨강)이 늘 보이도록 같은 모양의 채운 알약을 씁니다. 투명도 줄이기에서도 그대로 불투명합니다.
+enum ControlPlacement { case toolbar, panel, floating }
 
 /// 연속 통역 시작/정지. 대기 중에는 시스템 강조색, 통역 중에는 시스템 빨강(녹음 중과 같은 의미)입니다.
 struct StartStopButton: View {
@@ -21,26 +24,45 @@ struct StartStopButton: View {
     var body: some View {
         let phase = model.session.phase
         let running = model.isRunning
-        Button { model.toggle() } label: {
-            Label {
-                Text(Self.title(phase))
-            } icon: {
-                if phase == .starting || phase == .stopping {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: running ? "stop.fill" : "mic.fill")
+        let tint = running ? Theme.live : Theme.accent
+        Group {
+            if placement == .floating {
+                Button { model.toggle() } label: {
+                    label(phase: phase, running: running)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 30)
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(FloatingProminentStyle(fill: tint))
+            } else {
+                Button { model.toggle() } label: {
+                    label(phase: phase, running: running)
+                        .frame(maxWidth: placement == .panel ? .infinity : nil)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(tint)
+                .controlSize(placement == .panel ? .large : .regular)
             }
-            .labelStyle(.titleAndIcon)
-            .frame(maxWidth: placement == .panel ? .infinity : nil)
         }
-        .buttonStyle(.glassProminent)
-        .tint(running ? Theme.live : Theme.accent)
-        .controlSize(placement == .panel ? .large : .regular)
         .disabled(phase == .stopping)
         .help("연속 통역 시작/정지 (⌘↩)")
         .accessibilityLabel(running ? "통역 정지" : "통역 시작")
         .accessibilityHint("단축키 Command-Return")
+    }
+
+    private func label(phase: InterpreterSession.Phase, running: Bool) -> some View {
+        Label {
+            Text(Self.title(phase))
+        } icon: {
+            if phase == .starting || phase == .stopping {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: running ? "stop.fill" : "mic.fill")
+            }
+        }
+        .labelStyle(.titleAndIcon)
     }
 
     static func title(_ phase: InterpreterSession.Phase) -> String {
@@ -50,6 +72,19 @@ struct StartStopButton: View {
         case .running: "통역 정지"
         case .stopping: "정지 중…"
         }
+    }
+}
+
+/// 자막 창의 시작/정지: 시스템 색으로 채운 알약. 눌림은 농도로만 보여 배치가 흔들리지 않습니다.
+struct FloatingProminentStyle: ButtonStyle {
+    let fill: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        // 흰 글자 대비를 위해 시스템 색을 18% 어둡게 (빨강 약 5:1, 기본 파랑 약 5.4:1).
+        configuration.label
+            .background(fill.mix(with: .black, by: configuration.isPressed ? 0.3 : 0.18), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.5)
     }
 }
 

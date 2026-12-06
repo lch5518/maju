@@ -53,6 +53,8 @@ struct OverlayView: View {
         }
         .padding(8)
         .frame(minWidth: 460, maxWidth: .infinity, minHeight: 180, maxHeight: .infinity, alignment: .topLeading)
+        // 늘 떠 있는 보조 창(HUD)이라 다른 앱을 쓰는 동안에도 조작을 활성 모양으로 그립니다.
+        .environment(\.controlActiveState, .active)
         .onAppear { model.overlayOpen = true }
         .onDisappear { model.overlayOpen = false }
         .accessibilityElement(children: .contain)
@@ -108,7 +110,7 @@ private struct OverlayControls: View {
                 .frame(height: 30)
                 .glassSurface(in: Capsule())
 
-                StartStopButton(placement: .toolbar)
+                StartStopButton(placement: .floating)
             }
         }
         .font(.system(size: 13))

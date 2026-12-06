@@ -20,6 +20,9 @@ SCENES=(
   "scrolled-up-running|12|--demo-appearance=light --demo-size=760x520 --demo-running --demo-scrolled-up"
   "overlay-large-narrow|8|--demo-appearance=dark --demo-overlay --demo-overlay-size=560x230 --demo-overlay-scale=1.5 --demo-running --demo-size=760x560"
   "overlay-default|4|--demo-appearance=light --demo-overlay --demo-size=760x560"
+  "overlay-glass-light|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-running --demo-size=760x560"
+  "overlay-glass-dark|6|--demo-appearance=dark --demo-overlay --demo-backdrop --demo-running --demo-size=760x560"
+  "overlay-glass-reduced|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-reduce-transparency --demo-size=760x560"
   "menu-light|4|--demo-appearance=light --demo-menu --demo-scope=2 --demo-size=760x560"
   "menu-dark|4|--demo-appearance=dark --demo-menu --demo-scope=3 --demo-size=760x560"
   "notices-light|4|--demo-appearance=light --demo-size=980x720 --demo-missing=model,packs --demo-error=마이크_입력이_끊겼습니다._장치를_확인한_뒤_다시_시작하세요."
@@ -42,7 +45,14 @@ for scene in "${SCENES[@]}"; do
   while read -r wid x y w h title; do
     [[ -z "$wid" ]] && continue
     file="$OUT/$name--$(slug "$title").png"
-    screencapture -x -o -l "$wid" "$file"
+    if [[ "$args" == *--demo-backdrop* && "$title" == "자막" ]]; then
+      # 유리 검수: 창만이 아니라 뒤의 배경까지 화면 영역으로 찍습니다.
+      screencapture -x -R "$((x - 40)),$((y - 32)),$((w + 80)),$((h + 64))" "$file"
+    elif [[ "$args" == *--demo-backdrop* && ( "$title" == "-" || "$title" == "" ) ]]; then
+      continue   # 배경 창 자체는 찍지 않음
+    else
+      screencapture -x -o -l "$wid" "$file"
+    fi
     echo "$file (${w}x${h})"
   done < <(.build/ui-demo/ui-windows "$pid")
   kill "$pid" 2>/dev/null || true

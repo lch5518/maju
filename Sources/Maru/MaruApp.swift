@@ -165,7 +165,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
-            NSApp.windows.first { $0.title == "마루 통역" }?.makeKeyAndOrderFront(nil)
+            // 검수하는 창을 활성 창으로: 메뉴 막대 창 미리보기 > 설정 > 메인 창 (자막 창은 실제로도 보통 비활성).
+            let demo = LaunchOptions.current.demo
+            let title = demo?.openMenuPreview == true ? DemoPresenter.menuPreviewTitle
+                : (demo?.openSettings == true ? nil : "마루 통역")
+            if let title {
+                NSApp.windows.first { $0.title == title }?.makeKeyAndOrderFront(nil)
+            } else {
+                NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true || $0.title == "일반" }?
+                    .makeKeyAndOrderFront(nil)
+            }
         }
     }
 

@@ -9,12 +9,20 @@ struct DemoPresenter: ViewModifier {
     @Environment(\.openSettings) private var openSettings
     @MainActor private static var presented = false
     @MainActor private static var menuPreview: NSWindow?
+    @MainActor private static var backdrop: NSWindow?
+    static let menuPreviewTitle = "메뉴 막대 창 (데모 미리보기)"
 
     func body(content: Content) -> some View {
         content.task {
             guard let demo = model.options.demo, !Self.presented else { return }
             Self.presented = true
-            if demo.openOverlay { openWindow(id: WindowID.captions) }
+            if demo.openOverlay {
+                openWindow(id: WindowID.captions)
+                if demo.backdrop {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    Self.showBackdrop()
+                }
+            }
             if demo.openMenuPreview { Self.showMenuPreview(model: model) }
             if demo.openSettings { openSettings() }
             if demo.autoStart { model.toggle() }
@@ -27,12 +35,61 @@ struct DemoPresenter: ViewModifier {
         let host = NSHostingController(rootView: MenuBarView().demoAccessibility().environment(model))
         host.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: host)
-        window.title = "메뉴 막대 창 (데모 미리보기)"
+        window.title = menuPreviewTitle
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.setFrameOrigin(NSPoint(x: 80, y: 120))
         window.orderFront(nil)
         menuPreview = window
+    }
+}
+
+extension DemoPresenter {
+    /// 자막 창 바로 뒤(일반 창 높이)에 여러 밝기의 배경을 둡니다. 화면 영역을 찍어 유리 효과를 실제 배경 위에서 봅니다.
+    @MainActor
+    static func showBackdrop() {
+        guard let overlay = NSApp.windows.first(where: { $0.title == "자막" }) else { return }
+        let frame = overlay.frame.insetBy(dx: -56, dy: -48)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: DemoBackdrop())
+        window.isReleasedWhenClosed = false
+        window.hasShadow = false
+        // 메인 창보다 위, 자막 창 바로 아래.
+        window.level = overlay.level
+        window.order(.below, relativeTo: overlay.windowNumber)
+        backdrop = window
+    }
+}
+
+/// 유리 검수용 배경: 흰 문서(검은 글줄) · 색 그라데이션과 원 · 거의 검은 면(밝은 글줄).
+private struct DemoBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width / 3
+            HStack(spacing: 0) {
+                lines(color: Color(white: 0.15)).background(Color.white).frame(width: w)
+                ZStack {
+                    LinearGradient(colors: [Color(red: 1, green: 0.62, blue: 0.2), Color(red: 0.86, green: 0.2, blue: 0.45),
+                                            Color(red: 0.35, green: 0.25, blue: 0.85)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Circle().fill(Color.yellow.opacity(0.8)).frame(width: w * 0.5).offset(x: -w * 0.2, y: -geo.size.height * 0.2)
+                    Circle().fill(Color.cyan.opacity(0.7)).frame(width: w * 0.4).offset(x: w * 0.25, y: geo.size.height * 0.25)
+                }
+                .frame(width: w)
+                lines(color: Color(white: 0.85)).background(Color(white: 0.07)).frame(width: w)
+            }
+        }
+    }
+
+    private func lines(color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(0..<14, id: \.self) { i in
+                Capsule().fill(color.opacity(i % 4 == 0 ? 0.9 : 0.55))
+                    .frame(width: CGFloat(140 + (i * 53) % 160), height: i % 4 == 0 ? 12 : 7)
+            }
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

@@ -64,6 +64,7 @@ struct LaunchOptions: Equatable, Sendable {
         demo.error = value("--demo-error")
         demo.reduceTransparency = args.contains("--demo-reduce-transparency")
         demo.activate = args.contains("--demo-activate")
+        demo.backdrop = args.contains("--demo-backdrop")
         out.demo = demo
         return out
     }
@@ -107,4 +108,6 @@ struct DemoOptions: Equatable, Sendable {
     var reduceTransparency = false
     /// 데모 앱을 앞으로 가져와 창을 활성 상태로 그립니다 (스크린샷용. 기본은 다른 앱의 포커스를 빼앗지 않음).
     var activate = false
+    /// 자막 창 뒤에 흰 문서·색 그라데이션·어두운 면이 섞인 배경 창을 띄웁니다 (유리 효과를 여러 배경 위에서 검수).
+    var backdrop = false
 }
