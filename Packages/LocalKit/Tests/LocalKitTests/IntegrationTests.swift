@@ -77,6 +77,29 @@ struct IntegrationTests {
         #expect(four.lowercased().contains("four"), "네 개 must stay a quantity: \(four)")
     }
 
+    @Test func shortRepliesAreStableAcrossNoise() async throws {
+        let cases: [(String, String, String?, String, String)] = [
+            ("네.", "Yuna", nil, "ko", "네"), ("네네.", "Yuna", nil, "ko", "네네"), ("예.", "Yuna", nil, "ko", "예"),
+            ("Yes.", "Samantha", nil, "en", "yes"), ("No.", "Samantha", nil, "en", "no"), ("네.", "Yuna", "ko", "ko", "네"),
+        ]
+        for (i, (text, voice, fixed, lang, expected)) in cases.enumerated() {
+            let speech = try Integration.say(text, voice: voice, name: "short\(i)")
+            for seed in 1...3 {
+                let rec = LocalRecognizer()
+                let log = UpdateLog()
+                try await rec.start(model: .turbo, language: fixed) { log.record($0) }
+                var s = UInt64(seed * 101 + i)
+                await rec.feed(Integration.noise(0.6, seed: &s) + speech + Integration.noise(1.2, seed: &s))
+                await rec.stop()
+                let f = log.finals
+                #expect(f.count == 1, "\(text) seed \(seed): \(f.map(\.source))")
+                guard let u = f.first else { continue }
+                let got = u.source.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+                #expect(u.language == lang && got == expected, "\(text) seed \(seed) fixed \(fixed ?? "auto"): [\(u.language)] \(u.source)")
+            }
+        }
+    }
+
     @Test func longContinuousSpeechIsOneCaptionWithoutDuplicatedOverlap() async throws {
         let text = """
         Good morning everyone, thanks for joining the Maru planning call. First, the Orion review moved to Thursday, \

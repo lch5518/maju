@@ -172,9 +172,12 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
         let detectSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1e9
         let en = detection?.en ?? 0, ko = detection?.ko ?? 0
         let confidence = max(en, ko) / max(en + ko, 1e-9)
-        if let detection, confidence >= Self.strongRatio, max(en, ko) >= Self.strongProb {
+        let strong = confidence >= Self.strongRatio && max(en, ko) >= Self.strongProb
+        // Partials are provisional: they always take the detection's best guess (one decode),
+        // so they never hold the GPU long enough to delay the final.
+        if let detection, strong || partial {
             return decodeBlocking(samples, language: detection.code, partial: partial, abort: abort).map {
-                var r = $0; r.detectSeconds = detectSeconds; r.languageConfidence = confidence; return r
+                var r = $0; r.detectSeconds = detectSeconds; r.languageConfidence = strong ? confidence : 0; return r
             }
         }
         // Low-confidence detection (typical for isolated short replies such as "네", where whisper's
@@ -195,6 +198,8 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
     /// Detection is trusted when one language has ≥ 85 % of the EN+KO mass and ≥ 0.5 absolute.
     static let strongRatio: Float = 0.85
     static let strongProb: Float = 0.5
+    /// Windows shorter than this are decoded greedily without temperature fallback.
+    static let noFallbackSeconds = 3.0
 
     /// Mean content-token probability, penalized when the script does not match the language
     /// (a KO decode of English audio tends to come out as transliterated Hangul and vice versa)
@@ -225,7 +230,10 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
         p.suppress_nst = true
         p.detect_language = false
         p.temperature = 0
-        p.temperature_inc = partial ? 0 : 0.2
+        // Temperature fallback re-samples randomly when the mean log-prob is below -1. A one-word
+        // reply such as "네" (token p ≈ 0.36) always trips it, which made the same audio come out as
+        // "네." or "0." from run to run. Short windows therefore stay deterministic (greedy only).
+        p.temperature_inc = partial || Double(samples.count) / 16_000 < Self.noFallbackSeconds ? 0 : 0.2
         p.greedy.best_of = partial ? 1 : 3
         // audio_ctx stays 0 (full 30 s encoder context): reducing it makes large-v3-turbo emit
         // garbage on this build (measured, see docs/LOCAL.md), and the value would also leak into
@@ -326,13 +334,28 @@ enum EngineLifetime {
 actor EngineCache {
     static let shared = EngineCache()
     private var engine: WhisperEngine?
+    private var loading: (model: LocalModel, task: Task<WhisperEngine, Error>)?
 
+    /// Concurrent requests for the same model share one load (e.g. prewarm racing start).
     func engine(for model: LocalModel) async throws -> WhisperEngine {
         if let engine, engine.model == model { return engine }
-        engine = nil
-        let loaded = try await Task.detached(priority: .userInitiated) { try WhisperEngine.load(model) }.value
-        engine = loaded
-        return loaded
+        if let loading {
+            if loading.model == model { return try await loading.task.value }
+            _ = try? await loading.task.value          // let the other load finish before switching
+            if let engine, engine.model == model { return engine }
+        }
+        engine = nil                                    // never keep two large models resident
+        let task = Task.detached(priority: .userInitiated) { try WhisperEngine.load(model) }
+        loading = (model, task)
+        do {
+            let loaded = try await task.value
+            if loading?.model == model { loading = nil }
+            engine = loaded
+            return loaded
+        } catch {
+            if loading?.model == model { loading = nil }
+            throw error
+        }
     }
 
     func cached(_ model: LocalModel) -> WhisperEngine? { engine?.model == model ? engine : nil }

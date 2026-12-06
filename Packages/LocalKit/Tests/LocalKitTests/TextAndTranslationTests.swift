@@ -29,6 +29,11 @@ struct TextMergeTests {
         #expect(TextMerge.removeOverlap(previous: prev, next: "ved to Thursday, March", maxWords: 6) == "March")
         // No overlap → untouched.
         #expect(TextMerge.removeOverlap(previous: prev, next: "March fifteenth at ten", maxWords: 6) == "March fifteenth at ten")
+        // Clipped first word of the new window ("1초" heard as "초") — real case from the 39 s Korean run.
+        #expect(TextMerge.removeOverlap(previous: "지연 시간이 1초 미만이면", next: "초 미만이면 로컬 엔진을 기본값으로", maxWords: 5)
+                == "로컬 엔진을 기본값으로")
+        // A lone matching suffix is not enough evidence on its own.
+        #expect(TextMerge.removeOverlap(previous: "we meet today", next: "day one starts", maxWords: 5) == "day one starts")
         // Korean eojeol with a different particle on the overlapping word.
         #expect(TextMerge.removeOverlap(previous: "오리온 검토는 목요일로", next: "목요일로 옮겼습니다", maxWords: 5) == "옮겼습니다")
     }
