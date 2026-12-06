@@ -74,14 +74,6 @@ struct CaptionPresentationTests {
         #expect(p.accessibilitySummary.contains("사전 교정 1건"))
         #expect(store.captions.filter { !$0.isFinal }.count == 1)
     }
-
-    @Test("표본 자막: 인식 중 줄 없이도 넣을 수 있음 (합성 통역을 바로 시작할 때)")
-    func samplesWithoutInterim() {
-        let store = CaptionStore()
-        SampleCaptions.load(into: store, includeInterim: false)
-        let allFinal = store.captions.allSatisfy { $0.isFinal }
-        #expect(allFinal)
-    }
 }
 
 @MainActor

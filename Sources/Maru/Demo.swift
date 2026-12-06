@@ -206,7 +206,7 @@ enum SampleCaptions {
     /// 표본 자막: 최종 2줄, 사전 교정이 적용된 최종 1줄, 인식 중 1줄. 메모리에만 넣습니다.
     @MainActor
     @discardableResult
-    static func load(into store: CaptionStore, includeInterim: Bool = true) -> Set<UUID> {
+    static func load(into store: CaptionStore) -> Set<UUID> {
         let lines = DemoScript.lines
         var ids: Set<UUID> = []
         func final(_ line: DemoLine) -> UUID {
@@ -233,7 +233,6 @@ enum SampleCaptions {
                               }, translation: DemoScript.corrected.translation)
 
         _ = final(lines[2])
-        guard includeInterim else { return ids }
 
         let interim = UUID()
         let step = lines[3].steps[1]

@@ -88,7 +88,7 @@ struct DemoOptions: Equatable, Sendable {
     var captionScale: Double?
     var overlayScale: Double?
     var missing: Set<Missing> = []
-    /// 시작할 때 표본 자막을 넣을지 (`--demo-empty` 이면 빈 화면).
+    /// 시작할 때 표본 자막을 넣을지 (`--demo-empty` 이면 빈 화면. `--demo-running` 이면 넣지 않음).
     var samples = true
     /// 시작하자마자 합성 엔진으로 통역을 시작할지.
     var autoStart = false
