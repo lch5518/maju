@@ -120,7 +120,7 @@ private struct DataPathBar: View {
         FlowLayout(spacing: 16, lineSpacing: 8) {
             InlineLabeled(title: "처리") { ModePicker() }
             DecisionToggle()
-            InlineLabeled(title: "마이크") { MicrophonePicker(maxWidth: layout == .compact ? 200 : 230) }
+            InlineLabeled(title: "마이크") { MicrophonePicker(maxWidth: layout == .compact ? 220 : 280) }
         }
         .fixedSize(horizontal: layout == .wide, vertical: true)
     }

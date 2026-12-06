@@ -127,6 +127,15 @@ struct DemoIsolationTests {
         }
     }
 
+    @Test("합성 통역을 바로 시작하는 데모는 표본 없이 빈 화면에서 시작 (같은 대본이 겹쳐 보이지 않음)")
+    func runningDemoStartsEmpty() {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-running"])
+        let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
+        #expect(model.session.store.captions.isEmpty)
+        #expect(!model.showsSampleNotice)
+        #expect(model.isDemo)
+    }
+
     @Test("키 없음 데모: 교정은 켜지지 않고 Live 는 시작하지 않음")
     func demoWithoutKey() async throws {
         let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=4", "--demo-no-key", "--demo-empty"])

@@ -217,10 +217,9 @@ final class AppModel {
         }
         refreshModels()
         Task { await refreshPacks() }
-        if options.sampleCaptions || options.demo?.samples == true {
-            // 합성 통역을 바로 시작하면 인식 중 표본 줄은 넣지 않습니다 (엔진이 실제 인식 중 단계를 보여 줌).
-            let withInterim = options.demo?.autoStart != true
-            sampleCaptionIDs = SampleCaptions.load(into: session.store, includeInterim: withInterim)
+        // 합성 통역을 바로 시작하는 데모는 빈 화면에서 시작합니다 (같은 대본의 표본과 겹쳐 보이지 않도록).
+        if options.sampleCaptions || (options.demo?.samples == true && options.demo?.autoStart != true) {
+            sampleCaptionIDs = SampleCaptions.load(into: session.store)
         }
         demoError = options.demo?.error
         prewarmIfLocal()
