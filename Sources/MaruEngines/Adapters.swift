@@ -113,10 +113,11 @@ public struct LocalModelInfo: Sendable, Identifiable {
         }
     }
 
+    /// 사실만 적습니다 (정확도 우열은 표본이 작아 단정하지 않음 — README·docs/LOCAL.md 측정 참고).
     public var detail: String {
         switch model {
-        case .turbo: "기본값 · 가장 정확함"
-        case .q5: "더 작고 가벼움 · 정확도 약간 낮음"
+        case .turbo: "기본값 · 전체 정밀도(F16) · 1.62 GB"
+        case .q5: "q5_0 양자화 · 574 MB · 이 Mac 측정에서 지연이 조금 짧음"
         }
     }
 
