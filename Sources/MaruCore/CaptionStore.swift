@@ -22,7 +22,7 @@ public final class CaptionStore {
     }
 
     public struct ApplyResult: Equatable, Sendable {
-        public enum Outcome: Equatable, Sendable { case ignored, created, updated }
+        public enum Outcome: Equatable, Sendable { case ignored, created, updated, removed }
         public var outcome: Outcome
         public var sourceChanged: Bool
         public var becameFinal: Bool
@@ -30,6 +30,7 @@ public final class CaptionStore {
         public var needsTranslation: Bool
 
         static let ignored = ApplyResult(outcome: .ignored, sourceChanged: false, becameFinal: false, needsTranslation: false)
+        static let removed = ApplyResult(outcome: .removed, sourceChanged: false, becameFinal: false, needsTranslation: false)
     }
 
     public func caption(_ id: UUID) -> Caption? {
@@ -72,6 +73,11 @@ public final class CaptionStore {
 
         var c = captions[i]
         if c.isFinal && !update.isFinal { return .ignored }
+        // 빈 최종 결과 = 그 발화의 중간 결과 철회 (LocalKit 의미). 아직 최종이 아닌 행만 지웁니다.
+        if update.isFinal && text.isEmpty && (liveTranslation ?? "").isEmpty && !c.isFinal {
+            remove(at: i)
+            return .removed
+        }
 
         var sourceChanged = false
         if text != engineSources[update.id] || language != c.sourceLanguage {
@@ -161,6 +167,13 @@ public final class CaptionStore {
         c.correctionState = .applied
         captions[i] = c
         return true
+    }
+
+    private func remove(at i: Int) {
+        let id = captions[i].id
+        captions.remove(at: i)
+        engineSources[id] = nil
+        index = Dictionary(uniqueKeysWithValues: captions.enumerated().map { ($1.id, $0) })
     }
 
     public func clear() {

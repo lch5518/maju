@@ -9,6 +9,8 @@ import PackageDescription
 
 let package = Package(
     name: "Maru",
+    // 배포 대상 26.0. Apple 번역 전략 API(26.4+)는 #available 로 사용합니다.
+    // (배포 대상을 26.4 로 올리면 Command Line Tools 의 Swift Testing 매크로 플러그인을 찾지 못합니다.)
     platforms: [.macOS(.v26)],
     products: [
         .executable(name: "Maru", targets: ["Maru"]),

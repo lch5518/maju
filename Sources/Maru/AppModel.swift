@@ -51,13 +51,24 @@ enum ModelState: Equatable {
     case failed(String)
 }
 
-enum PackState: Equatable {
-    case checking, installed, downloadable, unsupported
+/// Apple 번역 언어 팩 실제 상태 (전략별로 조회).
+enum PackState: Equatable, Sendable {
+    /// 설치된 전략. macOS 26.4 미만에서는 전략 구분 없이 `.system`.
+    enum Variant: Sendable, Equatable { case highFidelity, lowLatency, system }
+
+    case checking
+    case installed(Variant)
+    case downloadable
+    case unsupported
+
+    var isInstalled: Bool { if case .installed = self { true } else { false } }
 
     var label: String {
         switch self {
         case .checking: "확인 중…"
-        case .installed: "설치됨"
+        case .installed(.highFidelity): "설치됨 (고품질)"
+        case .installed(.lowLatency): "설치됨 (저지연)"
+        case .installed(.system): "설치됨"
         case .downloadable: "내려받기 필요"
         case .unsupported: "지원되지 않음"
         }
@@ -249,22 +260,40 @@ final class AppModel {
 
     // MARK: - 언어 팩 (Apple 번역)
 
+    /// 고품질(highFidelity) 우선, 없으면 저지연(lowLatency) 설치 여부를 확인합니다.
+    /// 기본 LanguageAvailability() 는 배포 대상에 따라 설치되지 않은 전략을 보고할 수 있어 전략을 명시합니다.
     func refreshPacks() async {
-        let availability = LanguageAvailability()
         let en = Locale.Language(identifier: "en")
         let ko = Locale.Language(identifier: "ko")
-        packEnKo = Self.map(await availability.status(from: en, to: ko))
-        packKoEn = Self.map(await availability.status(from: ko, to: en))
+        packEnKo = await Self.state(from: en, to: ko)
+        packKoEn = await Self.state(from: ko, to: en)
     }
 
-    private static func map(_ s: LanguageAvailability.Status) -> PackState {
+    private nonisolated static func state(from: Locale.Language, to: Locale.Language) async -> PackState {
+        guard #available(macOS 26.4, *) else {
+            return map(await LanguageAvailability().status(from: from, to: to), variant: .system) ?? .unsupported
+        }
+        var supported = false
+        for (strategy, variant) in [(TranslationSession.Strategy.highFidelity, PackState.Variant.highFidelity),
+                                    (.lowLatency, .lowLatency)] {
+            switch await LanguageAvailability(preferredStrategy: strategy).status(from: from, to: to) {
+            case .installed: return .installed(variant)
+            case .supported: supported = true
+            case .unsupported: break
+            @unknown default: break
+            }
+        }
+        return supported ? .downloadable : .unsupported
+    }
+
+    private nonisolated static func map(_ s: LanguageAvailability.Status, variant: PackState.Variant) -> PackState? {
         switch s {
-        case .installed: .installed
+        case .installed: .installed(variant)
         case .supported: .downloadable
         case .unsupported: .unsupported
-        @unknown default: .unsupported
+        @unknown default: nil
         }
     }
 
-    var packsReady: Bool { packEnKo == .installed && packKoEn == .installed }
+    var packsReady: Bool { packEnKo.isInstalled && packKoEn.isInstalled }
 }

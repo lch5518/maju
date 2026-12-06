@@ -3,6 +3,15 @@ import MaruCore
 import SwiftUI
 
 @main
+enum MaruMain {
+    static func main() {
+        if CommandLine.arguments.contains("--self-check") {
+            SelfCheck.runAndExit()
+        }
+        MaruApp.main()
+    }
+}
+
 struct MaruApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @ViewState private var model = AppModel()

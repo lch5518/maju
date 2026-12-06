@@ -109,6 +109,21 @@ struct CaptionStoreTests {
         #expect(store.caption(ids[4])?.source == "s4")
     }
 
+    @Test("빈 최종 결과는 그 발화의 중간 결과 행을 철회 (이미 최종인 행은 유지)")
+    func emptyFinalRetracts() {
+        let store = CaptionStore()
+        let keep = UUID()
+        store.apply(.init(id: keep, source: "kept", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        store.apply(.init(id: id, source: "uh", language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        let r = store.apply(.init(id: id, source: "", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        #expect(r.outcome == .removed)
+        #expect(store.caption(id) == nil)
+        #expect(store.captions.map(\.id) == [keep])
+        #expect(!store.applyTranslation(id: id, revision: 1, text: "늦은 번역"))
+        #expect(store.apply(.init(id: keep, source: "", language: "en", isFinal: true), engine: .local, fixedLanguage: nil).outcome == .ignored)
+        #expect(store.caption(keep)?.source == "kept")
+    }
+
     @Test("빈 원문은 자막을 만들지 않음")
     func emptyIgnored() {
         let store = CaptionStore()

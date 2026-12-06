@@ -127,8 +127,8 @@ private struct PackSettings: View {
     }
 
     private func packLabel(_ s: PackState) -> some View {
-        Label(s.label, systemImage: s == .installed ? "checkmark.circle.fill" : (s == .checking ? "clock" : "arrow.down.circle"))
-            .foregroundStyle(s == .installed ? .green : (s == .unsupported ? .red : .orange))
+        Label(s.label, systemImage: s.isInstalled ? "checkmark.circle.fill" : (s == .checking ? "clock" : "arrow.down.circle"))
+            .foregroundStyle(s.isInstalled ? .green : (s == .unsupported ? .red : .orange))
     }
 }
 

@@ -178,15 +178,17 @@ struct MicrophoneRow: View {
                 }
             }
             .labelsHidden()
-            .frame(maxWidth: 260)
+            .frame(minWidth: 220, maxWidth: 300)
             if let route = model.routeDevice {
                 Text("\(route.routeDescription) → 16 kHz 모노")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .fixedSize()
             }
             LevelMeter(level: model.session.inputLevel, active: model.session.phase == .running)
-                .frame(width: 90)
+                .frame(width: 110)
+            Spacer(minLength: 0)
         }
     }
 }

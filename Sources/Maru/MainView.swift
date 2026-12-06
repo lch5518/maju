@@ -17,6 +17,9 @@ struct MainView: View {
             controls
                 .padding(.horizontal, 20)
                 .padding(.bottom, 10)
+            LabeledControl(title: "마이크") { MicrophoneRow() }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
             ScopeCard()
                 .padding(.horizontal, 20)
                 .padding(.bottom, 10)
@@ -89,7 +92,6 @@ struct MainView: View {
             LabeledControl(title: "교정") { DecisionToggle() }
             LabeledControl(title: "방향") { DirectionPicker() }
             Spacer(minLength: 0)
-            LabeledControl(title: "마이크") { MicrophoneRow() }
         }
     }
 
@@ -165,7 +167,7 @@ struct BlockerBanners: View {
             switch b {
             case .model(let m):
                 Image(systemName: "cpu").foregroundStyle(.orange)
-                Text("로컬 모델 \(LocalModelInfo(m).title) 이(가) 필요합니다.")
+                Text("로컬 모델이 필요합니다: \(LocalModelInfo(m).title)")
                 Spacer()
                 ModelInstallButton(model: m)
             case .key:
@@ -251,19 +253,27 @@ struct PackDownloadButton: View {
             await model.refreshPacks()
             // 영→한 다음 한→영도 확인.
             if model.packKoEn == .downloadable, configuration?.source?.languageCode == .english {
-                configuration = .init(source: .init(identifier: "ko"), target: .init(identifier: "en"))
+                configuration = Self.config("ko", "en")
                 return
             }
             working = false
         }
     }
 
+    /// 고품질 팩을 명시해 내려받습니다 (MacTranslator 도 고품질 → 저지연 순으로 사용).
+    /// 전략을 지정하지 않으면 실행 파일의 SDK 값에 따라 저지연 팩을 따로 내려받게 됩니다.
+    static func config(_ from: String, _ to: String) -> TranslationSession.Configuration {
+        let s = Locale.Language(identifier: from), t = Locale.Language(identifier: to)
+        if #available(macOS 26.4, *) {
+            return .init(source: s, target: t, preferredStrategy: .highFidelity)
+        }
+        return .init(source: s, target: t)
+    }
+
     private func begin() {
         working = true
         failure = nil
-        let next: TranslationSession.Configuration = model.packEnKo != .installed
-            ? .init(source: .init(identifier: "en"), target: .init(identifier: "ko"))
-            : .init(source: .init(identifier: "ko"), target: .init(identifier: "en"))
+        let next = !model.packEnKo.isInstalled ? Self.config("en", "ko") : Self.config("ko", "en")
         if configuration?.source == next.source, configuration?.target == next.target {
             configuration?.invalidate() // 같은 쌍을 다시 요청
         } else {
