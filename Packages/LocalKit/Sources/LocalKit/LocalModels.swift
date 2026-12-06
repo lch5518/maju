@@ -76,6 +76,15 @@ public enum LocalModels {
         try await Installer.shared.install(model)
     }
 
+    /// Loads `model` onto the Metal GPU ahead of time, so the first `LocalRecognizer.start` is
+    /// instant. The first load by a new/updated app binary compiles whisper.cpp's embedded Metal
+    /// shaders (~7–8 s on an M6; macOS caches them per executable, later loads ~0.7 s), so call
+    /// this at launch when the local engine is selected. Throws like `start` (no downgrade).
+    /// Only one model stays resident; prewarming the other model releases this one.
+    public static func prewarm(_ model: LocalModel) async throws {
+        _ = try await EngineCache.shared.engine(for: model)
+    }
+
     // MARK: - Internals
 
     struct Attrs: Equatable { let size: Int64; let mtime: Double }

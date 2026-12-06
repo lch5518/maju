@@ -29,6 +29,8 @@ struct Bench {
             case "stop": try await stopTest(model: model(args, 1), dir: url(args, 2))
             case "rtf": try await rtf(model: model(args, 1), dir: url(args, 2))
             case "translate": try await translate()
+            case "short": try await short(model: model(args, 1), dir: url(args, 2))
+            case "ne": try await neVariance(model: model(args, 1), dir: url(args, 2))
             case "quit-while-listening": try await quitWhileListening(model: model(args, 1), dir: url(args, 2))
             default: print("unknown command \(cmd)"); exit(2)
             }
@@ -356,6 +358,60 @@ struct Bench {
         _ = await paced(rec, audio: audio, noise: &noise)
         print("partials so far:", recorder.events.withLock { $0.count }, "— calling exit(0) while listening")
         exit(0)
+    }
+
+    // MARK: short replies
+
+    /// Short replies decoded exactly as the streaming final sees them (0.4 s noisy pre-roll +
+    /// speech + 0.25 s post-roll), in auto, fixed-ko and fixed-en modes.
+    static func short(model: LocalModel, dir: URL) async throws {
+        _ = try await LocalBench.load(model)
+        let items: [(String, String, String)] = [
+            ("네.", "Yuna", "ko"), ("예.", "Yuna", "ko"), ("응.", "Yuna", "ko"), ("아니요.", "Yuna", "ko"),
+            ("좋아요.", "Yuna", "ko"), ("맞아요.", "Yuna", "ko"), ("네네.", "Yuna", "ko"), ("네 개요.", "Yuna", "ko"),
+            ("Yes.", "Samantha", "en"), ("No.", "Samantha", "en"), ("Okay.", "Samantha", "en"), ("Sure.", "Samantha", "en"),
+            ("Fifteen.", "Samantha", "en"), ("Thanks.", "Samantha", "en"),
+        ]
+        var ok = [String: Int]()
+        for (i, (text, voice, lang)) in items.enumerated() {
+            let s = Sample(id: "short-\(i)", voice: voice, language: lang, text: text, mustHave: [], translationMustHave: [])
+            let speech = try Samples.read(try Samples.synthesize(s, into: dir))
+            let b = Samples.speechBounds(speech)
+            var noise = Samples.Noise(seed: UInt64(100 + i))
+            let core = Array(speech[b.start..<b.end])
+            let window = withNoise(core, lead: 0.4, tail: 0.25, noise: &noise)
+            var line = String(format: "%@ (%.2fs)", text, Double(core.count) / 16000)
+            for mode in [nil, "ko", "en"] as [String?] {
+                guard let r = try await LocalBench.transcribe(model, samples: window, language: mode) else { continue }
+                let t = r.text.trimmingCharacters(in: .whitespaces)
+                let good = r.language == lang && Score.norm(t).trimmingCharacters(in: .punctuationCharacters) == Score.norm(text).trimmingCharacters(in: .punctuationCharacters)
+                ok[mode ?? "auto", default: 0] += good ? 1 : 0
+                line += "  | \(mode ?? "auto"): [\(r.language)] \(t) \(good ? "✓" : "✗") \(String(format: "%.0fms", (r.decode + r.detect) * 1000))"
+            }
+            print(line)
+        }
+        print("correct (exact text + language) of \(items.count):", ok)
+    }
+
+    /// Robustness of isolated short replies to the noise realization (20 seeds each).
+    static func neVariance(model: LocalModel, dir: URL) async throws {
+        _ = try await LocalBench.load(model)
+        for (text, voice) in [("네.", "Yuna"), ("네네.", "Yuna"), ("Yes.", "Samantha")] {
+            let s = Sample(id: "ne-\(text)", voice: voice, language: voice == "Yuna" ? "ko" : "en", text: text, mustHave: [], translationMustHave: [])
+            let speech = try Samples.read(try Samples.synthesize(s, into: dir))
+            let b = Samples.speechBounds(speech)
+            let core = Array(speech[b.start..<b.end])
+            var counts: [String: [String: Int]] = [:]
+            for seed in 1...20 {
+                var noise = Samples.Noise(seed: UInt64(seed * 7919))
+                let window = withNoise(core, lead: 0.4, tail: 0.25, noise: &noise)
+                for mode in [nil, s.language] as [String?] {
+                    guard let r = try await LocalBench.transcribe(model, samples: window, language: mode) else { continue }
+                    counts[mode ?? "auto", default: [:]]["[\(r.language)] \(r.text.trimmingCharacters(in: .whitespaces))", default: 0] += 1
+                }
+            }
+            print(text, counts.map { "\($0.key): \($0.value.sorted { $0.value > $1.value }.map { "\($0.key)×\($0.value)" }.joined(separator: ", "))" }.sorted().joined(separator: "  ||  "))
+        }
     }
 
     // MARK: rtf
