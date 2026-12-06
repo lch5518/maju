@@ -29,7 +29,7 @@ private struct GeneralSettings: View {
                 LabeledContent("처리 엔진") { ModePicker() }
                 LabeledContent("Gemini 교정") { DecisionToggle() }
                 LabeledContent("방향") { DirectionPicker() }
-                ScopeCard()
+                ScopeCard(showsAll: true)
             }
             Section("마이크") {
                 MicrophoneRow()

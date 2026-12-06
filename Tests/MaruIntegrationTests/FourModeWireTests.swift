@@ -119,20 +119,35 @@ final class WireHarness {
     let gate = NetworkGate()
     let audio = TaggedAudio()
     var localEngines: [ScriptedLocalEngine] = []
-    private(set) var session: InterpreterSession!
+    fileprivate(set) var session: InterpreterSession!
 
-    static func make(scope: NetworkScope, translator: TextTranslator = PrefixTranslator()) async throws -> WireHarness {
+    /// 모의 서버를 띄우고, 전역 잠금 안에서 엔드포인트를 루프백으로 돌린 뒤 본문을 실행합니다.
+    static func run(scope: NetworkScope, translator: TextTranslator = PrefixTranslator(),
+                    configure: (WireHarness) -> Void = { _ in },
+                    _ body: (WireHarness) async throws -> Void) async throws {
         let h = WireHarness()
+        configure(h)
         let live = try await h.liveServer.start()
         let rest = try await h.decisionServer.start()
-        GeminiEndpoint.override(live: live, rest: rest)
-        let gate = h.gate
+        defer {
+            h.liveServer.stop()
+            h.decisionServer.stop()
+        }
+        try await Endpoints.exclusive(live: live, rest: rest) {
+            h.makeSession(scope: scope, translator: translator)
+            try await body(h)
+            if h.session.isRunning { await h.session.stop() }
+        }
+    }
+
+    private func makeSession(scope: NetworkScope, translator: TextTranslator) {
+        let gate = self.gate
         let deps = InterpreterSession.Dependencies(
-            makeEngine: { [weak h] mode in
+            makeEngine: { [weak self] mode in
                 switch mode {
                 case .local:
                     let e = ScriptedLocalEngine(script: WireScript.lines)
-                    h?.localEngines.append(e)
+                    self?.localEngines.append(e)
                     return e
                 case .live:
                     return LiveEngineAdapter(key: WireScript.dummyKey, gate: gate)
@@ -140,12 +155,11 @@ final class WireHarness {
             },
             translator: translator,
             makeDecider: { GeminiDecider(key: WireScript.dummyKey, gate: gate) },
-            audio: h.audio,
+            audio: audio,
             gate: gate)
-        h.session = InterpreterSession(dependencies: deps, mode: scope.mode)
-        h.session.setDictionary(WireScript.dictionary)
-        if scope.decision { h.session.setDecisionEnabled(true) }
-        return h
+        session = InterpreterSession(dependencies: deps, mode: scope.mode)
+        session.setDictionary(WireScript.dictionary)
+        if scope.decision { session.setDecisionEnabled(true) }
     }
 
     func finals() -> Int { session.store.captions.filter(\.isFinal).count }
@@ -163,21 +177,15 @@ final class WireHarness {
         }
     }
 
-    func shutdown() {
-        GeminiEndpoint.override(live: nil, rest: nil)
-        liveServer.stop()
-        decisionServer.stop()
-    }
 }
 
-/// 엔드포인트 재정의는 프로세스 전역이므로 직렬로 실행합니다.
+/// 엔드포인트 재정의는 프로세스 전역이므로 스위트 안에서는 직렬, 스위트 사이는 Endpoints.exclusive 잠금으로 직렬.
 @Suite("실제 GeminiBridge 네트워크 경계: 네 가지 범위", .serialized)
 @MainActor
 struct FourModeWireTests {
     @Test("범위별 직렬화된 요청 수 (모의 서버 소켓에서 계수)", arguments: NetworkScope.allCases)
     func fourScopes(scope: NetworkScope) async throws {
-        let h = try await WireHarness.make(scope: scope)
-        defer { h.shutdown() }
+      try await WireHarness.run(scope: scope) { h in
         #expect(h.session.scope == scope)
 
         await h.session.start()
@@ -241,12 +249,12 @@ struct FourModeWireTests {
             #expect(h.liveServer.totalBytes == 0 && decisions.isEmpty)
             #expect(caps.allSatisfy { $0.translation.hasPrefix("[en] ") })
         }
+      }
     }
 
     @Test("Live → 로컬 즉시 전환: 전환 뒤 조각은 소켓에 하나도 도착하지 않음")
     func liveToLocalAtSocket() async throws {
-        let h = try await WireHarness.make(scope: .live)
-        defer { h.shutdown() }
+      try await WireHarness.run(scope: .live) { h in
         await h.session.start()
         #expect(h.session.phase == .running)
         h.audio.send(5)
@@ -261,12 +269,12 @@ struct FourModeWireTests {
         #expect(h.liveServer.audioTags.allSatisfy { $0 <= lastLiveTag })
         #expect(h.localEngines.first?.tags == Array((lastLiveTag + 1)...(lastLiveTag + 6)))
         await h.session.stop()
+      }
     }
 
     @Test("교정 응답 대기 중 끄기: 응답이 와도 적용 안 함, 이후 Decision 요청 0")
     func decisionOffInFlightAtSocket() async throws {
-        let h = try await WireHarness.make(scope: .localWithDecision)
-        defer { h.shutdown() }
+      try await WireHarness.run(scope: .localWithDecision) { h in
         h.decisionServer.hold(true)
         await h.session.start()
         #expect(await h.speak(0))
@@ -286,14 +294,14 @@ struct FourModeWireTests {
         let caps = h.session.store.captions
         #expect(caps[1].source == "쿠버네티스 클러스터를 올렸어요")
         #expect(caps.allSatisfy { $0.corrections.isEmpty })
+      }
     }
 
     @Test("Decision 기권(keep_original)·낮은 확신도 → 원문 유지")
     func abstentionKeepsOriginal() async throws {
         for body in [#"{"answers":{"word":{"type":"choice","choice":"keep_original","confidence":0.99}}}"#,
                      #"{"answers":{"word":{"type":"choice","choice":"use_01","confidence":0.2}}}"#] {
-            let h = try await WireHarness.make(scope: .localWithDecision)
-            h.decisionServer.answerBody = body
+          try await WireHarness.run(scope: .localWithDecision, configure: { $0.decisionServer.answerBody = body }) { h in
             await h.session.start()
             #expect(await h.speak(0))
             #expect(await h.speak(1))
@@ -301,7 +309,7 @@ struct FourModeWireTests {
             await h.session.stop()
             #expect(h.session.store.captions[1].source == "쿠버네티스 클러스터를 올렸어요")
             #expect(h.decisionServer.requests.count == 1)
-            h.shutdown()
+          }
         }
     }
 
@@ -309,15 +317,16 @@ struct FourModeWireTests {
     func liveMissingKeyNoNetwork() async throws {
         let server = MockLiveServer(script: [])
         let url = try await server.start()
-        GeminiEndpoint.override(live: url, rest: nil)
-        defer { GeminiEndpoint.override(live: nil, rest: nil); server.stop() }
-        let gate = NetworkGate()
-        gate.setAudio(true)
-        let adapter = LiveEngineAdapter(key: "  ", gate: gate)
-        await #expect(throws: (any Error).self) {
-            try await adapter.start(language: nil, onUpdate: { _ in }, onStatus: { _ in })
+        defer { server.stop() }
+        try await Endpoints.exclusive(live: url, rest: nil) {
+            let gate = NetworkGate()
+            gate.setAudio(true)
+            let adapter = LiveEngineAdapter(key: "  ", gate: gate)
+            await #expect(throws: (any Error).self) {
+                try await adapter.start(language: nil, onUpdate: { _ in }, onStatus: { _ in })
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+            #expect(server.connections == 0)
         }
-        try? await Task.sleep(for: .milliseconds(100))
-        #expect(server.connections == 0)
     }
 }

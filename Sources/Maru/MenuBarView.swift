@@ -13,7 +13,7 @@ struct MenuBarView: View {
                 Spacer()
                 StartStopButton(compact: true)
             }
-            ScopeCard(showsAll: false)
+            ScopeCard()
             HStack(spacing: 10) {
                 ModePicker()
                 DecisionToggle()
