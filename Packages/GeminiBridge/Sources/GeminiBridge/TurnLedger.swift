@@ -279,6 +279,10 @@ struct TurnLedger {
         self.streamBase = streamBase
         sentPosition = streamBase
         let resent = max(0, resentEnd - streamBase)
+        guard resent > 0, !recentFinalSources.isEmpty else {
+            replayGuard = nil
+            return
+        }
         replayGuard = ReplayGuard(until: now + resent + configuration.replayGrace,
                                   resentEnd: resentEnd,
                                   recentSources: recentFinalSources)

@@ -49,8 +49,9 @@ public enum LiveStatus: Sendable, Equatable, CustomStringConvertible {
 /// Tunables for `LiveInterpreter`. Defaults are the shipping values.
 public struct LiveConfiguration: Sendable {
     public enum KeyPlacement: Sendable {
-        /// `x-goog-api-key` request header on the WebSocket upgrade (what the official Go and Python
-        /// SDKs send). Keeps the key out of the URL, so it cannot surface in URL-bearing diagnostics.
+        /// `x-goog-api-key` request header on the WebSocket upgrade, as the official Go SDK
+        /// (googleapis/go-genai live.go) sends it. Keeps the key out of the URL, so it cannot surface in
+        /// URL-bearing diagnostics.
         case header
         /// `?key=` query parameter, as shown in the Live API documentation's raw WebSocket example.
         case query
@@ -125,6 +126,9 @@ public actor LiveInterpreter {
     private var cursor: Int64 = 0
     private var resumptionHandle: String?
     private var goAwayPending = false
+    /// Set when a `contextUpdate` was sent; a rejection shortly after falls back to reconnecting.
+    private var contextUpdateSentAt: TimeInterval?
+    private var contextUpdateRejected = false
 
     public init() {
         self.init(transport: URLSessionLiveTransport(), configuration: LiveConfiguration())
@@ -210,8 +214,10 @@ public actor LiveInterpreter {
         report(.directionChanged(normalized))
         guard phase == .live, let connection else { return } // a pending (re)connect sends the new setup
         let gen = generation
-        switch configuration.directionChange {
+        let strategy = contextUpdateRejected ? .reconnect : configuration.directionChange
+        switch strategy {
         case .contextUpdate:
+            contextUpdateSentAt = now()
             do {
                 try await connection.send(LiveWire.contextUpdate(systemInstruction: InterpreterPrompt.systemInstruction(direction: normalized)))
             } catch {
@@ -222,19 +228,29 @@ public actor LiveInterpreter {
         }
     }
 
-    /// Ends the session. Sends the buffered tail and `audioStreamEnd`, waits at most `stopGrace` for
-    /// pending translations, emits final rows, and guarantees no callback runs after it returns.
+    /// Ends the session. Sends the buffered tail and `audioStreamEnd`, waits for pending translations, then
+    /// emits final rows. Everything before teardown shares one `stopGrace` deadline, so a stalled socket
+    /// cannot hold `stop()`; teardown cancels the socket, which also completes a stalled write. No callback
+    /// runs after it returns.
     public func stop() async {
         guard phase != .idle else { return }
         let current = session
-        if phase == .live, connection != nil {
+        let deadline = now() + configuration.stopGrace
+        if phase == .live, let connection {
             phase = .stopping
             if let tail = chunker.flush() { audio.append(tail) }
-            await drainAudio()
-            if session == current, let connection {
-                try? await connection.send(LiveWire.audioStreamEnd())
+            // The single pump sends the tail in order; no second sender is started.
+            pump(generation: generation)
+            while session == current, phase == .stopping, now() < deadline,
+                  pumpGeneration != nil || audio.next(after: cursor) != nil {
+                try? await Task.sleep(for: .milliseconds(10))
             }
-            let deadline = now() + configuration.stopGrace
+            if session == current, phase == .stopping, pumpGeneration == nil, audio.next(after: cursor) == nil {
+                let remaining = deadline - now()
+                if remaining > 0 {
+                    _ = try? await withTimeout(remaining) { try await connection.send(LiveWire.audioStreamEnd()) }
+                }
+            }
             while session == current, phase == .stopping, ledger.hasPendingResponse, now() < deadline {
                 try? await Task.sleep(for: .milliseconds(25))
             }
@@ -403,10 +419,23 @@ public actor LiveInterpreter {
         dropConnection()
         deliver(ledger.connectionLost(now: now()))
         scheduleTick()
-        if mapped.isRetryable {
+        if let sentAt = contextUpdateSentAt, now() - sentAt < 5, Self.isRejection(mapped) {
+            // The server refused the mid-session contextUpdate: carry the new direction in a fresh setup.
+            contextUpdateRejected = true
+            contextUpdateSentAt = nil
+            beginReconnect(reason: mapped, planned: true)
+        } else if mapped.isRetryable {
             beginReconnect(reason: mapped, planned: false)
         } else {
             fail(mapped)
+        }
+    }
+
+    private static func isRejection(_ error: GeminiBridgeError) -> Bool {
+        switch error {
+        case .invalidRequest: return true
+        case .closed(let code, _): return code == 1007 || code == 1003
+        default: return false
         }
     }
 
@@ -509,6 +538,8 @@ public actor LiveInterpreter {
         cursor = 0
         resumptionHandle = nil
         goAwayPending = false
+        contextUpdateSentAt = nil
+        contextUpdateRejected = false
     }
 
     // MARK: Audio pump
@@ -535,15 +566,6 @@ public actor LiveInterpreter {
                 await connectionFailed(generation: gen, error: error)
                 return
             }
-        }
-    }
-
-    private func drainAudio() async {
-        let gen = generation
-        while gen == generation, let connection, let chunk = audio.next(after: cursor) {
-            cursor = chunk.end
-            ledger.sentPosition = seconds(cursor)
-            do { try await connection.send(LiveWire.audio(chunk.data)) } catch { return }
         }
     }
 

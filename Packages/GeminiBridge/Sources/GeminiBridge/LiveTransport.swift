@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// One WebSocket frame received from the Live API. Server messages are JSON; both text and binary frames
 /// are accepted because the documentation does not fix the frame type.
@@ -32,7 +33,13 @@ public struct URLSessionLiveTransport: LiveTransport {
 
     public func connect(_ request: URLRequest) async throws -> any LiveConnection {
         let connection = URLSessionLiveConnection(request: request, maximumMessageSize: maximumMessageSize)
-        try await connection.open()
+        do {
+            try await connection.open()
+        } catch {
+            // The session retains its delegate until invalidated; release it on a failed handshake.
+            await connection.close()
+            throw error
+        }
         return connection
     }
 }
@@ -45,7 +52,15 @@ final class URLSessionLiveConnection: NSObject, LiveConnection, URLSessionWebSoc
     private var session: URLSession?
     private var task: URLSessionWebSocketTask?
 
+    /// Number of connection objects alive (test hook for leak checks).
+    static let liveInstances = OSAllocatedUnfairLock(initialState: 0)
+
+    deinit {
+        Self.liveInstances.withLock { $0 -= 1 }
+    }
+
     init(request: URLRequest, maximumMessageSize: Int) {
+        Self.liveInstances.withLock { $0 += 1 }
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
         // Idle gaps between server messages are normal during silence; timeouts are enforced by the caller.

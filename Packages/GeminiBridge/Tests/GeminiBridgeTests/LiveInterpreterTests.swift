@@ -195,6 +195,26 @@ import Testing
         await interpreter.stop()
     }
 
+    @Test func rejectedContextUpdateFallsBackToReconnectWithNewSetup() async throws {
+        let server = MockLiveServer()
+        let (interpreter, recorder, first) = try await started(server, language: "en")
+        #expect(await eventually { await interpreter.hasResumptionHandle })
+        await interpreter.setLanguage("ko")
+        #expect(await eventually { first.contextUpdates.count == 1 })
+        first.serverCloses(code: 1007, reason: "Invalid JSON payload received. Unknown name \"contextUpdate\"")
+        let second = try #require(await server.connection(1))
+        let text = (second.setup?.dict("systemInstruction")?["parts"] as? [[String: Any]])?.first?["text"] as? String
+        #expect(text?.contains("The speaker is speaking Korean") == true)
+        #expect(await eventually { recorder.hasStatus { $0 == .resumed(direction: "ko", sessionKept: true) } })
+        // Later direction changes go straight to a reconnect.
+        await interpreter.setLanguage("en")
+        let third = try #require(await server.connection(2))
+        #expect(await eventually { third.setup != nil })
+        #expect(second.contextUpdates.isEmpty)
+        #expect(!recorder.hasStatus { if case .failed = $0 { return true } else { return false } })
+        await interpreter.stop()
+    }
+
     @Test func rejectedKeyFailsWithoutRetryOrLeakingTheKey() async throws {
         let server = MockLiveServer()
         let (interpreter, recorder, first) = try await started(server)
@@ -302,6 +322,31 @@ import Testing
         await interpreter.stop()
         #expect(clock.now - began < .seconds(1))
         #expect(recorder.rows.first?.isFinal == true)
+    }
+
+    @Test func stopIsBoundedWhenTheSocketStalls() async throws {
+        var configuration = fastConfiguration()
+        configuration.stopGrace = 0.2
+        let server = MockLiveServer()
+        let (interpreter, recorder, connection) = try await started(server, configuration: configuration)
+        connection.serverSends(serverInput("Stalled"))
+        #expect(await eventually { recorder.rows.count == 1 })
+        connection.stallSends()
+        for k in 1...5 { await interpreter.push(taggedChunk(k)) } // the pump blocks on the first send
+        await interpreter.push(Array(repeating: 0.1, count: 400))  // a partial tail for stop to flush
+        let clock = ContinuousClock()
+        let began = clock.now
+        await interpreter.stop()
+        #expect(clock.now - began < .milliseconds(800))
+        #expect(await eventually { connection.closedByClient })
+        #expect(recorder.statuses.last == .stopped)
+        #expect(recorder.rows.first?.isFinal == true)
+        let count = recorder.updates.count
+        connection.serverSends(serverOutput("late"))
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(recorder.updates.count == count)
+        // Nothing after setup was written while stalled, and no frame was sent twice.
+        #expect(connection.sent.count == 1)
     }
 
     @Test func nothingSentOrReportedContainsTheKey() async throws {
