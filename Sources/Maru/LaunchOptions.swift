@@ -65,6 +65,7 @@ struct LaunchOptions: Equatable, Sendable {
         demo.reduceTransparency = args.contains("--demo-reduce-transparency")
         demo.activate = args.contains("--demo-activate")
         demo.backdrop = args.contains("--demo-backdrop")
+        demo.settingsTab = value("--demo-settings-tab").flatMap(SettingsTab.init(rawValue:))
         out.demo = demo
         return out
     }
@@ -110,4 +111,6 @@ struct DemoOptions: Equatable, Sendable {
     var activate = false
     /// 자막 창 뒤에 흰 문서·색 그라데이션·어두운 면이 섞인 배경 창을 띄웁니다 (유리 효과를 여러 배경 위에서 검수).
     var backdrop = false
+    /// 설정 창을 열 때 처음 보일 탭.
+    var settingsTab: SettingsTab?
 }

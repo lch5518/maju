@@ -1,0 +1,67 @@
+// 격리 데모 프로세스 하나의 접근성 트리를 읽거나, 이름으로 찾은 컨트롤을 누릅니다 (VoiceOver 가 보는 이름 검수용).
+// 사용: ui-ax <pid> dump [깊이]          창별 접근성 트리 (역할 · 이름 · 값)
+//       ui-ax <pid> press <이름>        이름(AXDescription/AXTitle)이 같은 첫 컨트롤에 AXPress (메뉴 버튼은 AXShowMenu)
+//       ui-ax <pid> front               데모 앱을 맨 앞으로 (메뉴는 앞에 있는 앱에서만 열린 채 남습니다)
+// 다른 앱에는 접근하지 않습니다. (scripts/ui-interact.sh 가 사용)
+import ApplicationServices
+import Foundation
+
+func attr(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    var v: AnyObject?
+    return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+}
+func str(_ e: AXUIElement, _ name: String) -> String? {
+    guard let v = attr(e, name) else { return nil }
+    if let s = v as? String { return s.isEmpty ? nil : s }
+    if let n = v as? NSNumber { return n.stringValue }
+    return nil
+}
+func children(_ e: AXUIElement) -> [AXUIElement] { (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
+func label(_ e: AXUIElement) -> String {
+    [str(e, kAXDescriptionAttribute), str(e, kAXTitleAttribute)].compactMap { $0 }.first ?? ""
+}
+
+guard CommandLine.arguments.count >= 3, let pid = pid_t(CommandLine.arguments[1]) else {
+    FileHandle.standardError.write(Data("사용: ui-ax <pid> dump|press …\n".utf8)); exit(2)
+}
+let app = AXUIElementCreateApplication(pid)
+let windows = (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+
+switch CommandLine.arguments[2] {
+case "front":
+    let r = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    print("맨 앞으로 → \(r == .success ? "성공" : "실패(\(r.rawValue))")")
+case "dump":
+    let maxDepth = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 12 : 12
+    func walk(_ e: AXUIElement, _ depth: Int) {
+        let role = str(e, kAXRoleAttribute) ?? "?"
+        let name = label(e)
+        let value = str(e, kAXValueAttribute).map { " = \($0.prefix(80))" } ?? ""
+        let selected = (attr(e, kAXSelectedAttribute) as? Bool) == true ? " [선택됨]" : ""
+        let enabled = (attr(e, kAXEnabledAttribute) as? Bool) == false ? " [꺼짐]" : ""
+        if !(role == "AXGroup" && name.isEmpty && value.isEmpty) || depth < 2 {
+            print(String(repeating: "  ", count: depth) + "\(role) \"\(name)\"\(value)\(selected)\(enabled)")
+        }
+        guard depth < maxDepth else { return }
+        for c in children(e) { walk(c, depth + 1) }
+    }
+    for w in windows { walk(w, 0) }
+case "press":
+    let target = CommandLine.arguments[3]
+    func find(_ e: AXUIElement) -> AXUIElement? {
+        if label(e) == target { return e }
+        for c in children(e) { if let f = find(c) { return f } }
+        return nil
+    }
+    guard let el = windows.lazy.compactMap(find).first else {
+        FileHandle.standardError.write(Data("찾지 못함: \(target)\n".utf8)); exit(1)
+    }
+    var actions: CFArray?
+    AXUIElementCopyActionNames(el, &actions)
+    let names = (actions as? [String]) ?? []
+    let action = names.contains(kAXShowMenuAction) && !names.contains(kAXPressAction) ? kAXShowMenuAction : kAXPressAction
+    let r = AXUIElementPerformAction(el, action as CFString)
+    print("\(action) \"\(target)\" → \(r == .success ? "성공" : "실패(\(r.rawValue))") · 동작: \(names.joined(separator: ","))")
+default:
+    exit(2)
+}

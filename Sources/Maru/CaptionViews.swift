@@ -267,7 +267,7 @@ struct CorrectionDetail: View {
                     .textSelection(.enabled)
                 }
             }
-            Text("Gemini 가 사전 후보 중에서 고른 표준형입니다. 일치한 부분만 바꾸고 이 Mac 에서 다시 번역했습니다.")
+            Text("Gemini가 사전 후보 중에서 고른 표준형입니다. 일치한 부분만 바꾸고 이 Mac에서 다시 번역했습니다.")
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

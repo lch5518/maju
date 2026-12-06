@@ -8,6 +8,11 @@ enum MaruMain {
         if CommandLine.arguments.contains("--self-check") {
             SelfCheck.runAndExit()
         }
+        if LaunchOptions.current.isDemo {
+            // 데모는 장면마다 요청한 크기·창으로 새로 시작합니다. 강제 종료한 이전 데모의 창 상태가 복원되어
+            // 메인 창이 열리지 않거나 크기가 무시되는 경우를 실측했습니다. 등록 도메인이라 디스크에 쓰지 않습니다.
+            UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+        }
         MaruApp.main()
     }
 }
@@ -172,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let title {
                 NSApp.windows.first { $0.title == title }?.makeKeyAndOrderFront(nil)
             } else {
-                NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true || $0.title == "일반" }?
+                NSApp.windows.first { $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }?
                     .makeKeyAndOrderFront(nil)
             }
         }

@@ -16,6 +16,13 @@ struct DemoPresenter: ViewModifier {
         content.task {
             guard let demo = model.options.demo, !Self.presented else { return }
             Self.presented = true
+            if let size = demo.mainSize {
+                // 창이 붙고 툴바가 자리를 잡을 때까지 몇 번 확인하며 맞춥니다.
+                for _ in 0..<12 {
+                    if Self.applyMainSize(size) { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
             if demo.openOverlay {
                 openWindow(id: WindowID.captions)
                 if demo.backdrop {
@@ -27,6 +34,20 @@ struct DemoPresenter: ViewModifier {
             if demo.openSettings { openSettings() }
             if demo.autoStart { model.toggle() }
         }
+    }
+
+    /// `--demo-size`: 메인 창 내용 크기를 요청한 값으로 맞춥니다. 실행 인자가 여러 개일 때 SwiftUI 기본 크기가
+    /// 쓰이지 않는 경우를 실측해서(원인은 AppKit 의 실행 인자 처리로 추정) 창이 열린 뒤 직접 정합니다.
+    /// 요청한 크기가 이미 맞으면 true.
+    @MainActor
+    private static func applyMainSize(_ size: CGSize) -> Bool {
+        let window = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
+            ?? NSApp.windows.first { $0.title.hasPrefix("마루 통역") }
+        guard let window, window.isVisible else { return false }
+        if window.contentLayoutRect.size == size || window.contentRect(forFrameRect: window.frame).size == size { return true }
+        window.setContentSize(size)
+        window.center()
+        return false
     }
 
     /// 메뉴 막대 창과 같은 뷰(MenuBarView)를 일반 창에 띄웁니다. 데모에서는 메뉴 막대 아이콘을 넣지 않기 때문입니다.

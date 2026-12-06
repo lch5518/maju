@@ -166,7 +166,6 @@ struct DirectionPicker: View {
         .labelsHidden()
         .fixedSize(horizontal: !stretch, vertical: false)
         .help("통역 방향 · 자동 감지 ⌘1 · 영어 → 한국어 ⌘2 · 한국어 → 영어 ⌘3")
-        .accessibilityLabel("통역 방향")
     }
 }
 
@@ -204,7 +203,7 @@ struct CorrectionToggle: View {
     }
 
     static func help(hasKey: Bool) -> String {
-        hasKey ? "사전에 있는 이름 후보만 Gemini 에 물어 교정합니다"
+        hasKey ? "사전에 있는 이름 후보만 Gemini에 물어 교정합니다"
             : "Gemini API 키를 저장하면 켤 수 있습니다 (설정 › Gemini)"
     }
 }
@@ -315,6 +314,7 @@ struct ScopeStatement: View {
                 .foregroundStyle(Theme.textSecondary)
         }
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel("네트워크 범위, \(ScopeText.line(scope))")
     }
 }

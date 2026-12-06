@@ -4,15 +4,22 @@ import MaruCore
 import MaruEngines
 import SwiftUI
 
+/// 설정 탭. 데모는 `--demo-settings-tab=privacy` 처럼 시작 탭을 정할 수 있습니다(검수용).
+enum SettingsTab: String, Sendable {
+    case general, models, packs, gemini, dictionary, privacy
+}
+
 struct SettingsView: View {
+    @ViewState private var tab: SettingsTab = LaunchOptions.current.demo?.settingsTab ?? .general
+
     var body: some View {
-        TabView {
-            Tab("일반", systemImage: "gearshape") { GeneralSettings() }
-            Tab("로컬 모델", systemImage: "cpu") { ModelSettings() }
-            Tab("언어 팩", systemImage: "character.bubble") { PackSettings() }
-            Tab("Gemini", systemImage: "key") { KeySettings() }
-            Tab("이름 사전", systemImage: "character.book.closed") { DictionarySettings() }
-            Tab("개인정보", systemImage: "hand.raised") { PrivacySettings() }
+        TabView(selection: $tab) {
+            Tab("일반", systemImage: "gearshape", value: .general) { GeneralSettings() }
+            Tab("로컬 모델", systemImage: "cpu", value: .models) { ModelSettings() }
+            Tab("언어 팩", systemImage: "character.bubble", value: .packs) { PackSettings() }
+            Tab("Gemini", systemImage: "key", value: .gemini) { KeySettings() }
+            Tab("이름 사전", systemImage: "character.book.closed", value: .dictionary) { DictionarySettings() }
+            Tab("개인정보", systemImage: "hand.raised", value: .privacy) { PrivacySettings() }
         }
         .frame(width: 640, height: 580)
     }
@@ -154,7 +161,7 @@ private struct ModelSettings: View {
                 }
                 Button("Finder에서 보기") { model.revealModels() }
                     .disabled(model.isDemo)
-                Text("모델 파일은 처음 한 번만 내려받으며, 이후 인식은 모두 이 Mac 에서 이뤄집니다. 성능 측정 결과는 docs/LOCAL.md 를 참고하세요.")
+                Text("모델 파일은 처음 한 번만 내려받으며, 이후 인식은 모두 이 Mac에서 이뤄집니다. 성능 측정 결과는 docs/LOCAL.md 를 참고하세요.")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -214,7 +221,7 @@ private struct KeySettings: View {
                               systemImage: "theatermasks")
                             .foregroundStyle(Theme.textSecondary)
                     } else {
-                        Label(model.hasKey ? "Keychain 에 저장됨" : "저장된 키 없음",
+                        Label(model.hasKey ? "Keychain에 저장됨" : "저장된 키 없음",
                               systemImage: model.hasKey ? "checkmark.seal.fill" : "key.slash")
                             .foregroundStyle(model.hasKey ? Theme.success : Theme.textSecondary)
                     }
@@ -223,7 +230,7 @@ private struct KeySettings: View {
                 SecureField("새 API 키", text: $draft)
                     .disabled(model.isDemo)
                 HStack {
-                    Button("Keychain 에 저장", action: save)
+                    Button("Keychain에 저장", action: save)
                         .disabled(model.isDemo || draft.trimmingCharacters(in: .whitespaces).count < 20)
                         .help("버튼을 눌러야만 저장됩니다 (Return 으로는 저장하지 않음)")
                     Button("삭제", role: .destructive) {
@@ -238,7 +245,7 @@ private struct KeySettings: View {
             } header: {
                 Text("Gemini API 키")
             } footer: {
-                Text("키는 이 Mac 의 로그인 Keychain(항목 이름 “Maru – Gemini API 키”)에만 저장되며 화면·로그에 다시 표시하지 않습니다. Gemini Live와 Gemini 교정에만 쓰이고, 완전 로컬은 키 없이 동작합니다.")
+                Text("키는 이 Mac의 로그인 Keychain(항목 이름 “Maru – Gemini API 키”)에만 저장되며 화면·로그에 다시 표시하지 않습니다. Gemini Live와 Gemini 교정에만 쓰이고, 완전 로컬은 키 없이 동작합니다.")
             }
         }
         .formStyle(.grouped)
@@ -302,12 +309,12 @@ private struct DictionarySettings: View {
                     .foregroundStyle(Theme.textSecondary)
             }
             Divider()
-            Text("일치 미리보기 (이 Mac 에서만 계산, 전송 없음)").font(.caption.weight(.medium))
+            Text("일치 미리보기 (이 Mac에서만 계산, 전송 없음)").font(.caption.weight(.medium))
             TextField("문장을 입력해 어떤 부분이 교정 후보가 되는지 확인", text: $probe)
             let groups = DictionaryMatcher.groups(in: probe, entries: model.dictionary)
             if !probe.isEmpty {
                 if groups.isEmpty {
-                    Text("후보 없음 — Gemini 로 아무것도 보내지 않습니다.").font(.caption).foregroundStyle(Theme.textSecondary)
+                    Text("후보 없음 — Gemini로 아무것도 보내지 않습니다.").font(.caption).foregroundStyle(Theme.textSecondary)
                 } else {
                     ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                         Text("“\(g.original)” \(g.ranges.count)곳 → 후보: \(g.candidates.joined(separator: ", "))")

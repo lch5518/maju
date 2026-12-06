@@ -402,7 +402,7 @@ final class AppModel {
     }
 
     struct DemoRestriction: LocalizedError {
-        var errorDescription: String? { "데모 모드에서는 Keychain 을 읽거나 쓰지 않습니다." }
+        var errorDescription: String? { "데모 모드에서는 Keychain을 읽거나 쓰지 않습니다." }
     }
 
     // MARK: - 로컬 모델
