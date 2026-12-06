@@ -35,7 +35,7 @@
 | U3 | "Don't ship fifteen units yet." (Samantha) | 1.88 s | `Don't ship 15 units yet.` | `아직 15개를 ` + `배송하지` + ` 마세요.` → **아직 15개를 배송하지 마세요.** | `en` |
 
 검사 항목(모두 통과):
-- 발화마다 `inputTranscription`이 와서 원문이 확정되었고 행이 `isFinal == true`가 되었습니다. 세 발화가 서로 다른 세 행이 되었고, 행은 모두 3개였습니다.
+- 발화마다 `inputTranscription`이 와서 원문이 확정되었고 행이 `isFinal == true`가 되었습니다. 세 발화가 서로 다른 세 행이 되었고, 행은 모두 3개였습니다. 실행 뒤 도구의 `L1.distinctRows` 검사를 강화해 이제는 행 수가 발화 수와 같아야 통과합니다(추가 행이 있으면 실패). 저장된 이번 실행은 행이 정확히 3개라서 새 조건으로도 통과합니다. 재실행은 하지 않았습니다.
 - 발화마다 `outputTranscription`이 와서 번역이 채워졌습니다.
 - 방향: U1·U3은 행 언어 `en`이고 번역이 한글입니다. U2는 행 언어 `ko`이고 번역이 영어입니다. 자동 모드에서 발화마다 방향을 바꿨습니다.
 - 의미:
@@ -72,10 +72,17 @@
 
 | # | 목적 | 컨텍스트 (원문 `Novara`, 후보 `Novera`) | 원시 응답 `choice` · `confidence` · `probabilities` | 반환값 | 판정 경로 |
 |---|---|---|---|---|---|
-| D1 | 교체가 분명함 | "Novera is our team's issue tracker. Please file the crash report in Novara before the release review." | `use_01` · 0.9693 · keep_original 0.0307 / use_01 0.9693 | `"Novera"` | **원시 응답을 그대로 채택**(0.75 이상) |
+| D1 | **WordDecision 클라이언트 단독**, 철자 단서를 넣은 두 문장 | "Novera is our team's issue tracker. Please file the crash report in Novara before the release review." | `use_01` · 0.9693 · keep_original 0.0307 / use_01 0.9693 | `"Novera"` | **원시 응답을 그대로 채택**(0.75 이상) |
 | D2 | 유지가 분명함 | "Our train from Milan stops in Novara, a city in Piedmont, before it reaches Turin." | `keep_original` · 0.9921 · keep_original 0.9921 / use_01 0.0079 | `nil` | **원시 응답 자체가 `keep_original`**(임계값 대체 아님) |
 | S1 | 후보 없음 | 후보 `[]` | 요청 0건 | `nil` | 클라이언트 생략 |
 | S2 | 쓸 수 없는 후보만 있음 | 후보 `["Novara", " Novara ", "   ", "Nov\u0007era"]`(원문과 같음·공백·제어문자) | 요청 0건 | `nil` | 클라이언트 생략 |
+
+**D1의 범위**
+- D1은 `WordDecision.choose`에 두 문장 컨텍스트를 직접 넣은 실제 클라이언트 결과입니다. 앞 문장 "Novera is our team's issue tracker."는 올바른 철자를 일부러 알려 주는 단서입니다.
+- 앱에서는 `DictionaryMatcher.boundedContext`가 후보가 들어 있는 현재 문장만 보냅니다. 이 경우라면 "Please file the crash report in Novara before the release review."만 가므로, 이 단서는 Decision에 전달되지 않습니다.
+- 따라서 D1은 앱 화면의 자동 교정 전체 흐름(인식 → 사전 → Decision → 재번역 → 적용)을 증명하지 않습니다.
+- 한 문장만 보낸 D2(도시 이름)나 기준선의 Cooper Netties·table 사례와도 조건이 다릅니다.
+- 단서 없이 후보 문장 하나만 보냈을 때의 결과는 재지 않았습니다.
 
 두 실제 응답 모두 확신도가 임계값에서 멀었습니다(0.97, 0.99). 그래서 이번 표본에서는 임계값이나 대체 규칙(모르는 옵션, 확신도 없음)이 결과를 바꾼 경우가 없었습니다. 그런 경로는 `WordDecisionTests`의 모의 응답으로만 검증되어 있습니다.
 

@@ -151,7 +151,7 @@ enum DecisionQA {
     }
 
     static let cases = [
-        Case(id: "D1", purpose: "clear replace: product named in the same excerpt",
+        Case(id: "D1", purpose: "client-only replace: two sentences with a seeded spelling clue (the app sends only the candidate sentence)",
              context: "Novera is our team's issue tracker. Please file the crash report in Novara before the release review.",
              original: "Novara", replacements: ["Novera"], expectation: .replace("Novera")),
         Case(id: "D2", purpose: "clear keep: the Italian city",
@@ -338,7 +338,8 @@ enum LiveQA {
             }
         }
         report["segments"] = segments
-        checks.expect("L1.distinctRows", Set(matchedIDs).count == audio.count, "\(Set(matchedIDs).count) distinct rows for \(audio.count) utterances, \(rows.count) rows total")
+        checks.expect("L1.distinctRows", Set(matchedIDs).count == audio.count && rows.count == audio.count,
+                      "\(Set(matchedIDs).count) distinct rows for \(audio.count) utterances, \(rows.count) rows total (no extra rows allowed)")
         let bad = statuses.filter {
             switch $0.status { case .failed, .reconnecting, .audioDropped: true; default: false }
         }

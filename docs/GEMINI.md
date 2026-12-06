@@ -220,7 +220,9 @@ MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google
 - `RealAPITests` 2/2 통과(12.285 s, 기준 `a1bf942`)는 코디네이터가 별도로 실행했습니다.
 - 실서비스 검수 도구 `GeminiLiveQA`의 실행 1회에서 22개 검사가 모두 통과했습니다.
   - 자동 모드 세션 하나에서 "Can we move the delivery to Thursday?"(Samantha) → "네, 오전에만 가능해요."(Yuna) → "Don't ship fifteen units yet."(Samantha)를 보냈습니다. 발화마다 확정 원문과 번역 행이 따로 나왔고, 방향·질문·오전 한정·부정·15가 모두 유지되었습니다.
-  - Decision은 Novara→Novera 교체(`use_01` 0.97)와 도시 이름 Novara 유지(`keep_original` 0.99) 모두 원시 응답 그대로였고, 후보가 없으면 요청 0건이었습니다.
+  - Decision은 두 결과 모두 원시 응답 그대로였고, 후보가 없으면 요청 0건이었습니다.
+    - 철자 단서 문장을 함께 넣은 두 문장 컨텍스트의 Novara→Novera 교체(`use_01` 0.97). WordDecision 클라이언트 단독 결과이며 앱 자동 교정 전체 흐름의 증명은 아닙니다.
+    - 한 문장짜리 도시 이름 Novara 유지(`keep_original` 0.99).
   - 원문·응답·요청 수·시간 그대로의 기록과 재현 방법은 [GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md)에 있습니다. GeminiBridge 라이브러리 코드는 수정이 필요하지 않았습니다.
 
 **4가지 모드 라우팅**(UI가 모드에 따라 LocalKit과 GeminiBridge 중 어디로 보낼지)은 UI 담당이 루트 테스트에서 확인합니다. 이를 위해 `GeminiEndpoint.override`와 loopback 서버 방식을 제공했고, 주입 지점과 인증 방식은 UI 작업자에게 전달했습니다.
