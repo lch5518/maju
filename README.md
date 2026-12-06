@@ -35,7 +35,7 @@ open dist/Maru.app
 dist/Maru.app/Contents/MacOS/Maru --self-check   # 실제 준비 상태 출력 후 종료
 ```
 `--self-check`는 다음을 실제 시스템 값으로 출력합니다: 언어 팩(전략별), 로컬 모델 설치 여부, 입력 장치와 경로, 마이크 권한, Keychain에 키 항목이 있는지 여부. 키 값은 출력하지 않습니다.
-`--demo-captions`는 화면 검수용 플래그입니다. 표본 자막 4줄(최종 3줄 중 교정된 단어 1개, 인식 중인 줄 1개)을 메모리에 넣습니다. 표본이 남아 있는 동안 창 맨 위에 "표본 자막 · 실제 인식 결과 아님" 띠가 계속 보이고, "표본 지우기"로 지울 수 있습니다.
+`--demo-captions`는 화면 검수용 플래그입니다. 표본 자막 4줄(최종 3줄 중 교정된 단어 1개, 인식 중인 줄 1개)을 메모리에 넣습니다. 표본이 남아 있는 동안 창 맨 위에 "표본 자막 · 실제 인식 결과 아님" 띠가 계속 보입니다. 띠의 "표본 지우기"는 표본 줄만 지우고, 그 사이 실제 통역으로 들어온 자막은 남깁니다. 모든 자막 지우기는 ⇧⌘⌫로 따로 합니다.
 
 ### 화면 검수용 격리 데모
 ```sh
@@ -202,19 +202,19 @@ Package.swift (루트, macOS 26)
 
 ```sh
 scripts/test.sh                                   # 전체 (CLT 환경에서 Swift Testing 매크로 플러그인 자동 지정)
-scripts/test.sh --filter MaruCoreTests            # 코어 54개
-scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모 30개
+scripts/test.sh --filter MaruCoreTests            # 코어 55개
+scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모 31개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
-`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 전체 `MARU_REAL_LOCAL=1 scripts/test.sh`는 연속 4회 통과했습니다(통합 12 + 코어 54). 화면 재설계 뒤 `scripts/test.sh`는 화면 30 + 통합 12 + 코어 54로 통과했습니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 전체 `MARU_REAL_LOCAL=1 scripts/test.sh`는 연속 4회 통과했습니다(통합 12 + 코어 54). 화면 재설계 뒤 `scripts/test.sh`는 화면 31 + 통합 12 + 코어 55로 통과했습니다.
 
 | 스위트 | 내용 |
 |---|---|
-| `MaruCoreTests` (54) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
+| `MaruCoreTests` (55) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 지정한 자막만 지우기(`CaptionStore.remove(ids:)`, 나머지 색인 유지), 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
 | `FourModeWireTests` (5, 직렬 + 스위트 간 단일 잠금) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
-| `MaruUITests` (30) | 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김). ② 문구가 범위 한 줄에 그대로 들어감. 방향 이름과 단축키. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
+| `MaruUITests` (31) | 표본 지우기는 표본 줄만 지우고 그 사이 들어온 실제 자막은 남김. 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김). ② 문구가 범위 한 줄에 그대로 들어감. 방향 이름과 단축키. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
 | `CaptureTests` (3) | 48 kHz 스테레오(인터리브와 비인터리브) → 16 kHz 모노 1600샘플 조각(길이·다운믹스 값), 16비트 정수 다운믹스, 실제 CoreAudio 입력 장치 목록·UID·경로 |
 | `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MARU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역 |
 

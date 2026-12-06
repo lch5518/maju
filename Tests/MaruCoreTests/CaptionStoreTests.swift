@@ -7,6 +7,26 @@ import Testing
 struct CaptionStoreTests {
     let id = UUID()
 
+    @Test("지정한 자막만 지우기: 나머지 자막의 내용·순서·버전과 이후 갱신은 그대로")
+    func removeOnlyGivenIDs() {
+        let store = CaptionStore()
+        let a = UUID(), b = UUID(), c = UUID()
+        for (x, text) in [(a, "one."), (b, "two."), (c, "three")] {
+            store.apply(.init(id: x, source: text, language: "en", isFinal: x != c), engine: .local, fixedLanguage: nil)
+        }
+        store.applyTranslation(id: b, revision: 1, text: "둘.")
+        store.remove(ids: [a])
+        #expect(store.captions.map(\.id) == [b, c])
+        #expect(store.caption(a) == nil)
+        #expect(store.caption(b)?.translation == "둘.")
+        // 남은 자막은 계속 같은 UUID 로 갱신됩니다 (색인이 다시 만들어짐).
+        store.apply(.init(id: c, source: "three!", language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        #expect(store.caption(c)?.isFinal == true)
+        #expect(store.caption(c)?.source == "three!")
+        store.remove(ids: [UUID()])
+        #expect(store.captions.count == 2)
+    }
+
     @Test("같은 UUID 중간 → 최종은 한 자막을 갱신")
     func interimThenFinal() {
         let store = CaptionStore()
