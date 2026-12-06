@@ -144,7 +144,8 @@ struct SampleNotice: View {
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 0)
             if !model.isDemo {
-                Button("표본 지우기") { model.clearCaptions() }
+                Button("표본 지우기") { model.clearSampleCaptions() }
+                    .help("표본 자막만 지웁니다. 실제 통역 자막은 그대로 둡니다.")
                     .buttonStyle(.borderless)
             }
         }
@@ -154,7 +155,7 @@ struct SampleNotice: View {
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.demoSurface)
-        .help(model.isDemo ? Self.demoHelp : "--demo-captions 로 넣은 표본입니다. 지우면 이 표시도 사라집니다.")
+        .help(model.isDemo ? Self.demoHelp : "--demo-captions 로 넣은 표본입니다. 표본을 지우면 이 표시도 사라집니다.")
         .accessibilityElement(children: .combine)
     }
 }

@@ -180,6 +180,14 @@ public final class CaptionStore {
         index = Dictionary(uniqueKeysWithValues: captions.enumerated().map { ($1.id, $0) })
     }
 
+    /// 주어진 자막만 지웁니다 (예: 표본 자막). 다른 자막의 내용·순서·버전은 그대로 둡니다.
+    public func remove(ids: Set<UUID>) {
+        guard !ids.isEmpty, captions.contains(where: { ids.contains($0.id) }) else { return }
+        captions.removeAll { ids.contains($0.id) }
+        for id in ids { engineSources[id] = nil }
+        index = Dictionary(uniqueKeysWithValues: captions.enumerated().map { ($1.id, $0) })
+    }
+
     public func clear() {
         captions.removeAll()
         index.removeAll()

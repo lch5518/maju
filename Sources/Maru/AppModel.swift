@@ -280,8 +280,15 @@ final class AppModel {
         Task { await session.setDevice(uid) }
     }
 
+    /// 모든 자막 지우기 (⇧⌘⌫).
     func clearCaptions() {
         session.clearCaptions()
+        sampleCaptionIDs = []
+    }
+
+    /// 표본 자막만 지웁니다. 그 사이 실제 통역으로 들어온 자막은 그대로 둡니다.
+    func clearSampleCaptions() {
+        session.store.remove(ids: sampleCaptionIDs)
         sampleCaptionIDs = []
     }
 

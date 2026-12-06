@@ -127,6 +127,27 @@ struct DemoIsolationTests {
         }
     }
 
+    @Test("표본 지우기는 표본 줄만 지우고, 그 사이 들어온 실제 자막은 남김 (전체 지우기와 별개)")
+    func clearSamplesKeepsRealRows() {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo"])
+        let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
+        let samples = model.session.store.captions.map(\.id)
+        #expect(samples.count == 4)
+        // 실제 통역처럼 들어온 새 줄.
+        let real = UUID()
+        model.session.store.apply(.init(id: real, source: "This is a live sentence.", language: "en", isFinal: true),
+                                  engine: .local, fixedLanguage: nil)
+        model.session.store.applyTranslation(id: real, revision: 1, text: "실제 문장입니다.")
+        #expect(model.showsSampleNotice)
+        model.clearSampleCaptions()
+        #expect(model.session.store.captions.map(\.id) == [real])
+        #expect(model.session.store.caption(real)?.translation == "실제 문장입니다.")
+        #expect(!model.showsSampleNotice)
+        // 전체 지우기는 여전히 모두 지움.
+        model.clearCaptions()
+        #expect(model.session.store.captions.isEmpty)
+    }
+
     @Test("합성 통역을 바로 시작하는 데모는 표본 없이 빈 화면에서 시작 (같은 대본이 겹쳐 보이지 않음)")
     func runningDemoStartsEmpty() {
         let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-running"])
