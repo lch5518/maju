@@ -186,7 +186,10 @@ public enum GeminiBridgeError: Error, Equatable  // 키·오디오·전사 텍�
   - 저장되지 않으며 사용자에게 보이는 설정도 없습니다. lock으로 보호됩니다.
   - 연결이나 요청을 만들 때 그 시점의 값을 한 번 읽습니다.
   - `nil`을 넘기면 기본값으로 돌아갑니다.
-- 앱 전용 Keychain은 UI 담당입니다. 이 패키지는 자격 증명 저장소를 찾지 않습니다. 실제 API 테스트는 이미 설정된 `GEMINI_API_KEY`나 `GOOGLE_API_KEY`만 읽고 값을 출력하지 않습니다.
+- 앱 전용 Keychain은 UI 담당입니다. 라이브러리는 자격 증명 저장소를 찾지 않습니다.
+- 실제 API 테스트는 두 가지입니다.
+  - `RealAPITests`: 이미 설정된 `GEMINI_API_KEY`나 `GOOGLE_API_KEY`만 읽고 값을 출력하지 않습니다.
+  - 실서비스 검수 도구 `GeminiLiveQA`(`scripts/live-qa.sh`): Maru의 Keychain 항목 하나를 `/usr/bin/security`가 읽어 파이프로 stdin에 넘깁니다. 키는 인수·환경 변수·파일·출력에 놓이지 않고, 출력과 보고서는 키 조각 검사를 거칩니다. 자세한 내용은 [GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md) §5에 있습니다.
 
 ## 7. 테스트와 검증 증거
 
@@ -194,6 +197,8 @@ public enum GeminiBridgeError: Error, Equatable  // 키·오디오·전사 텍�
 ```sh
 Packages/GeminiBridge/scripts/test.sh                 # = swift test (+ CLT 환경 우회)
 Packages/GeminiBridge/scripts/test.sh --sanitize=thread
+Packages/GeminiBridge/scripts/live-qa.sh --dry-run    # 실서비스 검수용 합성 음성만 확인 (키·네트워크 없음)
+MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google 호출(과금), docs/GEMINI-LIVE-QA.md §6
 ```
 이 머신에는 Xcode 없이 Command Line Tools만 있습니다(Swift 6.4.2, macOS 27.2.1). 이 환경의 SwiftPM은 Swift Testing 매크로 플러그인을 스스로 찾지 못합니다. 그래서 스크립트가 `-Xswiftc -load-plugin-library -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib`를 붙입니다. XCTest는 CLT에 없으므로 Swift Testing을 사용합니다.
 
@@ -211,16 +216,27 @@ Packages/GeminiBridge/scripts/test.sh --sanitize=thread
 | `LoopbackTests` (6, 직렬) | Network.framework로 띄운 실제 127.0.0.1 WebSocket·HTTP 서버를 `GeminiEndpoint.override`로 지정해 **실제 `URLSessionLiveTransport`와 `URLSessionDecisionTransport`**를 검증. upgrade 헤더 `x-goog-api-key`, setup, 오디오 3프레임, 전사→행, 1008 close → `failed`이고 재연결 없음, 1011 close → handle `loop-1`로 resume, handshake 403 → `authenticationFailed`, 거부된 포트, 실패한 연결 객체 해제(인스턴스 수 0으로 복귀), Decisions POST 요청줄·헤더·본문, 400 오류 |
 | `RealAPITests` (2, opt-in) | `GEMINI_API_KEY`나 `GOOGLE_API_KEY`가 있을 때만 실행. Decision으로 "Cooper Netties→Kubernetes 채택"과 "table→cable 기권"을 확인. Live에는 macOS `say`로 만든 16 kHz 영어 음성을 실시간 속도로 보내 한국어 번역 행이 나오는지 확인 |
 
+**실제 Google 서비스 (2026-12-06):**
+- `RealAPITests` 2/2 통과(12.285 s, 기준 `a1bf942`)는 코디네이터가 별도로 실행했습니다.
+- 실서비스 검수 도구 `GeminiLiveQA`의 실행 1회에서 22개 검사가 모두 통과했습니다.
+  - 자동 모드 세션 하나에서 "Can we move the delivery to Thursday?"(Samantha) → "네, 오전에만 가능해요."(Yuna) → "Don't ship fifteen units yet."(Samantha)를 보냈습니다. 발화마다 확정 원문과 번역 행이 따로 나왔고, 방향·질문·오전 한정·부정·15가 모두 유지되었습니다.
+  - Decision은 Novara→Novera 교체(`use_01` 0.97)와 도시 이름 Novara 유지(`keep_original` 0.99) 모두 원시 응답 그대로였고, 후보가 없으면 요청 0건이었습니다.
+  - 원문·응답·요청 수·시간 그대로의 기록과 재현 방법은 [GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md)에 있습니다. GeminiBridge 라이브러리 코드는 수정이 필요하지 않았습니다.
+
 **4가지 모드 라우팅**(UI가 모드에 따라 LocalKit과 GeminiBridge 중 어디로 보낼지)은 UI 담당이 루트 테스트에서 확인합니다. 이를 위해 `GeminiEndpoint.override`와 loopback 서버 방식을 제공했고, 주입 지점과 인증 방식은 UI 작업자에게 전달했습니다.
 
 ## 8. 한계와 미확인 사항
-- **실제 Google API는 호출하지 못했습니다.** 이 환경에 `GEMINI_API_KEY`와 `GOOGLE_API_KEY`가 모두 없습니다. 지시에 따라 다른 자격 증명은 찾지 않았습니다. 그래서 실제 서버의 다음 동작은 문서와 공식 SDK에 근거한 구현일 뿐, 실측하지 않았습니다.
-  - setup 수락 여부(특히 `activityHandling`, `contextWindowCompression`)
-  - `contextUpdate` 수락
-  - close code와 사유 문구
-  - 전사 조각이 증분형인지 누적형인지
-
-  `RealAPITests`는 키가 주어지면 그대로 실행할 수 있습니다.
+- **실제 Google API 검증 범위**([GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md)):
+  - 확인된 것:
+    - 제품 setup 전체 수락(`activityHandling`, `contextWindowCompression` 포함)
+    - 서버 프레임이 모두 binary JSON
+    - 입력 전사는 발화당 `inputTranscription` 한 번에 문장 전체, 출력 전사는 증분형 조각
+    - 이번 실행에서는 `interimInputTranscription`·`languageCode`·offset이 오지 않음
+  - 아직 실측하지 않은 것:
+    - `contextUpdate` 수락
+    - close code와 사유 문구
+    - `goAway`·재연결·handle 재사용
+    - 인증 실패·한도 초과 응답
 - 공식 문서에 없는 것들:
   - offset 문자열 형식과 기준점(연결 기준인지 세션 기준인지). 구현은 `"1.5s"` 형식, 연결 기준으로 가정했습니다.
   - `interimInputTranscription`·`outputTranscription`이 누적형인지 증분형인지. 구현은 두 형식을 모두 처리합니다.
