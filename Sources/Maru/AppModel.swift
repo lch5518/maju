@@ -1,0 +1,270 @@
+import AppKit
+import Foundation
+import LocalKit
+import MaruCapture
+import MaruCore
+import MaruEngines
+import Observation
+import Translation
+
+/// 저장되는 설정 (대화 내용은 저장하지 않음).
+@MainActor
+enum Preferences {
+    private static var d: UserDefaults { .standard }
+
+    static var mode: ProcessingMode {
+        get { ProcessingMode(rawValue: d.string(forKey: "mode") ?? "") ?? .local }
+        set { d.set(newValue.rawValue, forKey: "mode") }
+    }
+    static var decision: Bool {
+        get { d.bool(forKey: "decision") }
+        set { d.set(newValue, forKey: "decision") }
+    }
+    static var direction: Direction {
+        get { Direction(rawValue: d.string(forKey: "direction") ?? "") ?? .auto }
+        set { d.set(newValue.rawValue, forKey: "direction") }
+    }
+    static var localModel: LocalModel {
+        get { LocalModel(rawValue: d.string(forKey: "localModel") ?? "") ?? LocalModelInfo.default }
+        set { d.set(newValue.rawValue, forKey: "localModel") }
+    }
+    static var deviceUID: String? {
+        get { d.string(forKey: "deviceUID") }
+        set { d.set(newValue, forKey: "deviceUID") }
+    }
+    static var dictionary: [DictionaryEntry] {
+        get {
+            guard let data = d.data(forKey: "dictionary"),
+                  let list = try? JSONDecoder().decode([DictionaryEntry].self, from: data) else { return [] }
+            return list
+        }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "dictionary") }
+    }
+    static var overlayScale: Double {
+        get { let v = d.double(forKey: "overlayScale"); return v == 0 ? 1 : v }
+        set { d.set(newValue, forKey: "overlayScale") }
+    }
+}
+
+enum ModelState: Equatable {
+    case unknown, missing, installing, installed
+    case failed(String)
+}
+
+enum PackState: Equatable {
+    case checking, installed, downloadable, unsupported
+
+    var label: String {
+        switch self {
+        case .checking: "확인 중…"
+        case .installed: "설치됨"
+        case .downloadable: "내려받기 필요"
+        case .unsupported: "지원되지 않음"
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    let gate = NetworkGate()
+    let capture = MicrophoneCapture()
+    let session: InterpreterSession
+
+    var devices: [AudioInputDevice] = []
+    var defaultDevice: AudioInputDevice?
+    var hasKey = KeychainItem.geminiKey.exists
+    var localModel: LocalModel = Preferences.localModel {
+        didSet { Preferences.localModel = localModel }
+    }
+    var modelStates: [LocalModel: ModelState] = [:]
+    var packEnKo: PackState = .checking
+    var packKoEn: PackState = .checking
+    var dictionary: [DictionaryEntry] = Preferences.dictionary {
+        didSet {
+            Preferences.dictionary = dictionary
+            session.setDictionary(dictionary)
+        }
+    }
+    var overlayScale: Double = Preferences.overlayScale {
+        didSet { Preferences.overlayScale = overlayScale }
+    }
+
+    @ObservationIgnored private var deviceMonitor: AudioDeviceMonitor?
+    @ObservationIgnored private var installTasks: [LocalModel: Task<Void, Never>] = [:]
+
+    init() {
+        let gate = self.gate
+        let capture = self.capture
+        // 모델·키는 시작할 때마다 다시 읽습니다 (키 값은 메모리에 보관하지 않음).
+        let deps = EngineFactory.dependencies(
+            audio: capture, gate: gate,
+            localModel: { Preferences.localModel },
+            key: { KeychainItem.geminiKey.read() }
+        )
+        session = InterpreterSession(dependencies: deps,
+                                     mode: Preferences.mode,
+                                     decisionEnabled: false,
+                                     direction: Preferences.direction,
+                                     deviceUID: Preferences.deviceUID)
+        session.setDictionary(dictionary)
+        if Preferences.decision && hasKey { session.setDecisionEnabled(true) }
+        capture.onEvent = { [weak self] message in self?.session.report(status: message) }
+        refreshDevices()
+        deviceMonitor = AudioDeviceMonitor { [weak self] in
+            Task { @MainActor in self?.refreshDevices() }
+        }
+        refreshModels()
+        Task { await refreshPacks() }
+    }
+
+    // MARK: - 세션 조작
+
+    var scope: NetworkScope { session.scope }
+    var isRunning: Bool { session.isRunning }
+
+    func toggle() { Task { await session.toggle() } }
+
+    func setMode(_ mode: ProcessingMode) {
+        Preferences.mode = mode
+        Task { await session.setMode(mode) }
+    }
+
+    func setDecision(_ on: Bool) {
+        session.setDecisionEnabled(on)
+        Preferences.decision = session.decisionEnabled
+    }
+
+    func setDirection(_ d: Direction) {
+        Preferences.direction = d
+        Task { await session.setDirection(d) }
+    }
+
+    func selectDevice(_ uid: String?) {
+        Preferences.deviceUID = uid
+        Task { await session.setDevice(uid) }
+    }
+
+    /// 시작 전에 알려야 할 준비 항목.
+    var blockers: [Blocker] {
+        var out: [Blocker] = []
+        let scope = session.scope
+        if scope.mode == .local, modelStates[localModel] != .installed {
+            out.append(.model(localModel))
+        }
+        if scope.needsKey, !hasKey { out.append(.key) }
+        if packEnKo == .downloadable || packKoEn == .downloadable {
+            // 로컬 모드 번역과 교정 후 재번역에 필요.
+            if scope.mode == .local || scope.decision { out.append(.packs) }
+        }
+        if MicrophoneCapture.permission == .denied || MicrophoneCapture.permission == .restricted {
+            out.append(.microphone)
+        }
+        return out
+    }
+
+    enum Blocker: Hashable, Identifiable {
+        case model(LocalModel), key, packs, microphone
+        var id: String {
+            switch self {
+            case .model(let m): "model-\(m.rawValue)"
+            case .key: "key"
+            case .packs: "packs"
+            case .microphone: "mic"
+            }
+        }
+    }
+
+    // MARK: - 마이크
+
+    var selectedDeviceUID: String? { session.deviceUID }
+
+    /// 현재(또는 시작 시 사용할) 입력 경로.
+    var routeDevice: AudioInputDevice? {
+        if let active = capture.activeDevice, session.isRunning { return active }
+        if let uid = session.deviceUID, let d = devices.first(where: { $0.id == uid }) { return d }
+        return defaultDevice
+    }
+
+    func refreshDevices() {
+        devices = AudioDeviceCatalog.inputDevices()
+        defaultDevice = AudioDeviceCatalog.defaultInputDevice()
+    }
+
+    func openMicrophoneSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: - 키
+
+    func saveKey(_ value: String) throws {
+        try KeychainItem.geminiKey.save(value)
+        hasKey = KeychainItem.geminiKey.exists
+        session.credentialsChanged()
+    }
+
+    func deleteKey() throws {
+        try KeychainItem.geminiKey.delete()
+        hasKey = false
+        session.credentialsChanged()
+        if session.mode == .live, session.isRunning {
+            Task { await session.stop() }
+        }
+        Preferences.decision = session.decisionEnabled
+    }
+
+    // MARK: - 로컬 모델
+
+    func refreshModels() {
+        for m in LocalModel.allCases where modelStates[m] != .installing {
+            modelStates[m] = LocalModels.installed(m) ? .installed : .missing
+        }
+    }
+
+    func install(_ model: LocalModel) {
+        guard installTasks[model] == nil else { return }
+        modelStates[model] = .installing
+        installTasks[model] = Task { [weak self] in
+            do {
+                try await LocalModels.install(model)
+                self?.modelStates[model] = LocalModels.installed(model) ? .installed : .failed("설치를 확인하지 못했습니다")
+            } catch {
+                self?.modelStates[model] = .failed(error.localizedDescription)
+            }
+            self?.installTasks[model] = nil
+        }
+    }
+
+    static var modelsDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "Maru/Models", directoryHint: .isDirectory)
+    }
+
+    func revealModels() {
+        let url = Self.modelsDirectory
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    // MARK: - 언어 팩 (Apple 번역)
+
+    func refreshPacks() async {
+        let availability = LanguageAvailability()
+        let en = Locale.Language(identifier: "en")
+        let ko = Locale.Language(identifier: "ko")
+        packEnKo = Self.map(await availability.status(from: en, to: ko))
+        packKoEn = Self.map(await availability.status(from: ko, to: en))
+    }
+
+    private static func map(_ s: LanguageAvailability.Status) -> PackState {
+        switch s {
+        case .installed: .installed
+        case .supported: .downloadable
+        case .unsupported: .unsupported
+        @unknown default: .unsupported
+        }
+    }
+
+    var packsReady: Bool { packEnKo == .installed && packKoEn == .installed }
+}

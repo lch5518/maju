@@ -1,0 +1,344 @@
+import Foundation
+import Observation
+import Synchronization
+
+public enum SessionError: LocalizedError, Equatable, Sendable {
+    case missingKey
+    case microphoneDenied
+    case noInputDevice
+    case modelNotInstalled(String)
+    case engine(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingKey:
+            "Gemini API 키가 필요합니다. 설정 › Gemini 에서 키를 저장하세요."
+        case .microphoneDenied:
+            "마이크 권한이 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 Maru 를 허용하세요."
+        case .noInputDevice:
+            "사용할 수 있는 마이크가 없습니다."
+        case .modelNotInstalled(let name):
+            "로컬 모델(\(name))이 설치되지 않았습니다. 설정 › 로컬 모델에서 내려받으세요."
+        case .engine(let message):
+            message
+        }
+    }
+}
+
+/// 오디오 펌프가 읽는 현재 엔진. 잠금으로 보호되어 범위 축소 시 즉시 비울 수 있습니다.
+final class EngineSlot: Sendable {
+    private let engine = Mutex<SpeechEngine?>(nil)
+    var current: SpeechEngine? { engine.withLock { $0 } }
+    func set(_ e: SpeechEngine?) { engine.withLock { $0 = e } }
+}
+
+/// 마이크 → 엔진 → 자막/번역/교정을 잇는 세션.
+/// 시작·정지·모드 전환은 직렬화되고, 범위 축소(오디오 차단, 교정 끄기)는 큐를 기다리지 않고 즉시 적용됩니다.
+@MainActor
+@Observable
+public final class InterpreterSession {
+    public enum Phase: Equatable, Sendable { case idle, starting, running, stopping }
+
+    public struct Dependencies {
+        public var makeEngine: @MainActor (ProcessingMode) throws -> SpeechEngine
+        public var translator: TextTranslator
+        public var makeDecider: @MainActor () -> WordDeciding?
+        public var audio: AudioInput
+        public var gate: NetworkGate
+
+        public init(makeEngine: @escaping @MainActor (ProcessingMode) throws -> SpeechEngine,
+                    translator: TextTranslator,
+                    makeDecider: @escaping @MainActor () -> WordDeciding?,
+                    audio: AudioInput,
+                    gate: NetworkGate) {
+            self.makeEngine = makeEngine
+            self.translator = translator
+            self.makeDecider = makeDecider
+            self.audio = audio
+            self.gate = gate
+        }
+    }
+
+    private enum Event: Sendable {
+        case update(RecognitionUpdate)
+        case status(String)
+    }
+
+    public private(set) var phase: Phase = .idle
+    public private(set) var status: String?
+    public private(set) var errorMessage: String?
+    public private(set) var inputLevel: Float = 0
+    public private(set) var mode: ProcessingMode
+    public private(set) var decisionEnabled: Bool
+    public private(set) var direction: Direction
+    public private(set) var deviceUID: String?
+    /// 실제로 엔진이 돌고 있는 모드 (전환 중에는 nil).
+    public private(set) var activeMode: ProcessingMode?
+
+    public let store: CaptionStore
+    public let corrections: CorrectionCoordinator
+    public let translations: TranslationScheduler
+
+    public var scope: NetworkScope { NetworkScope(mode: mode, decision: decisionEnabled) }
+    public var isRunning: Bool { phase == .running || phase == .starting }
+
+    @ObservationIgnored private let deps: Dependencies
+    @ObservationIgnored private let slot = EngineSlot()
+    @ObservationIgnored private var engine: SpeechEngine?
+    @ObservationIgnored private var pump: Task<Void, Never>?
+    @ObservationIgnored private var events: Task<Void, Never>?
+    @ObservationIgnored private var continuation: AsyncStream<Event>.Continuation?
+    @ObservationIgnored private var epoch = 0
+    @ObservationIgnored private var lastOp: Task<Void, Never>?
+
+    public init(dependencies: Dependencies, mode: ProcessingMode = .local, decisionEnabled: Bool = false,
+                direction: Direction = .auto, deviceUID: String? = nil, captionLimit: Int = 200) {
+        self.deps = dependencies
+        self.mode = mode
+        self.direction = direction
+        self.deviceUID = deviceUID
+        self.decisionEnabled = false
+        let store = CaptionStore(limit: captionLimit)
+        self.store = store
+        self.corrections = CorrectionCoordinator(store: store, translator: dependencies.translator)
+        self.translations = TranslationScheduler(store: store, translator: dependencies.translator)
+        dependencies.gate.set(audio: false, text: false)
+        if decisionEnabled { setDecisionEnabled(true) }
+    }
+
+    // MARK: - 사용자 조작
+
+    public func toggle() async {
+        if isRunning { await stop() } else { await start() }
+    }
+
+    public func start() async {
+        await serialized { [self] in
+            guard phase == .idle else { return }
+            phase = .starting
+            errorMessage = nil
+            status = nil
+            do {
+                try await startEngine()
+                let stream = try await deps.audio.start(deviceUID: deviceUID)
+                startPump(stream)
+                phase = .running
+            } catch {
+                errorMessage = Self.describe(error)
+                await teardown()
+            }
+        }
+    }
+
+    public func stop() async {
+        // 즉시: 오디오 전송 중단.
+        slot.set(nil)
+        deps.gate.setAudio(false)
+        await serialized { [self] in
+            guard phase != .idle else { return }
+            await teardown()
+        }
+    }
+
+    /// 처리 엔진 전환. 실행 중이면 이전 엔진을 멈추고 새 엔진을 시작합니다.
+    /// Live 에서 로컬로 바꾸면 오디오 전송은 이 호출 안에서 즉시 막힙니다.
+    public func setMode(_ newMode: ProcessingMode) async {
+        guard newMode != mode else { return }
+        mode = newMode
+        if newMode != .live {
+            deps.gate.setAudio(false)
+            if slot.current?.mode == .live { slot.set(nil) }
+        }
+        await serialized { [self] in
+            guard phase == .running, activeMode != mode else { return }
+            await stopEngine()
+            do {
+                try await startEngine()
+            } catch {
+                errorMessage = Self.describe(error)
+                await teardown()
+            }
+        }
+    }
+
+    /// 교정(Decision) 토글. 끄면 같은 호출 안에서 텍스트 전송이 막히고 진행 중 작업이 취소됩니다.
+    public func setDecisionEnabled(_ on: Bool) {
+        if !on {
+            deps.gate.setText(false)
+            corrections.setEnabled(false)
+            corrections.setDecider(nil)
+            decisionEnabled = false
+            return
+        }
+        guard let decider = deps.makeDecider() else {
+            errorMessage = SessionError.missingKey.errorDescription
+            decisionEnabled = false
+            return
+        }
+        corrections.setDecider(decider)
+        corrections.setEnabled(true)
+        deps.gate.setText(true)
+        decisionEnabled = true
+        if errorMessage == SessionError.missingKey.errorDescription { errorMessage = nil }
+    }
+
+    public func setDirection(_ newDirection: Direction) async {
+        guard newDirection != direction else { return }
+        direction = newDirection
+        if let engine { await engine.setLanguage(newDirection.sourceLanguage) }
+    }
+
+    /// 입력 장치 변경. 실행 중이면 캡처만 다시 시작합니다 (엔진은 유지).
+    public func setDevice(_ uid: String?) async {
+        guard uid != deviceUID else { return }
+        deviceUID = uid
+        await serialized { [self] in
+            guard phase == .running else { return }
+            pump?.cancel()
+            deps.audio.stop()
+            do {
+                let stream = try await deps.audio.start(deviceUID: deviceUID)
+                startPump(stream)
+            } catch {
+                errorMessage = Self.describe(error)
+                await teardown()
+            }
+        }
+    }
+
+    public func clearCaptions() {
+        corrections.cancelAll()
+        translations.cancelAll()
+        store.clear()
+    }
+
+    public func dismissError() { errorMessage = nil }
+
+    /// 사전 변경 반영.
+    public func setDictionary(_ entries: [DictionaryEntry]) {
+        corrections.dictionary = entries
+    }
+
+    /// 키가 바뀌거나 삭제되었을 때: 교정을 다시 구성하고, 키가 없으면 교정을 끕니다.
+    public func credentialsChanged() {
+        guard decisionEnabled else { return }
+        if let decider = deps.makeDecider() {
+            corrections.setDecider(decider)
+            corrections.setEnabled(true)
+        } else {
+            setDecisionEnabled(false)
+        }
+    }
+
+    /// 외부(캡처)에서 보고하는 상태 문구.
+    public func report(status: String) { self.status = status }
+
+    // MARK: - 내부
+
+    private func serialized(_ op: @escaping @MainActor () async -> Void) async {
+        let previous = lastOp
+        let task = Task { @MainActor in
+            await previous?.value
+            await op()
+        }
+        lastOp = task
+        await task.value
+    }
+
+    private func startEngine() async throws {
+        epoch += 1
+        let myEpoch = epoch
+        let engineMode = mode
+        let engine = try deps.makeEngine(engineMode)
+        let (stream, continuation) = AsyncStream<Event>.makeStream(bufferingPolicy: .unbounded)
+        self.continuation = continuation
+        events = Task { @MainActor [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                self.handle(event, epoch: myEpoch, engineMode: engineMode)
+            }
+        }
+        deps.gate.setAudio(engineMode == .live)
+        do {
+            try await engine.start(language: direction.sourceLanguage,
+                                   onUpdate: { continuation.yield(.update($0)) },
+                                   onStatus: { continuation.yield(.status($0)) })
+        } catch {
+            deps.gate.setAudio(false)
+            continuation.finish()
+            self.continuation = nil
+            events?.cancel()
+            events = nil
+            throw error
+        }
+        // 시작 대기 중에 모드가 바뀌었으면 다음 직렬 작업이 정리합니다.
+        if mode != engineMode { deps.gate.setAudio(false) }
+        self.engine = engine
+        activeMode = engineMode
+        if mode == engineMode { slot.set(engine) }
+    }
+
+    private func stopEngine() async {
+        slot.set(nil)
+        deps.gate.setAudio(false)
+        let engine = self.engine
+        self.engine = nil
+        activeMode = nil
+        await engine?.stop()               // 마지막 최종 결과가 이벤트로 들어올 수 있음
+        continuation?.finish()
+        continuation = nil
+        await events?.value                // 남은 이벤트를 순서대로 처리
+        events = nil
+    }
+
+    private func teardown() async {
+        phase = .stopping
+        slot.set(nil)
+        deps.gate.setAudio(false)
+        pump?.cancel()
+        pump = nil
+        deps.audio.stop()
+        await stopEngine()
+        inputLevel = 0
+        phase = .idle
+    }
+
+    private func startPump(_ stream: AsyncStream<AudioChunk>) {
+        let slot = self.slot
+        pump = Task.detached(priority: .userInitiated) { [weak self] in
+            var tick = 0
+            for await chunk in stream {
+                if Task.isCancelled { break }
+                if let engine = slot.current {
+                    await engine.push(chunk.samples)
+                }
+                tick &+= 1
+                if tick % 2 == 0 {
+                    let level = chunk.level
+                    Task { @MainActor [weak self] in self?.inputLevel = level }
+                }
+            }
+        }
+    }
+
+    private func handle(_ event: Event, epoch myEpoch: Int, engineMode: ProcessingMode) {
+        guard myEpoch == epoch else { return }
+        switch event {
+        case .status(let s):
+            status = s
+        case .update(let u):
+            let result = store.apply(u, engine: engineMode, fixedLanguage: direction.sourceLanguage)
+            guard result.outcome != .ignored else { return }
+            if result.needsTranslation { translations.request(u.id) }
+            if let c = store.caption(u.id), c.isFinal, result.becameFinal || result.sourceChanged {
+                corrections.finalized(u.id)
+            }
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        if let e = error as? SessionError { return e.errorDescription ?? "오류" }
+        if let e = error as? LocalizedError, let d = e.errorDescription { return d }
+        return "시작하지 못했습니다: \(error.localizedDescription)"
+    }
+}
