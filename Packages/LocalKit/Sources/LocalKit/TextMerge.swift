@@ -105,11 +105,14 @@ enum TextMerge {
     }
 
     /// Word-sequence match tolerant of one differing word in sequences of 4+ words
-    /// (the overlap region is re-decoded with different context).
+    /// (the overlap region is re-decoded with different context). The first word of the new
+    /// window may be the clipped tail of the previous window's word ("1초" → "초", "moved" →
+    /// "ved") when at least one more word matches.
     static func matches(_ a: [String], _ b: [String]) -> Bool {
         guard a.count == b.count else { return false }
         var mismatches = 0
-        for (x, y) in zip(a, b) where x != y {
+        for (i, (x, y)) in zip(a, b).enumerated() where x != y {
+            if i == 0, a.count >= 2, !y.isEmpty, x.count > y.count, x.hasSuffix(y) { continue }
             // Allow Korean particles/endings to differ on the last overlapping word ("회의" vs "회의에").
             if hangulRatio(x) > 0.5, hangulRatio(y) > 0.5, x.hasPrefix(y) || y.hasPrefix(x), min(x.count, y.count) >= 2 { continue }
             mismatches += 1
