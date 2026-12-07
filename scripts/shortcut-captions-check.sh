@@ -7,6 +7,8 @@
 #   보내기 직전마다 데모 기록에 '등록: ⌃⇧F18' 이 있고 다른 프로세스가 같은 조합을 독점 등록할 수 없는지(데모가 쥐고 있음)
 #   확인합니다. 그래서 키는 데모 단축키로만 가고 맨 앞 앱에는 닿지 않습니다. 사용자가 타이핑 중이면 잠깐(최대 10초) 쉬기를
 #   기다리고, 그래도 쉬지 않으면 그 단계를 건너뜁니다(SKIP). 마루 안 ⌘↩·⇧⌘K 는 데모 pid 에만 보냅니다(ui-keys).
+# - 실제 마루(app.maru.Maru)가 실행 중이면 전역 키는 하나도 보내지 않습니다. 그때 단축키 단계는 같은 시작 경로
+#   (AppModel.startRevealingCaptions → 자막 창 보이기)를 쓰는 ⌘↩ 를 데모 pid 에만 보내 대신 확인하고, 기록에 그렇게 남깁니다.
 # - 다른 격리 데모나 hotkey-check.sh 가 실행 중이면(검사 키·검사 저장소를 같이 씀) 시작하지 않습니다.
 #
 # 순서: ① 처음 실행·창을 모두 닫음 → ⌃⇧F18 → 자막 창만 열림(메인 창 닫힌 채, 마루 비활성, 맨 앞 그대로)
@@ -46,7 +48,8 @@ cleanup() {
 trap cleanup EXIT
 defaults delete "$STORE" >/dev/null 2>&1 || true
 
-real_maru() { pgrep -f "Contents/MacOS/Maru" | while read -r p; do ps -o command= -p "$p" | grep -q MaruUIDemo || echo "$p"; done | sort | tr '\n' ' '; }
+# 실제 마루 앱 프로세스 (격리 데모와 잠깐 도는 --self-check 는 뺌).
+real_maru() { pgrep -f "Contents/MacOS/Maru" | while read -r p; do ps -o command= -p "$p" | grep -Eq 'MaruUIDemo|--self-check' || echo "$p"; done | sort | tr '\n' ' '; }
 REAL_BEFORE=$(real_maru)
 FRONT=$("$TOOL" frontmost)
 say "실제 마루 pid(건드리지 않음): ${REAL_BEFORE:-없음} · 맨 앞 앱 pid(그대로 둠): $FRONT"
@@ -65,12 +68,18 @@ quit_demo() {
   for _ in {1..60}; do kill -0 "$DEMO" 2>/dev/null || break; sleep 0.1; done
   ! kill -0 "$DEMO" 2>/dev/null && DEMO=""
 }
-ax() { .build/ui-demo/ui-ax "$DEMO" "$@" >> "$LOG" 2>&1; }
+ax() { .build/ui-demo/ui-ax "$DEMO" "$@" >> "$LOG" 2>&1 || say "  (접근성 동작 실패: $*)"; }
 windows() { .build/ui-demo/ui-windows "$DEMO" | cut -d' ' -f6- | LC_ALL=C sort | tr '\n' ',' ; }
 frame() { .build/ui-demo/ui-windows "$DEMO" | LC_ALL=C awk '$6=="자막" {print $2, $3, $4, $5}'; }
 idle_ms() { ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1e6); exit}'; }
-# ⌃⇧F18 한 번. 데모가 그 조합을 쥐고 있을 때만, 사용자 입력이 1.2초 이상 쉴 때만 보냅니다 (맨 앞 앱은 그대로).
+real_running() { [[ "$(osascript -l JavaScript -e 'ObjC.import("AppKit"); String($.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.maru.Maru").count)')" != 0 ]]; }
+# 단축키로 시작/정지 한 번. 실제 마루가 실행 중이면 전역 키 대신 ⌘↩ 를 데모 pid 에만 보냅니다.
+# 아니면 ⌃⇧F18: 데모가 그 조합을 쥐고 있을 때만, 사용자 입력이 1.2초 이상 쉴 때만 보냅니다 (맨 앞 앱은 그대로).
 press() { # press <설명>  → 보냈으면 0
+  if real_running; then
+    .build/ui-demo/ui-keys "$DEMO" cmd+return >> "$LOG" 2>&1 || true
+    say "  보냄: ⌘↩ 데모 pid 에만 ($1) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신"; return 0
+  fi
   if ! grep -q "\] 등록: ⌃⇧F18" "$DLOG" || ! "$TOOL" probe $F18 $CS | grep -q "status=-9878"; then
     skip "$1 (데모가 ⌃⇧F18 을 쥐고 있지 않아 보내지 않음)"; return 1
   fi
@@ -78,9 +87,7 @@ press() { # press <설명>  → 보냈으면 0
   if [[ $(idle_ms) -lt 1200 ]]; then skip "$1 (사용자 입력이 계속되어 보내지 않음)"; return 1; fi
   local front; front=$("$TOOL" frontmost)
   if [[ " $REAL_BEFORE " == *" $front "* ]]; then skip "$1 (실제 마루가 맨 앞이라 보내지 않음)"; return 1; fi
-  if [[ "$(osascript -l JavaScript -e 'ObjC.import("AppKit"); String($.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.maru.Maru").count)')" != 0 ]]; then
-    skip "$1 (실제 마루가 열려 있어 전역 키 전송을 건너뜀)"; return 1
-  fi
+  if real_running; then skip "$1 (실제 마루가 열려 있어 전역 키 전송을 건너뜀)"; return 1; fi
   osascript -e 'tell application "System Events"' \
     -e 'if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마루가 실행 중"' \
     -e 'key code 79 using {control down, shift down}' -e 'end tell' 2>>"$LOG"
@@ -112,7 +119,7 @@ say "② 정지 → 자막 창과 마지막 자막이 남음"
 sleep 2.5 # 합성 대본 첫 줄이 들어오도록
 if press "정지"; then
   session idle || true; sleep 1
-  check "정지: 세션 idle, 자막 창 닫힘 기록 없음" bash -c "grep -q '누름 → 정지' '$DLOG' && ! grep -q '자막 창 닫힘' '$DLOG'"
+  check "정지: 세션 idle, 자막 창 닫힘 기록 없음" bash -c "grep -Eq '(누름|⌘↩) → 정지' '$DLOG' && ! grep -q '자막 창 닫힘' '$DLOG'"
   check "자막 창 그대로 하나" test "$(windows)" == "자막,"
   check "마지막 자막이 자막 창에 남음 (합성 대본 문장)" bash -c "'.build/ui-demo/ui-ax' $DEMO dump | grep -q '좋은 아침입니다'"
   check "자막 창 열기 요청은 여전히 1회 (정지에서는 열지 않음)" test "$(count "$DLOG" "자막 창 보이기")" -eq 1
@@ -194,7 +201,7 @@ launch D --demo-scope=3 --demo-no-key
 ax close "마루 통역"; sleep 0.4
 if press "시작 실패"; then
   wait_log "$DLOG" "세션 starting" 3 || true; sleep 1.2
-  check "단축키: 시작 실패 → 대기, 자막 창 없음" bash -c "grep -q '누름 → 시작' '$DLOG' && ! grep -q '세션 running' '$DLOG' && ! grep -q '자막 창' <(grep -v '단축키로 시작할 때' '$DLOG') && [[ -z '$(windows)' ]]"
+  check "단축키: 시작 실패 → 대기, 자막 창 없음" bash -c "grep -Eq '(누름|⌘↩) → 시작' '$DLOG' && ! grep -q '세션 running' '$DLOG' && ! grep -q '자막 창' <(grep -v '단축키로 시작할 때' '$DLOG') && [[ -z '$(windows)' ]]"
 fi
 .build/ui-demo/ui-keys "$DEMO" cmd+return >> "$LOG" 2>&1 || true
 sleep 1.2

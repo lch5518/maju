@@ -253,6 +253,8 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 메뉴 막대 창 | [menu-shortcut](ui/menu-shortcut.png), [menu-shortcut-unavailable](ui/menu-shortcut-unavailable.png) | 시작 버튼 아래 "다른 앱에서도 ⌃⇧F18" + **바꾸기…** / 경고 기호 + "전역 단축키 ⌃⇧F18 등록하지 못함" |
 | 검사 기록 | [hotkey-check.log](ui/hotkey-check.log) | README §검증 상태의 전역 단축키 줄 |
 
+단축키로 시작할 때 자막 창(`scripts/shortcut-captions-check.sh`, 빌드 68 릴리스 바이너리 40개 통과): [settings-shortcut-captions](ui/settings-shortcut-captions.png)는 새 "자막 창" 묶음의 스위치 `AXCheckBox "단축키로 통역을 시작할 때 자막 창 열기"`(켜짐, 비활성 창 모양)와 설명입니다. 기록은 [shortcut-captions-check.log](ui/shortcut-captions-check.log)(실제 마루가 실행 중이라 단축키 단계를 데모 pid 에만 보낸 ⌘↩ 로)와 [shortcut-captions-check-carbon.log](ui/shortcut-captions-check-carbon.log)(디버그 빌드, 실제 Carbon ⌃⇧F18, 37개 통과)입니다.
+
 접근성 트리: 스위치 `AXCheckBox "다른 앱에서도 단축키로 시작/정지"`, 단축키 칸 `AXButton "전역 단축키" = Control-Shift-F18`, `AXButton "기본값으로 되돌리기"`, 상태는 "Control-Shift-F18 사용 중"으로 읽힙니다. "통역" 메뉴에는 `통역 시작 ⌘↩` 다음에 누를 수 없는 안내 항목 "다른 앱에서도: ⌃⇧F18"이 있습니다(접근성으로 읽음). 검사 스크립트는 스위치·단축키 칸·기본값·다시 확인을 접근성으로 누릅니다.
 
 ### 5.5 격리 방법
