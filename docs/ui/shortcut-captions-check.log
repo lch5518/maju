@@ -1,0 +1,155 @@
+# scripts/shortcut-captions-check.sh · 릴리스 빌드 68 (5de9e84 + 검사 스크립트 보완, MARU_DEMO_FROM=dist/Maru.app, MARU_CAPTIONS_ACTIVE=1) · 2026-12-07
+# 실제 마루가 실행 중이라 전역 키는 보내지 않았고, 단축키 단계는 같은 시작 경로의 ⌘↩ 를 데모 pid 에만 보냄. 사용자의 앞 앱 이름은 '앞 앱'으로 바꿈.
+실제 마루 pid(건드리지 않음): 78995  · 맨 앞 앱 pid(그대로 둠): 1151
+① 처음 실행 → 메인 창을 닫아 창이 하나도 없음 → ⌃⇧F18 → 자막 창만 열림
+  PASS  데모가 ⌃⇧F18 독점 등록 (기록 + 다른 프로세스는 등록 못 함)
+  PASS  기본값: 단축키로 시작할 때 자막 창 켬
+close "마루 통역" → 성공
+  PASS  창이 하나도 없음 (메뉴 막대 아이콘 없는 데모: 프로세스만 실행 중)
+  보냄: ⌘↩ 데모 pid 에만 (창이 모두 닫힌 채 시작) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  세션 running, '자막 창 보이기: 열기' 1회
+  PASS  자막 창 하나만 열림, 메인 창은 닫힌 채 (창: 자막,)
+  PASS  열 때 마루는 비활성 (자막 창 열림 · 마루 활성=false)
+  PASS  맨 앞 앱 그대로 (pid 1151)
+② 정지 → 자막 창과 마지막 자막이 남음
+  보냄: ⌘↩ 데모 pid 에만 (정지) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  정지: 세션 idle, 자막 창 닫힘 기록 없음
+  PASS  자막 창 그대로 하나
+  PASS  마지막 자막이 자막 창에 남음 (합성 대본 문장)
+  PASS  자막 창 열기 요청은 여전히 1회 (정지에서는 열지 않음)
+③ 자막 창을 옮겨 둔 채 다시 시작 → 그대로 (중복·위치/크기 초기화 없음)
+move "자막" → 성공
+  보냄: ⌘↩ 데모 pid 에만 (자막 창이 떠 있을 때 시작) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  '자막 창 보이기: 이미 보임(그대로)'
+  PASS  위치·크기 그대로 (140 120 820 260 → 140 120 820 260), 창 하나
+  PASS  맨 앞 앱 그대로
+④ 통역 중 자막 창을 닫음(⇧⌘K, 데모 pid 에만) → 다시 열지 않음, 정지해도 닫힌 채
+  PASS  닫은 뒤 통역 중에도 닫힌 채 (창: )
+  보냄: ⌘↩ 데모 pid 에만 (닫은 뒤 정지) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  정지해도 열지 않음
+  PASS  데모는 내내 비활성 ('마루 활성=true' 기록 없음)
+종료 요청 보냄: app.maru.Maru.uidemo (95146)
+  PASS  종료
+⑤ 설정 › 단축키 스위치 끄기 → 저장, 단축키·⌘↩ 로 시작해도 열지 않음, 다시 실행해도 꺼짐
+  → settings-shortcut-captions.png
+AXPress "단축키로 통역을 시작할 때 자막 창 열기" → 성공 · 동작: AXPress
+  PASS  스위치 끔 → 검사 저장소에 shortcutStartCaptionsOff = 1
+close "마루 통역" → 성공
+  보냄: ⌘↩ 데모 pid 에만 (꺼진 채 시작) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  꺼진 채 단축키 시작: 자막 창 열지 않음 (창: 단축키,)
+  보냄: ⌘↩ 데모 pid 에만 (정지) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  꺼진 채 ⌘↩ 시작: 열지 않음
+종료 요청 보냄: app.maru.Maru.uidemo (95357)
+  PASS  종료
+  PASS  다시 실행해도 꺼짐
+⑥ 다시 켜기 → 저장값 지움 → ⌘↩(데모 pid 에만, 누른 채 자동 반복 3번) 시작 → 자막 창 열림, ⌘↩ 정지 → 남음
+AXPress "단축키로 통역을 시작할 때 자막 창 열기" → 성공 · 동작: AXPress
+  PASS  켬 → 저장값 지움
+  PASS  누른 채 ⌘↩: 시작 1회, 자동 반복은 무시(무시 0개), 통역 중
+  PASS  ⌘↩ 시작: '자막 창 보이기: 열기', 자막 창 하나 (창: 단축키,마루 통역,자막,)
+  PASS  ⌘↩ 정지: 자막 창 남음
+⑦ ⌘H 로 가린 마루(메인·설정·자막 창 있음) → ⌃⇧F18 → 자막 창만 보임
+hide → 성공
+  PASS  가린 뒤 보이는 창 없음
+  보냄: ⌘↩ 데모 pid 에만 (가린 채 시작) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  '자막 창 보이기: 가린 마루에서 자막 창만 열기'
+  PASS  자막 창만 보이고 메인·설정 창은 가린 채 (창: 자막,)
+  PASS  맨 앞 앱 그대로, 마루 비활성
+  보냄: ⌘↩ 데모 pid 에만 (정지) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+AXPress "메인 창 보기" → 성공 · 동작: AXPress
+  PASS  나중에 '메인 창 보기'로 메인 창을 다시 엶 (창: 마루 통역,자막,)
+종료 요청 보냄: app.maru.Maru.uidemo (95443)
+  PASS  종료
+⑧ 시작하지 못함(Gemini Live, 키 없음) → 단축키·⌘↩ 모두 자막 창을 열지 않음
+close "마루 통역" → 성공
+  보냄: ⌘↩ 데모 pid 에만 (시작 실패) · 실제 마루가 실행 중이라 전역 ⌃⇧F18 대신
+  PASS  단축키: 시작 실패 → 대기, 자막 창 없음
+  PASS  ⌘↩: 시작 실패 → 자막 창 없음
+종료 요청 보냄: app.maru.Maru.uidemo (95591)
+  PASS  종료
+⑩ (선택) 마루가 앞일 때 ⌘↩: 자막 창이 열려도 메인 창이 키 창으로 남음. 사용자 입력이 5초 쉴 때만 데모를 잠깐 앞으로
+맨 앞으로 → 성공
+  PASS  앞의 마루에서 ⌘↩: 자막 창 열림, 키 창은 메인 창 그대로 (마루 통역)
+  맨 앞 앱을 pid 1151 로 되돌림 (지금 1151)
+종료 요청 보냄: app.maru.Maru.uidemo (95705)
+  PASS  종료
+⑨ 실제 마루
+  PASS  실제 마루 프로세스 그대로 (78995 )
+  PASS  실제 마루 설정 도메인에 새 값이 생기지 않음
+데모 기록 demo-A.log:
+    [hotkey   0.000] 단축키로 시작할 때 자막 창: 켬
+    [hotkey   0.039] 세션 idle
+    [hotkey   0.162] 등록: ⌃⇧F18
+    [hotkey   3.096] ⌘↩ → 시작
+    [hotkey   3.123] 자막 창 보이기: 열기 · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey   3.125] 자막 창 열림 · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey   3.133] 세션 running
+    [hotkey   3.635] 키 창: 없음
+    [hotkey   6.723] ⌘↩ → 정지
+    [hotkey   6.732] 세션 stopping
+    [hotkey   6.753] 세션 idle
+    [hotkey   8.980] ⌘↩ → 시작
+    [hotkey   8.983] 세션 running
+    [hotkey   8.984] 자막 창 보이기: 이미 보임(그대로) · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey   9.489] 키 창: 없음
+    [hotkey  10.464] 자막 창 닫힘 · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey  12.694] ⌘↩ → 정지
+    [hotkey  12.716] 세션 idle
+    [hotkey  14.088] 종료: 등록 해제
+데모 기록 demo-B.log:
+    [hotkey   0.000] 단축키로 시작할 때 자막 창: 켬
+    [hotkey   0.033] 세션 idle
+    [hotkey   0.223] 등록: ⌃⇧F18
+    [hotkey   1.657] 단축키로 시작할 때 자막 창: 끔
+    [hotkey   2.248] ⌘↩ → 시작
+    [hotkey   2.271] 세션 running
+    [hotkey   3.898] ⌘↩ → 정지
+    [hotkey   3.919] 세션 idle
+    [hotkey   4.439] ⌘↩ → 시작
+    [hotkey   4.461] 세션 running
+    [hotkey   6.048] ⌘↩ → 정지
+    [hotkey   6.060] 세션 idle
+    [hotkey   6.557] 종료: 등록 해제
+데모 기록 demo-C.log:
+    [hotkey   0.000] 단축키로 시작할 때 자막 창: 끔
+    [hotkey   0.034] 세션 idle
+    [hotkey   0.221] 등록: ⌃⇧F18
+    [hotkey   1.531] 단축키로 시작할 때 자막 창: 켬
+    [hotkey   1.598] ⌘↩ → 시작
+    [hotkey   1.645] 자막 창 보이기: 열기 · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey   1.645] 세션 running
+    [hotkey   1.646] 자막 창 열림 · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey   2.154] 키 창: 없음
+    [hotkey   2.991] ⌘↩ → 정지
+    [hotkey   3.000] 세션 stopping
+    [hotkey   3.025] 세션 idle
+    [hotkey   5.102] ⌘↩ → 시작
+    [hotkey   5.110] 세션 running
+    [hotkey   5.117] 자막 창 보이기: 가린 마루에서 자막 창만 열기 · 마루 활성=false · 맨 앞=앞 앱(1151)
+    [hotkey   5.636] 키 창: 없음
+    [hotkey   6.592] ⌘↩ → 정지
+    [hotkey   6.600] 세션 stopping
+    [hotkey   6.624] 세션 idle
+    [hotkey   8.067] 종료: 등록 해제
+    [hotkey   8.071] 자막 창 닫힘 · 마루 활성=false · 맨 앞=앞 앱(1151)
+데모 기록 demo-D.log:
+    [hotkey   0.000] 단축키로 시작할 때 자막 창: 켬
+    [hotkey   0.035] 세션 idle
+    [hotkey   0.171] 등록: ⌃⇧F18
+    [hotkey   2.070] ⌘↩ → 시작
+    [hotkey   7.378] ⌘↩ → 시작
+    [hotkey   9.165] 종료: 등록 해제
+데모 기록 demo-E.log:
+    [hotkey   0.000] 단축키로 시작할 때 자막 창: 켬
+    [hotkey   0.035] 세션 idle
+    [hotkey   0.151] 등록: ⌃⇧F18
+    [hotkey   4.048] ⌘↩ → 시작
+    [hotkey   4.071] 자막 창 보이기: 열기 · 마루 활성=true · 맨 앞=Maru UI Demo(95705)
+    [hotkey   4.072] 자막 창 열림 · 마루 활성=true · 맨 앞=Maru UI Demo(95705)
+    [hotkey   4.081] 세션 running
+    [hotkey   4.586] 키 창: 마루 통역
+    [hotkey   4.714] ⌘↩ → 정지
+    [hotkey   4.727] 세션 idle
+    [hotkey   5.848] 종료: 등록 해제
+    [hotkey   5.856] 자막 창 닫힘 · 마루 활성=false · 맨 앞=앞 앱(1151)
+결과: 통과 40 개 · 실패 0 개 · 건너뜀 0 개 · 기록 /private/tmp/claude-501/-Users-daniel-orca-workspaces-gemini-whisper-maru-shortcut-captions/ff55b4c2-7f56-4950-9bad-5bb17f432678/scratchpad/captions-release3
