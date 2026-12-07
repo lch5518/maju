@@ -80,8 +80,8 @@ enum SpeakerPlacement: Equatable {
 }
 
 /// 한 자막: 번역(크게, 주된 글자) → 원문(작게, 보조색). 말한 쪽은 대화 차례를 묶는 데만 씁니다.
-/// - 인식 중: 번역이 보조색이고 원문 뒤에 강조색 "인식 중…"이 붙습니다. 글자 크기와 배치는 최종이 되어도 그대로입니다.
-/// - 교정: 바뀐 단어는 강조색 밑줄(눌러서 전/후 보기), 원문 뒤에 "교정 N건" 버튼.
+/// - 인식 중: 번역이 보조색이고 원문 뒤에 강조색(링크색) "인식 중…"이 붙습니다. 글자 크기와 배치는 최종이 되어도 그대로입니다.
+/// - 교정: 바뀐 단어는 링크색 밑줄(눌러서 전/후 보기), 원문 뒤에 "교정 N건" 버튼.
 /// - 실패: 빨간 기호와 문구. 앞서 받은 중간 번역을 최종처럼 보이지 않습니다.
 struct CaptionRow: View {
     let caption: Caption
@@ -195,7 +195,7 @@ struct CaptionRow: View {
                         .font(.system(size: labelSize, weight: .medium))
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.tint)
+                .foregroundStyle(Theme.accentText)
                 .fixedSize()
                 .help("사전 교정 전/후 보기")
                 .accessibilityLabel("사전 교정 \(p.correctionCount)건, 교정 전후 보기")
@@ -217,14 +217,14 @@ struct CaptionRow: View {
                 var a = AttributedString(s)
                 a.link = URL(string: "maru-fix://\(id.uuidString)")
                 a.underlineStyle = .single
-                a.foregroundColor = Theme.accent
+                a.foregroundColor = Theme.accentText
                 out += a
             }
         }
         if let state = p.stateLabel {
             var tag = AttributedString("  \(state)…")
             tag.font = .system(size: labelSize, weight: .semibold)
-            tag.foregroundColor = Theme.accent
+            tag.foregroundColor = Theme.accentText
             out += tag
         }
         return out
@@ -249,7 +249,7 @@ struct CorrectionDetail: View {
                         Text(record.original).strikethrough().foregroundStyle(Theme.textSecondary)
                         Image(systemName: "arrow.right").foregroundStyle(Theme.textSecondary)
                             .accessibilityLabel("에서")
-                        Text(record.replacement).fontWeight(.semibold).foregroundStyle(.tint)
+                        Text(record.replacement).fontWeight(.semibold).foregroundStyle(Theme.accentText)
                         if record.occurrences > 1 {
                             Text("\(record.occurrences)곳").font(.caption).foregroundStyle(Theme.textSecondary)
                         }

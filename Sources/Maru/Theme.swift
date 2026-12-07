@@ -22,8 +22,11 @@ enum Theme {
     /// 레벨 미터 바탕 같은 얕은 채움.
     static let fill = Color(nsColor: .quaternaryLabelColor)
 
-    /// 동작·링크(교정된 단어 포함). 사용자가 고른 시스템 강조색.
+    /// 동작(시작 버튼, 레벨 미터, 선택 표시). 사용자가 고른 시스템 강조색.
     static let accent = Color.accentColor
+    /// 강조색 글자(교정된 단어, "교정 N건", "인식 중…"). 시스템 링크색은 작은 글자에서도 4.5:1 이상입니다
+    /// (흰 바탕 5.3:1, 어두운 텍스트 바탕 5.9:1). 시스템 강조 파랑을 글자에 그대로 쓰면 흰 바탕 4.0:1 입니다.
+    static let accentText = Color(nsColor: .linkColor)
     /// 통역 중(녹음 중) 상태와 정지 버튼.
     static let live = Color(nsColor: .systemRed)
     static let warning = Color(nsColor: .systemOrange)

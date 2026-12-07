@@ -25,6 +25,8 @@ guard CommandLine.arguments.count >= 3, let pid = pid_t(CommandLine.arguments[1]
     FileHandle.standardError.write(Data("사용: ui-ax <pid> dump|press …\n".utf8)); exit(2)
 }
 let app = AXUIElementCreateApplication(pid)
+// 응답하지 않는 앱 때문에 멈추지 않도록 짧은 시간 제한.
+AXUIElementSetMessagingTimeout(app, 2.0)
 let windows = (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
 
 switch CommandLine.arguments[2] {

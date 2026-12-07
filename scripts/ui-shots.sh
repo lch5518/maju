@@ -2,12 +2,15 @@
 # 격리 데모(scripts/ui-demo.sh)를 장면별로 띄워 그 프로세스의 창만 screencapture -l 로 찍습니다.
 # 사용자 앱이나 다른 창은 건드리지 않고, 키 입력·클릭을 보내지 않습니다. 장면마다 데모 프로세스를 끝냅니다.
 # 사용: scripts/ui-shots.sh <출력 폴더> [장면 이름…]
+#   MARU_DEMO_FROM=dist/Maru.app 이면 패키지한 릴리스 바이너리로 찍습니다(문서 스크린샷은 이것으로 찍음).
+#   --demo-backdrop 장면(자막 창)은 데모가 띄운 배경 창 위를 화면 영역으로 찍습니다(다른 앱 화면이 들어가지 않는 범위).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${1:?출력 폴더}
 shift || true
 mkdir -p "$OUT" .build/ui-demo
 swiftc -O -o .build/ui-demo/ui-windows scripts/ui-windows.swift 2>/dev/null
+swiftc -O -o .build/ui-demo/ui-ax scripts/ui-ax.swift 2>/dev/null
 MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
 
 # 이름|기다릴 초|인자
@@ -17,9 +20,9 @@ SCENES=(
   "narrow-light-scope2|4|--demo-appearance=light --demo-size=520x760 --demo-scope=2"
   "narrow-dark-running|12|--demo-appearance=dark --demo-size=560x780 --demo-scope=4 --demo-running"
   "wide-light-running|12|--demo-appearance=light --demo-size=1320x760 --demo-scope=3 --demo-running"
-  "scrolled-up-running|12|--demo-appearance=light --demo-size=760x520 --demo-running --demo-scrolled-up"
-  "overlay-large-narrow|8|--demo-appearance=dark --demo-overlay --demo-overlay-size=560x230 --demo-overlay-scale=1.5 --demo-running --demo-size=760x560"
-  "overlay-default|4|--demo-appearance=light --demo-overlay --demo-size=760x560"
+  "scrolled-up-running|12|--demo-appearance=light --demo-size=760x440 --demo-running --demo-scrolled-up"
+  "overlay-large-narrow|8|--demo-appearance=dark --demo-overlay --demo-backdrop --demo-overlay-size=560x230 --demo-overlay-scale=1.5 --demo-running --demo-size=760x560"
+  "overlay-default|5|--demo-appearance=light --demo-overlay --demo-backdrop --demo-size=760x560"
   "overlay-glass-light|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-running --demo-size=760x560"
   "overlay-glass-dark|6|--demo-appearance=dark --demo-overlay --demo-backdrop --demo-running --demo-size=760x560"
   "overlay-glass-reduced|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-reduce-transparency --demo-size=760x560"
@@ -46,6 +49,9 @@ for scene in "${SCENES[@]}"; do
   MARU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-activate "${argv[@]}" >/dev/null 2>&1 &
   pid=$!
   sleep "$wait"
+  # 활성화 요청이 거절되는 경우가 있어 접근성으로 데모를 맨 앞으로 한 번 더 가져옵니다(데모 프로세스만).
+  ( .build/ui-demo/ui-ax "$pid" front >/dev/null 2>&1 & axp=$!; sleep 3; kill "$axp" 2>/dev/null ) || true
+  sleep 0.5
   while read -r wid x y w h title; do
     [[ -z "$wid" ]] && continue
     file="$OUT/$name--$(slug "$title").png"
