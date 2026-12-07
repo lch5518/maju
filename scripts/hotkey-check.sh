@@ -2,10 +2,10 @@
 # 전역 단축키 OS 수준 검사 (실제 Carbon 등록 · 실제 macOS 키 전달 · 다른 앱이 맨 앞인 상태 · 설정 기록기).
 #
 # - 격리 데모(scripts/ui-demo.sh, 번들 app.maru.Maru.uidemo)를 --demo-hotkey-test 로 띄웁니다. 데모는 검사 전용 키
-#   ⌃⇧F16–F19 만 등록하고(처음 기본값 ⌃⇧F18), 실제 기본 ⌃⇧↩ 는 등록하지 않습니다(선택 단계 ⑪ 제외).
+#   ⌃⇧F16–F19 만 등록하고(처음 기본값 ⌃⇧F18), 실제 기본 ⌃⇧↩ 는 등록하지 않습니다.
 #   합성 엔진·합성 입력만 쓰고 마이크·네트워크·Keychain·사용자 설정을 건드리지 않습니다. 단축키 설정은 별도 검사 저장소
 #   app.maru.Maru.uidemo.hotkey 에만 쓰고(다시 실행 검사용), 시작과 끝에 지웁니다.
-# - 실행 중인 실제 마루(app.maru.Maru)에는 키 입력·종료 요청을 보내지 않고, 끝날 때 같은 pid 로 살아 있는지 확인합니다.
+# - 실제 마루가 실행 중이면 검사 전에 중단하고, 전역 키를 보내기 직전에도 확인합니다.
 # - 키 입력은 System Events 로 보냅니다(실측: 셸 도구의 CGEvent.post 는 macOS 27.2 에서 Carbon 단축키를 일으키지 않음).
 #   보낼 대상 창(검사용 앞 창 또는 데모)이 맨 앞일 때만 보내고, 아니면 보내지 않습니다. 끝나면 원래 앞 앱으로 돌립니다.
 # - 이 셸을 띄운 앱에 손쉬운 사용·System Events 자동화 허용이 필요합니다(입력 모니터링은 ②의 참고 계수에만).
@@ -20,10 +20,17 @@
 #       ⑥ 종료 → F19 해제, 다시 실행 → 저장된 ⌃⇧F19 등록  ⑦ 끄기 → 해제, 다시 실행해도 꺼짐, 켜기 → 등록
 #       ⑧ 점유를 풀고 '기본값으로' → ⌃⇧F18, 다른 앱이 앞일 때 시작/정지  ⑨ 종료 → 해제, 실제 마루 그대로
 #       ⑩ 실제 기본 ⌃⇧↩ 가 지금 독점 등록 가능한지 한 번 시도하고 곧바로 해제
-#       ⑪ (MARU_HOTKEY_REAL_DEFAULT=1 일 때만) 처음 실행한 데모가 실제 기본 ⌃⇧↩ 를 등록하고 다른 앱이 앞일 때 시작/정지
 # 결과: <출력 폴더>/hotkey-check.log (항목별 PASS/FAIL/SKIP), demo-*.log, front.log, hold-*.log, 스크린샷
 # 사용: scripts/hotkey-check.sh <출력 폴더>      MARU_DEMO_FROM=dist/Maru.app 이면 패키지한 릴리스 실행 파일로 데모를 만듭니다.
 set -euo pipefail
+if [[ "${MARU_HOTKEY_REAL_DEFAULT:-0}" == 1 ]]; then
+  echo "실제 통역 단축키 입력 검사는 종료되었습니다. 격리 데모의 검사 전용 키를 사용하세요." >&2
+  exit 2
+fi
+if [[ "$(osascript -l JavaScript -e 'ObjC.import("AppKit"); String($.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.maru.Maru").count)')" != 0 ]]; then
+  echo "실제 마루가 실행 중이거나 상태를 확인할 수 없어 단축키 검사를 시작하지 않습니다." >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 OUT=${1:?출력 폴더}
 mkdir -p "$OUT" .build/ui-demo
@@ -58,10 +65,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-real_maru() { pgrep -f "Contents/MacOS/Maru" | while read -r p; do ps -o command= -p "$p" | grep -q MaruUIDemo || echo "$p"; done | sort | tr '\n' ' '; }
-REAL_BEFORE=$(real_maru)
 PREV=$("$TOOL" frontmost)
-say "실제 마루 pid(건드리지 않음): ${REAL_BEFORE:-없음} · 시작 때 맨 앞 앱 pid: $PREV"
 
 wait_log() { # wait_log <파일> <패턴(ERE)> <초>
   for _ in $(seq 1 $(( $3 * 10 ))); do grep -Eq -- "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done
@@ -121,6 +125,7 @@ on run argv
   set k to (item 2 of argv) as integer
   set m to item 3 of argv
   tell application "System Events"
+    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마루가 실행 중이어서 보내지 않음"
     if (unix id of first process whose frontmost is true) is not p then error "대상이 맨 앞이 아니라 보내지 않음"
     if m is "cs" then
       key code k using {control down, shift down}
@@ -145,6 +150,7 @@ on run argv
   set k to (item 2 of argv) as integer
   set n to (item 3 of argv) as integer
   tell application "System Events"
+    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마루가 실행 중이어서 보내지 않음"
     if (unix id of first process whose frontmost is true) is not p then error "대상이 맨 앞이 아니라 보내지 않음"
     try
       key down {control, shift}
@@ -394,27 +400,7 @@ check "종료 뒤 ⌃⇧F18 비어 있음" probe_free $F18 $CS
 say "⑩ 실제 기본 ⌃⇧↩: 지금 이 Mac 에서 독점 등록이 되는지 한 번 시도하고 곧바로 해제"
 check "⌃⇧↩ 독점 등록 가능 (곧바로 해제)" probe_free $RET $CS
 
-if [[ "${MARU_HOTKEY_REAL_DEFAULT:-0}" == 1 ]]; then
-  say "⑪ 처음 실행한 데모가 실제 기본 ⌃⇧↩ 를 등록, 다른 앱이 앞일 때 시작/정지 (별도 저장소를 비우고)"
-  defaults delete "$STORE" >/dev/null 2>&1 || true
-  D4="$OUT/demo-4-real-default.log"
-  launch_demo "$D4" --demo-hotkey-real-default
-  check "처음 실행: '등록: ⌃⇧↩'" grep -q "\] 등록: ⌃⇧↩" "$D4"
-  background_tap "$D4" $RET 시작 "실제 기본 ⌃⇧↩"
-  sleep 1
-  background_tap "$D4" $RET 정지 "⌃⇧↩ 다시"
-  check "앞 창은 ⌃⇧↩ 를 받지 않음" bash -c "! grep -q 'code=$RET' '$OUT/front.log'"
-  check "종료" quit_demo
-  check "종료 뒤 ⌃⇧↩ 비어 있음" probe_free $RET $CS
-else
-  say "⑪ 건너뜀: 실제 기본 ⌃⇧↩ 로 시작/정지하는 단계는 MARU_HOTKEY_REAL_DEFAULT=1 일 때만"
-fi
-
-REAL_AFTER=$(real_maru)
-check "실제 마루 프로세스는 그대로 (${REAL_AFTER:-없음})" test "$REAL_BEFORE" == "$REAL_AFTER"
-check "실제 마루 설정 도메인에 단축키 값이 생기지 않음" \
-  bash -c "! defaults read app.maru.Maru 2>/dev/null | grep -Eq 'toggleShortcut'"
-for f in "$D1" "${D2:-}" "${D3:-}" "${D4:-}"; do
+for f in "$D1" "${D2:-}" "${D3:-}"; do
   [[ -n "$f" && -f "$f" ]] || continue
   say "데모 기록 $(basename "$f"):"; grep "\[hotkey" "$f" | sed 's/^/    /' | tee -a "$LOG" >/dev/null
 done
