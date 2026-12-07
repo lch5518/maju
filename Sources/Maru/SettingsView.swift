@@ -98,8 +98,54 @@ private struct GeneralSettings: View {
                 Text("메인 창 자막은 창 너비에 맞춰 커지고 여기서 정한 배율을 곱합니다. 자막 창은 늘 다른 창 위에 뜹니다 (⇧⌘K).")
                     .foregroundStyle(Theme.textSecondary)
             }
+            OverlayTransparencySection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// 자막 창 배경 투명도. 높을수록 자막 창 뒤가 맑게 비칩니다(흐림 층만 옅어지고 글자·버튼 색은 그대로).
+/// 열려 있는 자막 창에 바로 적용되고 저장됩니다. 손쉬운 사용 설정이 켜져 있으면 그 설정이 우선합니다.
+private struct OverlayTransparencySection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let value = Binding(get: { model.overlayTransparency },
+                            set: { model.overlayTransparency = OverlayBackground.clamp($0) })
+        let percent = OverlayBackground.percent(value.wrappedValue)
+        Section {
+            LabeledContent("자막 창 배경 투명도") {
+                HStack(spacing: 10) {
+                    Slider(value: value, in: OverlayBackground.range, step: OverlayBackground.step)
+                        .frame(width: 180)
+                        .accessibilityLabel("자막 창 배경 투명도")
+                        .accessibilityValue(percent)
+                    Text(percent)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 44, alignment: .trailing)
+                        .accessibilityHidden(true)
+                    Button("기본") { value.wrappedValue = OverlayBackground.defaultTransparency }
+                        .disabled(value.wrappedValue == OverlayBackground.defaultTransparency)
+                        .accessibilityLabel("자막 창 배경 투명도 기본값")
+                }
+                .disabled(reduceTransparency)
+            }
+        } header: {
+            Text("자막 창")
+        } footer: {
+            Text(footer)
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private var footer: String {
+        if reduceTransparency { return "투명도 줄이기가 켜져 있어 자막 창은 불투명한 바탕을 씁니다." }
+        let base = "높을수록 자막 창 뒤가 더 맑게 비칩니다. 글자와 버튼은 그대로 진하게 보입니다."
+        guard contrast == .increased else { return base }
+        return base + " 대비 높이기가 켜져 있어 바탕을 최소 \(Int(OverlayBackground.increasedContrastDimming * 100))% 어둡게 합니다."
     }
 }
 
@@ -357,7 +403,7 @@ private struct PrivacySettings: View {
                 Label("화자 구분이나 음성 출력(스피커 재생)을 하지 않습니다", systemImage: "speaker.slash")
             }
             Section("저장하는 것") {
-                Label("설정(처리 엔진, 방향, 마이크, 모델 선택, 자막 글자 크기, 전역 단축키 조합과 켜기/끄기)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
+                Label("설정(처리 엔진, 방향, 마이크, 모델 선택, 자막 글자 크기, 자막 창 배경 투명도, 전역 단축키 조합과 켜기/끄기)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
                 Label("Gemini API 키 — 로그인 Keychain", systemImage: "key")
                 Label("Whisper 모델 파일 — ~/Library/Application Support/Maru/Models", systemImage: "cpu")
             }

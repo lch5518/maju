@@ -31,6 +31,7 @@ struct LaunchOptionsTests {
         let o = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=2", "--demo-direction=ko-en",
                                      "--demo-appearance=dark", "--demo-size=520x760",
                                      "--demo-overlay-scale", "1.5", "--demo-missing=model,mic,bogus",
+                                     "--demo-overlay-transparency=0.55", "--demo-correction-last",
                                      "--demo-running", "--demo-overlay", "--demo-no-key", "--demo-empty"])
         let d = o.demo!
         #expect(d.scope == .localWithDecision)
@@ -38,6 +39,7 @@ struct LaunchOptionsTests {
         #expect(d.appearance == .dark)
         #expect(d.mainSize == CGSize(width: 520, height: 760))
         #expect(d.overlayScale == 1.5)
+        #expect(d.overlayTransparency == 0.55 && d.correctionLast)
         #expect(d.missing == [.model, .mic])
         #expect(d.autoStart && d.openOverlay && !d.hasKey && !d.samples)
     }
@@ -76,7 +78,8 @@ struct DemoIsolationTests {
 
     @Test("메모리 저장소는 UserDefaults.standard 를 읽거나 쓰지 않음")
     func volatileStore() {
-        let keys = ["mode", "decision", "direction", "overlayScale", "captionScale", "dictionary", "deviceUID", "localModel"]
+        let keys = ["mode", "decision", "direction", "overlayScale", "overlayTransparency", "captionScale", "dictionary",
+                    "deviceUID", "localModel"]
         let before = keys.map { UserDefaults.standard.object(forKey: $0).map { "\($0)" } }
         withVolatilePreferences([:]) {
             #expect(Preferences.store.isVolatile)
@@ -84,6 +87,7 @@ struct DemoIsolationTests {
             Preferences.decision = true
             Preferences.direction = .koToEn
             Preferences.overlayScale = 1.7
+            Preferences.overlayTransparency = 0.45
             Preferences.captionScale = 1.3
             Preferences.deviceUID = "demo-device"
             Preferences.dictionary = DemoScript.dictionary
@@ -91,6 +95,7 @@ struct DemoIsolationTests {
             #expect(Preferences.decision)
             #expect(Preferences.direction == .koToEn)
             #expect(Preferences.overlayScale == 1.7)
+            #expect(Preferences.overlayTransparency == 0.45)
             #expect(Preferences.captionScale == 1.3)
             #expect(Preferences.dictionary == DemoScript.dictionary)
         }
@@ -110,8 +115,33 @@ struct DemoIsolationTests {
             #expect(Preferences.direction == .enToKo)
             #expect(Preferences.overlayScale == 1.4)
             #expect(Preferences.captionScale == 1)
+            #expect(Preferences.overlayTransparency == OverlayBackground.defaultTransparency)
             #expect(Preferences.dictionary.map(\.canonical) == ["Kubernetes"])
         }
+    }
+
+    @Test("자막 창 배경 투명도: 모델에서 바꾸면 저장되고 다음 실행(새 모델)이 그대로 읽음, 범위 밖 저장값은 범위 안으로")
+    func overlayTransparencyPersists() {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-overlay-transparency=0.4"])
+        withVolatilePreferences(Preferences.seed(for: options.demo!)) {
+            let model = AppModel(options: options)
+            #expect(model.overlayTransparency == 0.4)
+            model.overlayTransparency = 0.85
+            #expect(Preferences.overlayTransparency == 0.85)
+            #expect(AppModel(options: options).overlayTransparency == 0.85)
+            Preferences.store.set(3.0, forKey: "overlayTransparency")
+            #expect(AppModel(options: options).overlayTransparency == OverlayBackground.range.upperBound)
+        }
+    }
+
+    @Test("교정이 지금 자막인 표본: 영어 최종 → 사전 교정 1건이 적용된 한국어 최종")
+    func correctionLastSample() {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-correction-last"])
+        let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
+        let captions = model.session.store.captions
+        #expect(captions.count == 2)
+        #expect(captions.last?.correctionState == .applied && captions.last?.corrections.count == 1)
+        #expect(model.showsSampleNotice)
     }
 
     @Test("데모 AppModel: 마이크 없음, 키 저장·삭제 거부, 합성 상태만 보고")

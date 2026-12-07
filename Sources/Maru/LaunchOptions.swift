@@ -51,12 +51,14 @@ struct LaunchOptions: Equatable, Sendable {
         if let s = value("--demo-overlay-size").flatMap(Self.size) { demo.overlaySize = s }
         if let s = value("--demo-text-scale").flatMap(Double.init) { demo.captionScale = s }
         if let s = value("--demo-overlay-scale").flatMap(Double.init) { demo.overlayScale = s }
+        if let t = value("--demo-overlay-transparency").flatMap(Double.init) { demo.overlayTransparency = t }
         if let m = value("--demo-missing") {
             demo.missing = Set(m.split(separator: ",").compactMap { DemoOptions.Missing(rawValue: String($0)) })
         }
         demo.samples = !args.contains("--demo-empty")
         demo.rapidTurns = args.contains("--demo-rapid-turns")
         demo.lateTurns = args.contains("--demo-late-turns")
+        demo.correctionLast = args.contains("--demo-correction-last")
         demo.autoStart = args.contains("--demo-running")
         demo.hasKey = !args.contains("--demo-no-key")
         demo.openOverlay = args.contains("--demo-overlay")
@@ -96,6 +98,8 @@ struct DemoOptions: Equatable, Sendable {
     var overlaySize: CGSize?
     var captionScale: Double?
     var overlayScale: Double?
+    /// 자막 창 배경 투명도 시작 값 (`--demo-overlay-transparency=0.5`, 메모리에만).
+    var overlayTransparency: Double?
     var missing: Set<Missing> = []
     /// 시작할 때 표본 자막을 넣을지 (`--demo-empty` 이면 빈 화면. `--demo-running` 이면 넣지 않음).
     var samples = true
@@ -104,6 +108,8 @@ struct DemoOptions: Equatable, Sendable {
     /// 표본 대신 몇 차례 전의 "감사합니다." 뒤 차례들의 번역이 실패·진행 중인 순간의 표본을 넣을지
     /// (`--demo-late-turns`. 자막 창 이전 번역 줄이 오래된 차례에 머물지 않는지 검수용).
     var lateTurns = false
+    /// 표본의 마지막 자막을 사전 교정된 최종 자막으로 (`--demo-correction-last`. 자막 창에서 교정 링크·버튼 누르기 검수용).
+    var correctionLast = false
     /// 시작하자마자 합성 엔진으로 통역을 시작할지.
     var autoStart = false
     /// 키가 있는 것으로 볼지 (Keychain 은 읽지 않음).

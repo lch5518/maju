@@ -239,18 +239,28 @@ struct ClearGlassTests {
         #expect(CaptionInk.standard.halo == nil)
     }
 
-    @Test("순백 바탕에서도 번역(큰 글자) 3:1 이상, 대비 높이기에서는 원문(작은 글자)까지 4.5:1 이상")
-    func contrastOnWhite() {
-        let standard = CaptionInk.clearGlass(increasedContrast: false)
-        let bg = Self.dimmedWhite(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: false))
-        #expect(Self.ratio(Self.luminance(standard.text).l, bg) >= 3)
+    @Test("배경 투명도: 기본 70%는 이전 흐림 층 48%보다 맑고, 높을수록 흐림 층만 옅어짐 (범위·5% 단위·잘못된 저장값)")
+    func transparency() {
+        typealias B = OverlayBackground
+        #expect(B.dimming(transparency: B.defaultTransparency, increasedContrast: false) == 0.3)
+        let dims = stride(from: 30, through: 90, by: 5).map { B.dimming(transparency: Double($0) / 100, increasedContrast: false) }
+        #expect(dims.count == 13 && dims.first == 0.7 && dims.last == 0.1)
+        #expect(zip(dims, dims.dropFirst()).allSatisfy { $0 > $1 })
+        #expect(B.clamp(0.05) == 0.3 && B.clamp(1.4) == 0.9 && B.clamp(0.72) == 0.7 && B.clamp(.nan) == B.defaultTransparency)
+        #expect(B.stored(0) == B.defaultTransparency && B.stored(5) == 0.9 && B.stored(0.55) == 0.55)
+        #expect(B.percent(0.7) == "70%" && B.percent(0.55) == "55%")
+    }
 
-        let increased = CaptionInk.clearGlass(increasedContrast: true)
-        let bgHigh = Self.dimmedWhite(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: true))
-        #expect(Self.ratio(Self.luminance(increased.text).l, bgHigh) >= 4.5)
-        #expect(Self.ratio(Self.luminance(increased.secondary).l, bgHigh) >= 4.5)
-        // 흐림 층은 바탕이 비쳐 보일 만큼만 (대비 높이기에서도 불투명하지 않음).
-        #expect(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: false) < 0.5)
-        #expect(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: true) < 0.7)
+    @Test("대비 높이기: 어느 투명도에서도 흐림 층 62% 이상, 순백 바탕 위 원문(작은 글자)까지 테 없이 4.5:1 이상")
+    func increasedContrastFloor() {
+        let ink = CaptionInk.clearGlass(increasedContrast: true)
+        for percent in stride(from: 30, through: 90, by: 5) {
+            let dim = OverlayBackground.dimming(transparency: Double(percent) / 100, increasedContrast: true)
+            // 바탕이 비쳐 보일 만큼만 (불투명하지 않음).
+            #expect(dim >= 0.62 && dim <= 0.7)
+            let bg = Self.dimmedWhite(dim)
+            #expect(Self.ratio(Self.luminance(ink.text).l, bg) >= 4.5)
+            #expect(Self.ratio(Self.luminance(ink.secondary).l, bg) >= 4.5)
+        }
     }
 }

@@ -272,6 +272,14 @@ enum SampleCaptions {
         return [thanks, failed, streaming, current]
     }
 
+    /// 교정이 지금 자막인 표본 (`--demo-correction-last`, 메모리에만 넣음): 영어 최종 → 사전 교정된 한국어 최종.
+    /// 자막 창의 지금 자막에 교정 단어 링크와 "교정 1건" 버튼이 보입니다.
+    @MainActor
+    @discardableResult
+    static func loadCorrectionLast(into store: CaptionStore) -> Set<UUID> {
+        [final(DemoScript.lines[0], into: store), corrected(into: store)]
+    }
+
     /// 대본 한 줄의 마지막 단계를 최종 원문과 그 번역으로 넣습니다.
     @MainActor
     private static func final(_ line: DemoLine, into store: CaptionStore) -> UUID {

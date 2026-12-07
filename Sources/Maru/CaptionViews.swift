@@ -92,6 +92,8 @@ struct CaptionRow: View {
     var recedes = false
     var showsSource = true
     var translationLineLimit: Int?
+    /// 번역문 글자를 끌어 고를 수 있는지. 자막 창은 끌면 창이 움직이므로 끄고, 복사는 오른쪽 클릭 메뉴로 합니다.
+    var selectable = true
 
     @Environment(\.captionInk) private var ink
     @ViewState private var showingCorrections = false
@@ -159,7 +161,7 @@ struct CaptionRow: View {
                 .lineSpacing(CaptionMetrics.lineSpacing(translationSize))
                 .foregroundStyle(color)
                 .lineLimit(translationLineLimit)
-                .textSelection(.enabled)
+                .captionTextSelection(selectable)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -234,6 +236,12 @@ struct CaptionRow: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+private extension View {
+    @ViewBuilder func captionTextSelection(_ enabled: Bool) -> some View {
+        if enabled { textSelection(.enabled) } else { self }
     }
 }
 

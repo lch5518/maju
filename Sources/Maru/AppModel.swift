@@ -66,6 +66,7 @@ enum Preferences {
         ]
         if let s = demo.captionScale { seed["captionScale"] = s }
         if let s = demo.overlayScale { seed["overlayScale"] = s }
+        if let t = demo.overlayTransparency { seed["overlayTransparency"] = t }
         return seed
     }
 
@@ -101,6 +102,11 @@ enum Preferences {
     static var overlayScale: Double {
         get { let v = d.double(forKey: "overlayScale"); return v == 0 ? 1 : v }
         set { d.set(newValue, forKey: "overlayScale") }
+    }
+    /// 자막 창 배경 투명도 (0.3–0.9). 저장값이 없거나 범위 밖이면 기본값·범위 안으로 맞춥니다.
+    static var overlayTransparency: Double {
+        get { OverlayBackground.stored(d.double(forKey: "overlayTransparency")) }
+        set { d.set(newValue, forKey: "overlayTransparency") }
     }
     /// 메인 창 자막 글자 배율.
     static var captionScale: Double {
@@ -176,6 +182,10 @@ final class AppModel {
     }
     var captionScale: Double = Preferences.captionScale {
         didSet { Preferences.captionScale = captionScale }
+    }
+    /// 자막 창 배경 투명도 (설정 › 일반). 열려 있는 자막 창에 바로 적용되고 저장됩니다.
+    var overlayTransparency: Double = Preferences.overlayTransparency {
+        didSet { Preferences.overlayTransparency = overlayTransparency }
     }
     /// 항상 위 자막 창이 열려 있는지 (창이 직접 알려 줌).
     var overlayOpen = false {
@@ -264,6 +274,8 @@ final class AppModel {
                 SampleCaptions.loadLateTurns(into: session.store)
             } else if options.demo?.rapidTurns == true {
                 SampleCaptions.loadRapidTurns(into: session.store)
+            } else if options.demo?.correctionLast == true {
+                SampleCaptions.loadCorrectionLast(into: session.store)
             } else {
                 SampleCaptions.load(into: session.store)
             }

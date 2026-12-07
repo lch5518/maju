@@ -40,7 +40,8 @@ struct OverlayView: View {
                                                sourceSize: sSize,
                                                speaker: .inline,
                                                recedes: !isLatest,
-                                               showsSource: isLatest)
+                                               showsSource: isLatest,
+                                               selectable: false)
                                 }
                             }
                             .captionHalo()
@@ -57,7 +58,13 @@ struct OverlayView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(8)
-        .captionGlassSheet(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .captionGlassSheet(in: RoundedRectangle(cornerRadius: 24, style: .continuous), transparency: model.overlayTransparency)
+        // 창 끌기: 자막 글자·이전 번역 줄·상태 문구·빈 곳 어디를 잡아도 창이 움직입니다(창 서버가 끄는 macOS 기본 창 이동).
+        // 버튼·교정 링크·"최신 자막으로" 같은 자식 컨트롤의 누름이 먼저이고, 오른쪽 클릭 메뉴·스크롤은 끌기가 아닙니다.
+        // 자막 창은 보통 비활성 창이라, 첫 누름으로 바로 끌리도록 창 활성화 누름도 받습니다.
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .gesture(WindowDragGesture())
+        .allowsWindowActivationEvents(true)
         .frame(minWidth: 460, maxWidth: .infinity, minHeight: 180, maxHeight: .infinity, alignment: .topLeading)
         // 늘 떠 있는 보조 창(HUD)이라 다른 앱을 쓰는 동안에도 조작을 활성 모양으로 그립니다.
         .environment(\.controlActiveState, .active)
