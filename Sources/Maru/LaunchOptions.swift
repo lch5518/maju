@@ -68,6 +68,7 @@ struct LaunchOptions: Equatable, Sendable {
         demo.activate = args.contains("--demo-activate")
         demo.backdrop = args.contains("--demo-backdrop")
         demo.settingsTab = value("--demo-settings-tab").flatMap(SettingsTab.init(rawValue:))
+        demo.hotKeyTest = args.contains("--demo-hotkey-test")
         out.demo = demo
         return out
     }
@@ -119,4 +120,7 @@ struct DemoOptions: Equatable, Sendable {
     var backdrop = false
     /// 설정 창을 열 때 처음 보일 탭.
     var settingsTab: SettingsTab?
+    /// 전역 단축키 OS 수준 검사 (scripts/hotkey-check.sh). 검사 전용 조합(⌃⌥⇧⌘F17–F19)만 등록하고 기록을 표준 출력에 씁니다.
+    /// 이 인자가 없는 데모는 어떤 전역 단축키도 등록하지 않습니다.
+    var hotKeyTest = false
 }

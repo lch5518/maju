@@ -34,7 +34,7 @@ scripts/package.sh             # → dist/Maru.app (ad-hoc 서명, Hardened Runt
 open dist/Maru.app
 dist/Maru.app/Contents/MacOS/Maru --self-check   # 실제 준비 상태 출력 후 종료
 ```
-`--self-check`는 다음을 실제 시스템 값으로 출력합니다: 언어 팩(전략별), 로컬 모델 설치 여부, 입력 장치와 경로, 마이크 권한, Keychain에 키 항목이 있는지 여부. 키 값은 출력하지 않습니다.
+`--self-check`는 다음을 실제 시스템 값으로 출력합니다: 언어 팩(전략별), 로컬 모델 설치 여부, 입력 장치와 경로, 마이크 권한, Keychain에 키 항목이 있는지 여부, 전역 단축키 후보가 macOS 키보드 단축키와 겹치는지. 키 값은 출력하지 않습니다. 전역 단축키는 등록하지 않으므로 실행 중인 마루의 단축키를 건드리지 않습니다.
 `--demo-captions`는 화면 검수용 플래그입니다. 표본 자막 4줄(최종 3줄 중 교정된 단어 1개, 인식 중인 줄 1개)을 메모리에 넣습니다. 표본이 남아 있는 동안 툴바 아래 안내 줄에 "표본 자막 · 실제 인식 결과 아님"이 계속 보입니다. 같은 줄의 "표본 지우기"는 표본 줄만 지우고, 그 사이 실제 통역으로 들어온 자막은 남깁니다. 모든 자막 지우기는 ⇧⌘⌫로 따로 합니다.
 
 ### 화면 검수용 격리 데모
@@ -43,20 +43,22 @@ scripts/ui-demo.sh --demo-appearance=light --demo-size=520x760 --demo-scope=2   
 scripts/ui-shots.sh /tmp/maru-shots                                              # 장면별 창 캡처
 scripts/ui-interact.sh /tmp/maru-interact                                        # 키보드·메뉴·팝오버·접근성 트리 검수
 MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots                 # 패키지한 릴리스 바이너리로 캡처
+scripts/hotkey-check.sh /tmp/maru-hotkey                                         # 전역 단축키 OS 수준 검사 (아래 "다른 앱에서 시작/정지")
 ```
 - `scripts/ui-demo.sh`는 번들 식별자 `app.maru.Maru.uidemo`로 `.build/ui-demo/MaruUIDemo.app`을 만들어 `--ui-demo`로 실행합니다.
 - 데모는 합성 대본, 합성 입력, 합성 번역만 씁니다. 마이크, 음성 인식 모델, 네트워크, Keychain을 쓰지 않습니다.
 - 설정은 메모리에만 두고 메뉴 막대 아이콘도 넣지 않습니다. 툴바 아래에 "화면 미리보기 · 합성 자막 · 마이크 꺼짐" 알약이 늘 보입니다.
-- 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns`(표본 대신 빠르게 주고받는 순간의 표본: 자막 창 이전 번역 줄 검수용) 등입니다(`Sources/Maru/LaunchOptions.swift`).
+- 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|shortcut|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns`(표본 대신 빠르게 주고받는 순간의 표본: 자막 창 이전 번역 줄 검수용) 등입니다(`Sources/Maru/LaunchOptions.swift`).
   - 검수용: `--demo-activate`(창을 활성 모양으로), `--demo-backdrop`(자막 창 뒤에 흰 문서·색·어두운 배경 창을 띄워 유리 효과 확인), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 데모 프로세스에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음)
   - `scripts/ui-interact.sh`는 데모 프로세스에만 키 입력과 접근성 동작을 보냅니다(다른 앱에는 보내지 않음).
+  - 데모는 전역 단축키를 등록하지 않습니다. `--demo-hotkey-test`(`scripts/hotkey-check.sh`가 씀)일 때만 검사 전용 조합 ⌃⌥⇧⌘F17 / F18 / F19를 등록하고 단축키 기록과 세션 단계를 표준 출력에 씁니다. 실제 후보(⌃⌥⇧⌘↩ · M · J)는 쓰지 않습니다.
   - 값은 `=`로 붙여 씁니다. 따로 떨어진 인자는 AppKit이 열 파일로 보고 첫 창을 열지 않습니다.
 - 설계 의도, 대비 계산, 실제 스크린샷과 검증 범위는 **[docs/UI-REVIEW.md](docs/UI-REVIEW.md)** 에 있습니다.
 
 ### 사용법
 | 동작 | 방법 |
 |---|---|
-| 연속 통역 시작/정지 | 메인 창 툴바 왼쪽 **통역 시작 / 통역 정지**(대기는 시스템 강조색, 통역 중은 빨강), ⌘↩, 메뉴 막대 창, 자막 창 조작 줄(늘 보임). 메뉴 "통역" › 통역 시작 |
+| 연속 통역 시작/정지 | 메인 창 툴바 왼쪽 **통역 시작 / 통역 정지**(대기는 시스템 강조색, 통역 중은 빨강), ⌘↩, 메뉴 막대 창, 자막 창 조작 줄(늘 보임). 메뉴 "통역" › 통역 시작. **다른 앱을 쓰는 중에는 ⌃⌥⇧⌘↩**(전역 단축키, 아래) |
 | 방향 | 툴바 가운데 세그먼트 **자동 감지 / 영어 → 한국어 / 한국어 → 영어**(좁은 창에서는 자동 / 영 → 한 / 한 → 영). ⌘1 / ⌘2 / ⌘3. 실행 중에도 바로 반영됩니다. |
 | 처리 엔진 | 툴바 **통역 옵션**(슬라이더 기호) › 처리 엔진 **로컬 (이 Mac) / Gemini Live**, 메뉴 "통역", 메뉴 막대 창, 설정 › 일반. 실행 중에 바꾸면 이전 엔진을 멈추고 새 엔진으로 즉시 바꿉니다. 실수로 전송되지 않도록 단축키는 두지 않았습니다. |
 | 교정 | 통역 옵션 › **Gemini 교정**, 메뉴 "통역", 메뉴 막대 창, 설정 › 일반 (키가 저장되어 있어야 켤 수 있음) |
@@ -67,6 +69,26 @@ MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots                
 | 교정 전/후 | 원문에서 밑줄 친 파란 단어를 누르거나, 원문 옆 **교정 N건** 버튼(키보드로도 접근 가능)을 누르면 교정 전/후 단어와 번역이 보입니다. |
 | 지난 자막 읽기 | 위로 스크롤하면 새 자막이 와도 끌어내리지 않습니다. **최신 자막으로**(⌘↓)를 누르면 다시 따라갑니다. 오른쪽 클릭으로 번역이나 원문을 복사할 수 있습니다. |
 | 자막 지우기 | ⇧⌘⌫ (메모리에서만 지움. 처음부터 저장하지 않음) |
+
+### 다른 앱에서 시작/정지 (전역 단축키)
+마루가 실행 중이면 다른 앱이 맨 앞에 있어도 **⌃⌥⇧⌘↩**(Control-Option-Shift-Command-Return)로 연속 통역을 시작/정지합니다. 마루 안의 ⌘↩는 그대로입니다.
+- **실행 중일 때만**: 마루가 실행 중이어야 합니다. 창을 모두 닫아도 메뉴 막대에 남아 있으면 동작하고, 마루를 종료하면 단축키도 풀립니다. 로그인할 때 자동으로 실행하지는 않습니다.
+- **포커스를 가져가지 않음**: 누르면 지금 앱을 그대로 둔 채 시작/정지만 합니다. 마루 창을 앞으로 가져오거나 열지 않습니다. 상태는 메뉴 막대 아이콘(통역 중이면 채운 아이콘)과 자막 창에서 보입니다.
+- **한 번 누르면 한 번**: 누른 채 있어도 한 번만 바뀝니다(놓기 전에 다시 오는 누름은 무시). 시작 중·정지 중이거나 앞 누름의 시작/정지가 끝나기 전에 누른 것은 무시합니다(큐에 쌓여 뒤집히지 않도록).
+- **권한 없음**: Carbon `RegisterEventHotKey`를 씁니다. 입력 모니터링, 이벤트 탭, 손쉬운 사용 권한을 쓰지 않고 새 권한을 묻지 않습니다.
+- **어디서 보나**: 설정 › **단축키**(켜기/끄기, 조합 고르기, 실제 등록된 조합 또는 "등록하지 못함"과 조합별 이유), 메뉴 막대 창의 시작 버튼 아래 한 줄("다른 앱에서도 ⌃⌥⇧⌘↩", **바꾸기…** 링크는 설정 › 단축키를 엶), 시작/정지 버튼 도움말과 VoiceOver 힌트.
+
+**겹칠 때**
+| 경우 | 동작 |
+|---|---|
+| 같은 조합이 macOS 키보드 단축키(시스템 설정 › 키보드 › 키보드 단축키)에 켜져 있음 | 등록하지 않고 건너뜀 (`CopySymbolicHotKeys`로 읽기만 함) |
+| 다른 앱이 같은 조합을 **독점** 등록해 둠 | `kEventHotKeyExclusive` 등록이 `eventHotKeyExistsErr`로 실패 → 건너뜀 |
+| 자동(기본)에서 건너뛴 경우 | 다음 후보 **⌃⌥⇧⌘M**, 그다음 **⌃⌥⇧⌘J**를 시도. 설정과 메뉴 막대 창에 실제 등록된 조합과 건너뛴 조합의 이유를 보여 줌 |
+| 직접 고른 조합을 쓸 수 없음 | 다른 조합으로 몰래 바꾸지 않고 "등록하지 못함" |
+| 후보를 모두 쓸 수 없음 | "등록하지 못함"(메뉴 막대 창에 경고 한 줄과 **바꾸기…**). 마루 안의 ⌘↩는 그대로 동작 |
+| 다른 앱이 나중에 조합을 놓음 | 설정 › 단축키의 **다시 확인**으로 첫 후보부터 다시 등록 (저절로 바꾸지 않음) |
+
+**macOS가 알려 주지 않는 겹침**: 다른 앱 *안에서만* 쓰는 단축키(그 앱 메뉴의 단축키 등), 다른 앱이 *독점하지 않고* 등록한 전역 단축키, 키 재배치 도구(Karabiner 등)나 Hyper 키 설정의 조합은 나열할 방법이 없습니다. 실측(macOS 27.2): 독점 등록은 다른 프로세스의 독점 등록과만 충돌하고, 독점이 아닌 등록과는 어느 순서로든 둘 다 성공합니다. 그래서 누를 때 다른 앱도 반응하면 설정 › 단축키에서 다른 조합을 고르거나 끄세요. 고른 조합과 켜기/끄기는 사용자 기본값에 저장됩니다.
 
 ### 화면
 macOS 27 디자인 체계(UI Kit, HIG, Liquid Glass)에 맞춰 모든 창이 같은 컨트롤을 같은 이름으로 씁니다.
@@ -189,7 +211,7 @@ macOS 27 디자인 체계(UI Kit, HIG, Liquid Glass)에 맞춰 모든 창이 같
 ## 8. 개인정보
 
 - **저장하지 않음**: 대화 기록(원문·번역)은 메모리에만 두며(최근 200줄), 오디오 파일은 만들지 않고, 인식·번역 내용을 로그로 남기지 않습니다. 화자 구분이나 음성 출력(스피커 재생)도 하지 않습니다.
-- **저장함**: 설정(엔진, 방향, 마이크 UID, 모델 선택, 자막 글자 크기: 메인 창·자막 창)과 이름 사전(UserDefaults), Gemini 키(Keychain), 모델 파일. 격리 데모(`--ui-demo`)는 이 중 아무것도 읽거나 쓰지 않습니다.
+- **저장함**: 설정(엔진, 방향, 마이크 UID, 모델 선택, 자막 글자 크기: 메인 창·자막 창, 전역 단축키 켜기/끄기와 고른 조합)과 이름 사전(UserDefaults), Gemini 키(Keychain), 모델 파일. 격리 데모(`--ui-demo`)는 이 중 아무것도 읽거나 쓰지 않습니다.
 - Live가 돌려주는 오디오는 디코드하거나 재생하지 않습니다(GeminiBridge).
 
 ## 9. 구조
@@ -201,7 +223,7 @@ Package.swift (루트, macOS 26)
 ├─ Sources/MaruCore       ── 범위·자막 저장소·버전 번역·사전 매칭·세대 펜싱 교정·세션·자막 창 이전 번역 고르기·Keychain (UI 비의존, 테스트 가능)
 ├─ Sources/MaruCapture    ── CoreAudio 장치 목록/경로/변경 감지, AVAudioEngine 캡처 → 16 kHz 모노 Float32 100 ms
 ├─ Sources/MaruEngines    ── LocalKit/GeminiBridge ↔ MaruCore 어댑터 (전송 직전 게이트 확인)
-└─ Sources/Maru           ── SwiftUI 앱: 메인 창, 항상 위 자막 창, 메뉴 막대, 설정, --self-check, 격리 화면 데모(--ui-demo)
+└─ Sources/Maru           ── SwiftUI 앱: 메인 창, 항상 위 자막 창, 메뉴 막대, 설정, 전역 단축키(Carbon), --self-check, 격리 화면 데모(--ui-demo)
 
 마이크 ─▶ MicrophoneCapture ─(AsyncStream, 순서 보존)─▶ 단일 펌프 ─▶ 현재 엔진(Local 또는 Live).push
 엔진 콜백 ─(AsyncStream)─▶ @MainActor 세션 ─▶ CaptionStore ─▶ TranslationScheduler (로컬 번역)
@@ -213,11 +235,13 @@ Package.swift (루트, macOS 26)
 ```sh
 scripts/test.sh                                   # 전체 (CLT 환경에서 Swift Testing 매크로 플러그인 자동 지정)
 scripts/test.sh --filter MaruCoreTests            # 코어 66개
-scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모 41개
+scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모·전역 단축키 65개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
+scripts/hotkey-check.sh /tmp/maru-hotkey          # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 조합, 아래)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
+`scripts/hotkey-check.sh`는 실제 macOS에서 전역 단축키를 검사합니다. 격리 데모(`--demo-hotkey-test`, 합성 엔진)가 검사 전용 조합만 등록하고, 실행 중인 실제 마루에는 키 입력이나 종료 요청을 보내지 않습니다(끝에 같은 pid로 살아 있는지 확인). 다른 프로세스가 ⌃⌥⇧⌘F17을 독점 등록한 상태에서 데모가 F18로 넘어가는지, 검사용 앞 창(다른 프로세스)이 맨 앞인 채로 F18을 누른 채 있으면 시작이 한 번만 되는지, 한 번 더 누르면 정지하는지, 앞 창이 그 키를 받지 않고 활성을 잃지 않는지, 설정 스위치로 끄거나 종료하면 다른 프로세스가 F18을 다시 독점 등록할 수 있는지 확인합니다. 키 입력은 System Events로 보내며 앞 창이 맨 앞일 때만 보냅니다. 이 Mac에서 셸 도구의 `CGEvent.post`(HID·세션 탭, 여러 이벤트 소스)는 다른 프로세스의 Carbon 단축키를 일으키지 않았습니다(실측). 그래서 이 방법은 쓰지 않습니다. 실행한 터미널 앱에 손쉬운 사용과 System Events 자동화 허용이 필요합니다(검사 도구에만 필요하고 마루 기능에는 필요 없음). 검사하는 동안 몇 초간 검사용 창이 앞으로 오고, 끝나면 원래 앞 앱으로 돌아갑니다.
 `GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다.
 
 | 스위트 | 내용 |
@@ -225,6 +249,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | `MaruCoreTests` (55) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 지정한 자막만 지우기(`CaptionStore.remove(ids:)`, 나머지 색인 유지), 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
 | `FourModeWireTests` (5, 직렬 + 스위트 간 단일 잠금) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
 | `MaruUITests` (35) | 맑은 유리 자막 글자의 불투명도와 흰 배경에서의 대비. 표본 지우기는 표본 줄만 지우고 그 사이 들어온 실제 자막은 남김. 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김, 말한 쪽 이름). ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위 전송 설명이 서로 다름. 방향 이름(좁은 창 이름 포함)과 단축키, 시작/정지 이름이 모든 창에서 같음. 검수 인자(`--demo-activate`, `--demo-reduce-transparency`)는 `--ui-demo` 없이는 무시. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
+| `MaruUITests` 전역 단축키 (24) | 후보(⌃⌥⇧⌘↩ → M → J, 네 수정 키), 검사 전용 조합이 실제 후보와 겹치지 않음, macOS 단축키 비교(켜진 것만, 같은 수정 키만, fn 비트 무시)와 이 Mac의 실제 목록 읽기. 가짜 등록 창구로: activate 전에는 등록 안 함, 기본 등록, 다른 앱 독점이면 다음 후보와 건너뛴 이유, macOS 단축키는 등록 시도 없이 건너뜀, 모두 쓸 수 없으면 "등록하지 못함", 직접 고른 조합은 대체하지 않음, 바꿀 때 이전 조합을 먼저 해제, 끄기·다시 켜기·저장, 다시 확인, 종료 때 해제와 그 뒤 누름 무시, 누른 채 반복 무시·놓은 뒤 다시 반응. 누름 동작(대기 → 시작, 통역 중 → 정지, 전환 중·처리 중 무시), 격리 데모는 등록하지 않음, `--demo-hotkey-test`는 검사 전용 조합만, 합성 세션에서 단축키 시작/정지와 ⌘↩ 경로 공존 |
 | `CaptureTests` (4) | 실제 AVAudioEngine에서 합성 버퍼를 오프라인으로 렌더링해 오디오 큐의 앱 캡처 콜백과 첫 100 ms 조각 수신을 검증합니다. 스테레오 → 16 kHz 모노, 16비트 다운믹스, CoreAudio 입력 장치의 UID와 경로도 확인합니다. |
 | `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MARU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역 |
 
