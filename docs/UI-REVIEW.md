@@ -242,7 +242,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
 ### 5.4.1 전역 단축키 화면과 OS 수준 검사 (`scripts/hotkey-check.sh`)
-패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 돌렸고 66개 항목이 통과했습니다(실패 0, 건너뜀 0). 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
+`3251cbd` 를 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`, 실행 파일 SHA-256 `2a6751fd38668eef…`)로 돌렸고 66개 항목이 통과했습니다(실패 0, 건너뜀 0). 스크린샷도 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
 
 | 장면 | 파일 | 확인한 것 |
 |---|---|---|
