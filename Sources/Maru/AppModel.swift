@@ -178,7 +178,20 @@ final class AppModel {
         didSet { Preferences.captionScale = captionScale }
     }
     /// 항상 위 자막 창이 열려 있는지 (창이 직접 알려 줌).
-    var overlayOpen = false
+    var overlayOpen = false {
+        didSet { if overlayOpen != oldValue { shortcut.log?("자막 창 \(overlayOpen ? "열림" : "닫힘") · " + Self.focusDescription()) } }
+    }
+    /// 단축키(전역 단축키, 마루 안 ⌘↩·"통역" 메뉴)로 통역을 시작할 때 자막 창을 보이게 할지 (설정 › 단축키, 기본 켬).
+    /// 전역 단축키 켜기/끄기와 따로 저장합니다 (끈 경우에만 `Self.captionsOffKey` 에 씀).
+    var showsCaptionsOnShortcutStart: Bool {
+        didSet {
+            shortcutStore.set(showsCaptionsOnShortcutStart ? nil : true, forKey: Self.captionsOffKey)
+            shortcut.log?("단축키로 시작할 때 자막 창: \(showsCaptionsOnShortcutStart ? "켬" : "끔")")
+        }
+    }
+    static let captionsOffKey = "shortcutStartCaptionsOff"
+    /// 자막 창을 보이게 하는 동작. 앱 장면(MaruCommands)이 연결하며 마루를 활성화하지 않습니다 (테스트는 가짜).
+    @ObservationIgnored var revealCaptions: (() -> CaptionReveal)?
     /// 설정 창에서 보이는 탭 (메뉴 막대 창의 "바꾸기…"가 단축키 탭을 바로 열 수 있도록 모델에 둠).
     var settingsTab: SettingsTab
     /// 실행 인자로 넣은 표본 자막. 남아 있는 동안 "실제 인식 아님" 띠를 보여 줍니다.
@@ -188,6 +201,8 @@ final class AppModel {
     @ObservationIgnored private var installTasks: [LocalModel: Task<Void, Never>] = [:]
     /// 전역 단축키로 시작한 시작/정지 작업 (끝나기 전의 누름은 무시).
     @ObservationIgnored private var shortcutTask: Task<Void, Never>?
+    /// 단축키 설정 저장소 (실제 앱은 Preferences.store, `--demo-hotkey-test` 는 별도 검사 저장소).
+    @ObservationIgnored private let shortcutStore: PreferenceStore
 
     init(options: LaunchOptions = .current) {
         self.options = options
@@ -221,15 +236,17 @@ final class AppModel {
         }
         // 격리 데모는 전역 단축키를 등록하지 않습니다. `--demo-hotkey-test` 만 검사 전용 키(F16–F19)를
         // 별도 저장소(app.maru.Maru.uidemo.hotkey)와 함께 씁니다 (실제 기본 ⌃⇧↩ 와 겹치지 않음).
+        shortcutStore = options.demo?.hotKeyTest == true ? .suite(GlobalShortcut.testStoreName) : Preferences.store
         if let demo = options.demo {
             shortcut = demo.hotKeyTest
                 ? GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared,
                                  configuration: demo.hotKeyRealDefault ? .hotKeyTestRealDefault : .hotKeyTest,
-                                 store: .suite(GlobalShortcut.testStoreName))
+                                 store: shortcutStore)
                 : GlobalShortcut(registrar: nil)
         } else {
-            shortcut = GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared)
+            shortcut = GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared, store: shortcutStore)
         }
+        showsCaptionsOnShortcutStart = !shortcutStore.bool(forKey: Self.captionsOffKey)
         session.setDictionary(dictionary)
         if Preferences.decision && hasKey { session.setDecisionEnabled(true) }
         capture?.onEvent = { [weak self] message in self?.session.report(status: message) }
@@ -315,10 +332,32 @@ final class AppModel {
         shortcut.log?("누름 → \(action == .start ? "시작" : "정지") · " + Self.focusDescription())
         shortcutTask = Task { [weak self] in
             guard let self else { return }
-            if action == .start { await session.start() } else { await session.stop() }
+            if action == .start { await startRevealingCaptions() } else { await session.stop() }
             shortcutTask = nil
         }
         return action
+    }
+
+    /// ⌘↩ · "통역" 메뉴의 통역 시작/정지 (통역 중·시작 중이면 정지, 대기이면 시작: 이전 ⌘↩ 그대로).
+    /// 이 명령으로 시작하면 설정에 따라 자막 창을 보이게 합니다. 누른 채 자동 반복은 무시합니다 (한 번 누르면 한 번).
+    func toggleFromCommand(isRepeat: Bool = false) {
+        guard !isRepeat else { shortcut.log?("⌘↩ 누른 채 반복: 무시"); return }
+        shortcut.log?("⌘↩ → \(isRunning ? "정지" : "시작")")
+        if isRunning { toggle() } else { Task { await startRevealingCaptions() } }
+    }
+
+    /// 단축키로 시작: 이 호출이 통역을 시작했고 설정이 켜져 있으면 자막 창을 보이게 합니다.
+    /// 시작하지 못했거나(오류·이미 시작함) 정지·무시한 누름이면 열지 않습니다. 통역 중 설정을 바꿔도 열지 않습니다.
+    private func startRevealingCaptions() async {
+        guard await session.start(), showsCaptionsOnShortcutStart else { return }
+        let result = revealCaptions?()
+        shortcut.log?("자막 창 보이기: \(result?.rawValue ?? "연결 없음") · " + Self.focusDescription())
+        if shortcut.log != nil { // 검사 기록: 자막 창이 열린 뒤의 키 창 (마루 안 ⌘↩ 는 앞의 키 창 유지)
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.shortcut.log?("키 창: \(NSApp.keyWindow?.title ?? "없음")")
+            }
+        }
     }
 
     /// 전역 단축키 누름의 동작: 안정된 상태(대기·통역 중)에서만 시작/정지합니다.
@@ -351,6 +390,7 @@ final class AppModel {
             print("[hotkey \(stamp())] \(line)")
             fflush(stdout)
         }
+        shortcut.log?("단축키로 시작할 때 자막 창: \(showsCaptionsOnShortcutStart ? "켬" : "끔")")
         Task { @MainActor [weak self] in
             var last: InterpreterSession.Phase?
             while !Task.isCancelled {

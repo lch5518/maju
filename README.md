@@ -73,7 +73,8 @@ MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots                
 ### 다른 앱에서 시작/정지 (전역 단축키)
 마루가 실행 중이면(창을 모두 닫아도 메뉴 막대에 있으면) 다른 앱이 앞에 있어도 **⌃⇧↩**로 연속 통역을 시작/정지합니다. 마루 안의 ⌘↩는 그대로입니다.
 - **한 번 누르면 한 번**: 누른 채 있어도(자동 반복) 한 번만 바뀝니다. 시작 중·정지 중이거나 앞 누름의 시작/정지가 끝나기 전에 누른 것은 무시합니다. 놓기 이벤트를 잃어도(보안 입력 중에 놓음 등) 2초 뒤에는 다시 반응합니다.
-- **마루를 앞으로 가져오지 않습니다.** 상태는 메뉴 막대 아이콘(통역 중은 채운 기호)과 열려 있는 자막 창으로 보입니다.
+- **마루를 앞으로 가져오지 않습니다.** 상태는 메뉴 막대 아이콘(통역 중은 채운 기호)과 자막 창으로 보입니다.
+- **시작하면 자막 창이 뜹니다**(설정 › 단축키 › **단축키로 통역을 시작할 때 자막 창 열기**, 기본 켬. 전역 단축키를 꺼도 ⌘↩에는 그대로 적용). 전역 단축키나 마루 안의 ⌘↩·"통역" 메뉴로 실제로 시작했을 때 한 번 항상 위 자막 창을 띄웁니다. 창을 모두 닫았거나 마루를 가렸어도(⌘H) 자막 창만 뜨고, 메인 창은 그대로이며 마루를 활성화하지 않아 앞의 앱이 계속 입력을 받습니다. 이미 떠 있으면 위치·크기·초점을 건드리지 않습니다. 정지·시작 실패·무시한 누름·누른 채 반복(⌘↩ 포함)·통역 중 설정 바꾸기에는 열지 않고, 정지해도 창과 마지막 자막은 남습니다(통역 중에 직접 닫으면 다음 시작까지 닫힌 채). 툴바·메뉴 막대 창·자막 창의 시작 버튼은 창을 열지 않습니다. 저장: `shortcutStartCaptionsOff`(끈 경우만).
 - **권한이 더 필요 없습니다.** Carbon `RegisterEventHotKey`를 독점(`kEventHotKeyExclusive`)으로 씁니다. 입력 모니터링·이벤트 탭·손쉬운 사용 권한을 쓰지 않습니다. 등록은 앱 프로세스에서 시작할 때 한 번 하고, 바꿀 때·끌 때·종료할 때 풉니다.
 - **지금 쓰는 조합이 보이는 곳**: 메뉴 막대 창의 "다른 앱에서도 ⌃⇧↩" 한 줄과 **바꾸기…**, 메뉴 "통역"의 안내 항목, 시작/정지 버튼 도움말과 VoiceOver 힌트("단축키 Command-Return. 다른 앱에서도 Control-Shift-Return"), 설정 › 단축키. 모두 실제로 등록된 조합만 씁니다.
 
@@ -240,13 +241,14 @@ Package.swift (루트, macOS 26)
 ```sh
 scripts/test.sh                                   # 전체 (CLT 환경에서 Swift Testing 매크로 플러그인 자동 지정)
 scripts/test.sh --filter MaruCoreTests            # 코어 74개
-scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모·전역 단축키 95개
+scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모·전역 단축키 100개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 MARU_DEMO_FROM=dist/Maru.app scripts/hotkey-check.sh /tmp/maru-hotkey   # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 키, 아래)
+MARU_DEMO_FROM=dist/Maru.app scripts/shortcut-captions-check.sh /tmp/maru-captions   # 단축키로 시작할 때 자막 창 (포커스를 빼앗지 않음, 아래)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
-`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MARU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MARU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 단축키로 시작할 때 자막 창을 여는 빌드에서는 화면 100개(새 테스트 5개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다.
 
 `scripts/hotkey-check.sh`는 실제 macOS에서 전역 단축키를 검사합니다(결과: [docs/ui/hotkey-check.log](docs/ui/hotkey-check.log)).
 - 격리 데모(`--demo-hotkey-test`, 합성 엔진·합성 입력, 마이크·오디오·대화 내용·Keychain 없음)는 검사 전용 키 ⌃⇧F16–F19만 등록합니다(처음 기본값 ⌃⇧F18). 단축키 설정은 별도 저장소 `app.maru.Maru.uidemo.hotkey`에만 쓰고 시작과 끝에 지웁니다. 실제 마루가 열려 있으면 검사를 시작하지 않습니다. 테스트 도중 실제 마루가 열리면 이후 전역 키 입력도 차단합니다.
@@ -258,6 +260,11 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 - **데모가 쥐고 있지 않은 조합으로는 키를 보내지 않습니다**(그 키는 그 조합을 쥔 다른 프로세스, 예를 들어 실행 중인 실제 마루로 가기 때문). 시작할 때 검사 전용 키가 비어 있지 않으면 아무 키도 보내지 않고 끝내고, 다른 앱이 앞일 때 누르기 전에는 데모 기록으로 지금 데모가 그 조합을 쥐고 있는지 확인합니다. 기록기에 보내는 ⌘↩·⇧⌘/·⌃↩도 다른 프로세스가 전역 등록했으면 보내지 않습니다. 실제 기본 ⌃⇧↩는 독점 등록 가능 여부만 조회합니다.
 - 검토 보완 단계: ⓪ 데모 번들의 `--self-check`를 깨진 저장값(keyCode 70000)으로 실행해 실제 앱 설정 경로가 멈추지 않고 기본값으로 돌아가는지, ③ 기록 중 fn⌃⇧J 거절·fn이 붙은 ⌃⇧F19 받음(`scripts/ui-keys.swift`로 데모에만 넣은 키 이벤트), 실제 ⌃↩ 누름이 수정 키 규칙을 통과하는지 봅니다.
 - 화면이 잠겨 있으면 검사하지 않습니다. 검사하는 동안 1–2분쯤 검사용 창과 데모가 앞으로 오고, 끝나면 원래 앞 앱으로 돌아갑니다. 그사이 다른 앱이 앞으로 오면 키를 보내지 않고 그 항목을 SKIP으로 남깁니다. 마루가 포커스를 가져간 경우만 FAIL입니다.
+
+`scripts/shortcut-captions-check.sh`는 단축키로 시작할 때 자막 창이 뜨는지 실제 macOS에서 봅니다(결과: [docs/ui/shortcut-captions-check.log](docs/ui/shortcut-captions-check.log)).
+- 같은 격리 데모와 검사 전용 키 ⌃⇧F18을 쓰지만 검사용 앞 창을 띄우지 않고 지금 앞의 앱을 그대로 둡니다. 보낼 때마다 데모가 ⌃⇧F18을 독점 등록하고 있는지 확인하므로 키는 앞의 앱에 닿지 않습니다. 사용자가 타이핑 중이면 잠깐 기다리고, 계속되면 그 항목을 SKIP으로 남깁니다. ⌘↩·⇧⌘K는 데모 pid에만 보냅니다.
+- 창을 모두 닫은 처음 실행, 정지 뒤 남음, 이미 떠 있음(위치·크기), 통역 중 직접 닫음, 스위치 끄기(저장·다시 실행), ⌘↩, 가린 마루, 시작 실패를 봅니다. 실제 기본 ⌃⇧↩는 보내지 않습니다.
+- 다른 격리 데모나 `hotkey-check.sh`가 실행 중이면 시작하지 않습니다(검사 키·저장소가 겹침). 실제 마루가 실행 중이면 `MARU_HOTKEY_REAL_DEFAULT=1`을 쓰지 마세요. 데모가 ⌃⇧↩를 등록하지 못하면 그 키가 실제 마루로 갑니다.
 
 | 스위트 | 내용 |
 |---|---|
