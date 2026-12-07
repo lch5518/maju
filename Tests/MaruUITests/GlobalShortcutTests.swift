@@ -883,3 +883,161 @@ struct ShortcutFollowUpTests {
         #expect(shortcut.status == .registered(dflt))
     }
 }
+
+// MARK: - 단축키로 시작할 때 자막 창 열기
+
+@Suite("단축키로 시작할 때 자막 창", .serialized)
+@MainActor
+struct ShortcutCaptionsTests {
+    private func withPreferences<T>(_ store: PreferenceStore, _ body: () async throws -> T) async rethrows -> T {
+        let saved = Preferences.store
+        Preferences.store = store
+        defer { Preferences.store = saved }
+        return try await body()
+    }
+
+    private func demoStore(_ args: [String] = [], extra: [String: Any] = [:]) -> (LaunchOptions, PreferenceStore) {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-empty"] + args)
+        return (options, .volatile(Preferences.seed(for: options.demo!).merging(extra) { $1 }))
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { Issue.record("시간 초과"); return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test("기본은 켬 (새 설치·이전 설치). 끄면 저장, 다시 켜면 저장값 지움. 전역 단축키 끄기와 따로")
+    func preference() async {
+        // 이전 빌드 설치: 전역 단축키를 끄고 조합을 바꿔 둔 저장소에도 이 설정 값은 없음 → 켬.
+        let (options, store) = demoStore(extra: [GlobalShortcut.Keys.off: true])
+        await withPreferences(store) {
+            let model = AppModel(options: options)
+            #expect(model.showsCaptionsOnShortcutStart)
+            #expect(!model.shortcut.enabled)
+            model.showsCaptionsOnShortcutStart = false
+            #expect(store.bool(forKey: AppModel.captionsOffKey))
+            #expect(!AppModel(options: options).showsCaptionsOnShortcutStart) // 다시 실행해도 꺼짐
+            model.showsCaptionsOnShortcutStart = true
+            #expect(store.string(forKey: AppModel.captionsOffKey) == nil && !store.bool(forKey: AppModel.captionsOffKey))
+            #expect(store.bool(forKey: GlobalShortcut.Keys.off)) // 전역 단축키 설정은 그대로
+        }
+    }
+
+    @Test("전역 단축키: 시작에 한 번만 열기. 누른 채 반복·처리 중 누름·정지·통역 중 설정 바꾸기에는 열지 않음")
+    func globalShortcut() async throws {
+        let (options, store) = demoStore()
+        try await withPreferences(store) {
+            let model = AppModel(options: options)
+            var reveals = 0
+            model.revealCaptions = { reveals += 1; return .opened }
+            let fake = FakeRegistrar()
+            let shortcut = makeShortcut(fake)
+            shortcut.onPress = { _ = model.toggleFromShortcut() }
+            shortcut.activate()
+
+            fake.press(dflt)
+            fake.press(dflt) // 누른 채 반복
+            #expect(model.toggleFromShortcut() == .ignoredPending)
+            try await waitUntil { model.session.phase == .running && !model.shortcutBusy }
+            #expect(reveals == 1)
+            fake.release(dflt)
+
+            // 통역 중 설정을 껐다 켜도 열지 않음.
+            model.showsCaptionsOnShortcutStart = false
+            model.showsCaptionsOnShortcutStart = true
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(reveals == 1)
+
+            fake.press(dflt); fake.release(dflt) // 정지
+            try await waitUntil { model.session.phase == .idle && !model.shortcutBusy }
+            #expect(reveals == 1)
+
+            // 끄면 시작해도 열지 않음.
+            model.showsCaptionsOnShortcutStart = false
+            fake.press(dflt); fake.release(dflt)
+            try await waitUntil { model.session.phase == .running && !model.shortcutBusy }
+            #expect(reveals == 1)
+            await model.session.stop()
+        }
+    }
+
+    @Test("⌘↩·통역 메뉴: 시작하면 열기(전역 단축키를 꺼도), 정지·자동 반복에는 열지 않음. 시작 버튼(toggle)은 열지 않음")
+    func command() async throws {
+        let (options, store) = demoStore(extra: [GlobalShortcut.Keys.off: true])
+        try await withPreferences(store) {
+            let model = AppModel(options: options)
+            var reveals = 0
+            model.revealCaptions = { reveals += 1; return .opened }
+
+            model.toggleFromCommand()
+            try await waitUntil { model.session.phase == .running }
+            try await Task.sleep(for: .milliseconds(20))
+            #expect(reveals == 1)
+            model.toggleFromCommand(isRepeat: true) // 누른 채 반복: 정지하지 않음
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(model.session.phase == .running)
+            model.toggleFromCommand() // 정지
+            try await waitUntil { model.session.phase == .idle }
+            #expect(reveals == 1)
+
+            // 툴바·메뉴 막대 창·자막 창의 시작 버튼은 그대로: 시작/정지만.
+            model.toggle()
+            try await waitUntil { model.session.phase == .running }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(reveals == 1)
+            model.toggle()
+            try await waitUntil { model.session.phase == .idle }
+        }
+    }
+
+    @Test("시작하지 못하면(Gemini Live 인데 키 없음) 단축키·⌘↩ 모두 열지 않음")
+    func failedStart() async throws {
+        let (options, store) = demoStore(["--demo-scope=3", "--demo-no-key"])
+        try await withPreferences(store) {
+            let model = AppModel(options: options)
+            var reveals = 0
+            model.revealCaptions = { reveals += 1; return .opened }
+            #expect(model.toggleFromShortcut() == .start)
+            try await waitUntil { !model.shortcutBusy }
+            model.toggleFromCommand()
+            try await waitUntil { model.session.errorMessage != nil }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(model.session.phase == .idle)
+            #expect(reveals == 0)
+        }
+    }
+
+    @Test("세션 start() 는 이 호출이 시작했을 때만 true (이미 통역 중·실패·시작 중 정지는 false)")
+    func startResult() async throws {
+        let (options, store) = demoStore()
+        try await withPreferences(store) {
+            let model = AppModel(options: options)
+            #expect(await model.session.start())
+            #expect(await model.session.start() == false)
+            await model.session.stop()
+
+            // 시작 중에 정지(⌘↩ 를 다시 누름 등): 시작은 끝나더라도 false → 자막 창을 열지 않음.
+            let start = Task { await model.session.start() }
+            let stop = Task { await model.session.stop() }
+            #expect(await start.value == false)
+            await stop.value
+            #expect(model.session.phase == .idle)
+
+            var reveals = 0
+            model.revealCaptions = { reveals += 1; return .opened }
+            model.toggleFromCommand()
+            let stopWhileStarting = Task { await model.session.stop() } // 시작이 끝나기 전에 정지 (툴바·⌘↩ 등)
+            await stopWhileStarting.value
+            try await waitUntil { model.session.phase == .idle }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(reveals == 0)
+        }
+        let (failing, failingStore) = demoStore(["--demo-scope=3", "--demo-no-key"])
+        await withPreferences(failingStore) {
+            #expect(await AppModel(options: failing).session.start() == false)
+        }
+    }
+}

@@ -91,6 +91,7 @@ public final class InterpreterSession {
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var lastOp: Task<Void, Never>?
     @ObservationIgnored private var pumpID = 0
+    @ObservationIgnored private var stopRequests = 0
 
     public init(dependencies: Dependencies, mode: ProcessingMode = .local, decisionEnabled: Bool = false,
                 direction: Direction = .auto, deviceUID: String? = nil, captionLimit: Int = 200) {
@@ -113,7 +114,12 @@ public final class InterpreterSession {
         if isRunning { await stop() } else { await start() }
     }
 
-    public func start() async {
+    /// 시작합니다. 이 호출이 대기 → 통역 중으로 바꿨고 그사이 정지 요청이 없었으면 true
+    /// (이미 시작했거나, 시작하지 못했거나, 시작 중에 정지를 눌렀으면 false).
+    @discardableResult
+    public func start() async -> Bool {
+        let stops = stopRequests
+        var started = false
         await serialized { [self] in
             guard phase == .idle else { return }
             phase = .starting
@@ -124,14 +130,17 @@ public final class InterpreterSession {
                 let stream = try await deps.audio.start(deviceUID: deviceUID)
                 startPump(stream)
                 phase = .running
+                started = true
             } catch {
                 errorMessage = Self.describe(error)
                 await teardown()
             }
         }
+        return started && stops == stopRequests
     }
 
     public func stop() async {
+        stopRequests += 1
         // 즉시: 오디오 전송 중단.
         slot.set(nil)
         deps.gate.setAudio(false)

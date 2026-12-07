@@ -80,6 +80,45 @@ enum WindowID {
     static let captions = "captions"
 }
 
+/// 단축키로 시작할 때 자막 창을 보이게 한 결과 (검사 기록용).
+enum CaptionReveal: String, Sendable {
+    case alreadyVisible = "이미 보임(그대로)"
+    case restored = "최소화에서 되살림"
+    case opened = "열기"
+    case openedFromHidden = "가린 마루에서 자막 창만 열기"
+}
+
+/// 단축키로 시작할 때 항상 위 자막 창을 보이게 합니다. 마루를 활성화하거나 메인 창을 앞으로 가져오지 않습니다
+/// (다른 앱이 앞이면 그 앱이 계속 키 입력을 받음). 이미 보이면 아무것도 하지 않아 위치·크기·초점이 그대로입니다.
+@MainActor
+enum CaptionWindow {
+    static var window: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.captions) == true }
+    }
+
+    static func reveal(using openWindow: OpenWindowAction) -> CaptionReveal {
+        let captions = window
+        let hidden = NSApp.isHidden
+        if hidden {
+            // ⌘H 로 가린 마루: 창 하나를 앞으로 내면 macOS 가 앱의 창을 모두 되살리므로(실측), 메인 창·설정 창은
+            // 미리 내려 가린 채로 둡니다. 메뉴 막대 아이콘 같은 제목 없는 창은 건드리지 않습니다.
+            for other in NSApp.windows where other !== captions && other.level == .normal && other.styleMask.contains(.titled) {
+                other.orderOut(nil)
+            }
+        } else if let captions, captions.isMiniaturized {
+            captions.deminiaturize(nil)
+            return .restored
+        } else if let captions, captions.isVisible {
+            return .alreadyVisible
+        }
+        // 마루 안(⌘↩)에서 열면 자막 창이 키 창을 가져가지 않도록 앞의 키 창(메인 창 등)을 되돌립니다.
+        let key = NSApp.isActive ? NSApp.keyWindow : nil
+        openWindow(id: WindowID.captions)
+        if let key { DispatchQueue.main.async { key.makeKey() } }
+        return hidden ? .openedFromHidden : .opened
+    }
+}
+
 /// 메뉴 명령: 모든 주요 선택을 키보드로 바꿀 수 있습니다.
 struct MaruCommands: Commands {
     let model: AppModel
@@ -87,8 +126,13 @@ struct MaruCommands: Commands {
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Commands {
+        // 메뉴 명령은 창을 모두 닫아도 남아 있으므로 단축키 시작의 자막 창 열기를 여기서 연결합니다.
+        let _ = model.revealCaptions = { [openWindow] in CaptionWindow.reveal(using: openWindow) }
         CommandMenu("통역") {
-            Button(model.isRunning ? "통역 정지" : "통역 시작") { model.toggle() }
+            Button(model.isRunning ? "통역 정지" : "통역 시작") {
+                let event = NSApp.currentEvent
+                model.toggleFromCommand(isRepeat: event?.type == .keyDown && event?.isARepeat == true)
+            }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(model.session.phase == .stopping)
             // 전역 단축키 안내 (누를 수 없음). 바꾸기·끄기는 설정 › 단축키.

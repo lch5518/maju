@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
-// 설정 › 단축키: 다른 앱을 쓰는 중에도 시작/정지하는 전역 단축키 (켜기/끄기, 직접 기록, 기본값, 실제 등록 상태).
+// 설정 › 단축키: 다른 앱을 쓰는 중에도 시작/정지하는 전역 단축키 (켜기/끄기, 직접 기록, 기본값, 실제 등록 상태)와
+// 단축키로 시작할 때 자막 창 열기.
 
 struct ShortcutSettings: View {
     @Environment(AppModel.self) private var model
+    static let captionsTitle = "단축키로 통역을 시작할 때 자막 창 열기"
 
     var body: some View {
         let shortcut = model.shortcut
@@ -39,6 +41,16 @@ struct ShortcutSettings: View {
                 Text("다른 앱에서 시작/정지")
             } footer: {
                 Text("마루가 실행 중이면(창을 모두 닫아도 메뉴 막대에 있으면) 다른 앱이 앞에 있어도 이 조합으로 연속 통역을 시작/정지합니다. 마루를 앞으로 가져오지 않고 추가 권한이 필요 없습니다. 한 번 누르면 한 번만 바뀌며, 누른 채 있거나 시작 중·정지 중에 누른 것은 무시합니다.")
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            Section {
+                Toggle(Self.captionsTitle, isOn: Binding(get: { model.showsCaptionsOnShortcutStart },
+                                                        set: { model.showsCaptionsOnShortcutStart = $0 }))
+                    .accessibilityLabel(Self.captionsTitle)
+            } header: {
+                Text("자막 창")
+            } footer: {
+                Text("위 전역 단축키나 마루 안의 ⌘↩·통역 메뉴로 통역을 시작하면 항상 위 자막 창을 띄웁니다. 마루를 앞으로 가져오지 않고, 이미 떠 있으면 위치·크기를 그대로 둡니다. 정지해도 자막 창과 마지막 자막은 남으며, 직접 닫을 수 있습니다. 시작 버튼을 누를 때는 열지 않습니다.")
                     .foregroundStyle(Theme.textSecondary)
             }
             Section {
