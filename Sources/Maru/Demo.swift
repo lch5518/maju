@@ -224,7 +224,8 @@ enum SampleCaptions {
 
     /// 빠르게 주고받는 순간의 표본 (`--demo-rapid-turns`, 메모리에만 넣음).
     /// 번역이 끝난 영어 차례 → 교정된 한국어 차례 → 번역이 아직 들어오는 영어 차례(최종 전) → 번역을 기다리는 긴 한국어 인식 중.
-    /// 자막 창에는 위쪽 한 줄에 교정된 한국어 차례의 번역이 남고, 그 아래 영어 차례(보조색)와 지금 한국어 차례가 크게 보입니다.
+    /// 자막 창은 바로 앞 영어 차례가 아직 끝나지 않았으므로 위쪽 작은 줄을 비우고, 그 영어 차례(보조색)와
+    /// 지금 한국어 차례를 크게 보입니다. 두 차례 전의 교정된 한국어 차례는 작은 줄에 남기지 않습니다.
     @MainActor
     @discardableResult
     static func loadRapidTurns(into store: CaptionStore) -> Set<UUID> {
@@ -245,6 +246,30 @@ enum SampleCaptions {
                     engine: .local, fixedLanguage: nil)
         ids.insert(pending)
         return ids
+    }
+
+    /// 늦은 번역 표본 (`--demo-late-turns`, 메모리에만 넣음, Live 처럼 번역이 원문과 함께 옴).
+    /// 진짜 "Thank you." → "감사합니다." 차례 → 보완 번역이 실패한 한국어 최종 → 번역이 아직 들어오는 영어 차례(최종 전)
+    /// → 인식 중인 한국어 지금 차례. 바로 앞 영어 차례가 끝나지 않았으므로 위쪽 작은 줄은 비고,
+    /// 세 차례 전의 "감사합니다." 를 남기지 않습니다 (이전 규칙에서는 이 줄이 "감사합니다." 에 머물렀음).
+    @MainActor
+    @discardableResult
+    static func loadLateTurns(into store: CaptionStore) -> Set<UUID> {
+        let lines = DemoScript.lines
+        let thanks = UUID(), failed = UUID(), streaming = UUID(), current = UUID()
+        store.apply(.init(id: thanks, source: "Thank you.", translation: "감사합니다.", language: Lang.english, isFinal: true),
+                    engine: .live, fixedLanguage: nil)
+        let korean = lines[1].steps[lines[1].steps.count - 1]
+        store.apply(.init(id: failed, source: korean.source, language: lines[1].language, isFinal: true),
+                    engine: .live, fixedLanguage: nil)
+        store.markTranslationFailed(id: failed, revision: 1, message: "번역 실패")
+        let question = lines[2].steps[1]
+        store.apply(.init(id: streaming, source: question.source, translation: question.translation,
+                          language: lines[2].language, isFinal: false), engine: .live, fixedLanguage: nil)
+        let answer = lines[3].steps[1]
+        store.apply(.init(id: current, source: answer.source, translation: answer.translation,
+                          language: lines[3].language, isFinal: false), engine: .live, fixedLanguage: nil)
+        return [thanks, failed, streaming, current]
     }
 
     /// 대본 한 줄의 마지막 단계를 최종 원문과 그 번역으로 넣습니다.

@@ -56,6 +56,7 @@ struct LaunchOptions: Equatable, Sendable {
         }
         demo.samples = !args.contains("--demo-empty")
         demo.rapidTurns = args.contains("--demo-rapid-turns")
+        demo.lateTurns = args.contains("--demo-late-turns")
         demo.autoStart = args.contains("--demo-running")
         demo.hasKey = !args.contains("--demo-no-key")
         demo.openOverlay = args.contains("--demo-overlay")
@@ -98,6 +99,9 @@ struct DemoOptions: Equatable, Sendable {
     var samples = true
     /// 표본 대신 빠르게 주고받는 순간의 표본을 넣을지 (`--demo-rapid-turns`. 자막 창의 이전 번역 줄 검수용).
     var rapidTurns = false
+    /// 표본 대신 몇 차례 전의 "감사합니다." 뒤 차례들의 번역이 실패·진행 중인 순간의 표본을 넣을지
+    /// (`--demo-late-turns`. 자막 창 이전 번역 줄이 오래된 차례에 머물지 않는지 검수용).
+    var lateTurns = false
     /// 시작하자마자 합성 엔진으로 통역을 시작할지.
     var autoStart = false
     /// 키가 있는 것으로 볼지 (Keychain 은 읽지 않음).

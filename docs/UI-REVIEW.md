@@ -93,16 +93,16 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 ```
 │ ● 통역 중 · 자동 감지 · 완전 로컬                   가 가 ⧉ [■ 통역 정지] │
 │ 한국어  I set up a new Kubernetes cluster yester…   ← 이전 번역: 16pt×배율, 보조색, 한 줄, 스크롤 밖에 고정
-│ 마이그레이션은 얼마나 걸렸나요?                     ← 번역이 아직 들어오는 앞 차례(있을 때만): 크게, 보조색, 번역만
 │ 번역 중…                                          ← 지금 자막: 30pt×배율
 │ 한국어  대략 두 시간 정도 걸렸는데, 데이터 확인까지 하면 세 시간이에요.  인식 중…
 ```
-- **무엇을 남기나** (`OverlayCaptions.select`, MaruCore): 지금 자막(목록의 마지막)보다 앞선 자막 중 **최종 원문이고 그 원문 버전의 번역이 끝난**(`Caption.hasFinishedTranslation`) 가장 최근 자막입니다. 인식 중인 줄, "번역 중…", 실패 문구, 교정 뒤 재번역을 기다리는 줄은 남기지 않습니다. 교정 확인 중인 줄은 이미 끝난 번역이 있어 남깁니다.
+- **무엇을 남기나** (`OverlayCaptions.select`, MaruCore): 지금 자막(목록의 마지막) **바로 앞 자막 하나**만 봅니다. 그 자막이 **최종 원문이고 그 원문 버전의 번역이 끝났으면**(`Caption.hasFinishedTranslation`) 작은 줄에 남깁니다. 인식 중인 줄, "번역 중…", 실패 문구, 교정 뒤 재번역을 기다리는 줄이면 작은 줄을 비우고 그 자막을 지금 자막 위에 크게(보조색, 번역만) 둡니다. 같은 자막을 두 곳에 쓰지 않습니다. 교정 확인 중인 줄은 이미 끝난 번역이 있어 남깁니다.
+- **더 앞 차례로 건너뛰지 않음** (`bb207e7` 규칙을 고침): 처음 규칙은 "앞선 자막 중 번역이 끝난 가장 최근 자막"을 끝없이 거슬러 찾았습니다. 그래서 뒤 차례들의 번역이 실패·대기 중이거나 Live 최종 전이면 몇 차례 전의 진짜 "감사합니다."가 새 자막이 계속 나오는 동안 작은 줄에 머물렀고(사용자 보고), 오래된 차례의 번역이 늦게 끝나면 그 차례가 작은 줄에 다시 나타났습니다. 이제 작은 줄은 바로 앞 차례가 끝날 때까지 비어 있고, 오래된 차례의 늦은 결과(번역·교정·Live 재전송)는 작은 줄을 바꾸지 않습니다. 고치기 전 [before-late-turns-overlay](ui/before-late-turns-overlay.png) → 고친 뒤 [overlay-late-turns](ui/overlay-late-turns.png) (같은 표본 `--demo-late-turns`).
 - **차례는 자막 ID 로 셉니다.** 같은 발화의 중간 결과, 번역 갱신, 최종, 교정 적용, Live 의 늦은 재전송은 같은 ID 라 새 차례가 아닙니다. 지금 자막이 인식 중이거나 번역을 기다려도 이전 번역 줄은 그대로입니다. 남긴 자막이 교정되면 같은 줄에서 교정 뒤 번역으로 바뀝니다.
 - **실제 발화 흐름을 따라 고른 규칙**:
-  - 로컬(LocalKit): 한 번에 발화 하나만 열립니다. 앞 발화의 최종이 나온 뒤에야 다음 발화의 중간 결과가 나오고(창 디코드가 끝날 때까지 중간 결과를 건너뜀), 번역은 그 뒤 Apple 번역으로 따로 끝납니다. 그래서 다음 차례가 시작될 때 앞 차례는 "최종 + 번역 대기"일 수 있고, 이때는 끝난 그 앞 차례를 남겼다가 번역이 끝나면 바로 앞 차례로 넘깁니다.
+  - 로컬(LocalKit): 한 번에 발화 하나만 열립니다. 앞 발화의 최종이 나온 뒤에야 다음 발화의 중간 결과가 나오고(창 디코드가 끝날 때까지 중간 결과를 건너뜀), 번역은 그 뒤 Apple 번역으로 따로 끝납니다. 그래서 다음 차례가 시작될 때 앞 차례는 "최종 + 번역 대기"일 수 있고, 이때는 그 차례를 크게 두었다가 번역이 끝나면 작은 줄로 올립니다.
   - Live(GeminiBridge `TurnLedger`): 앞 차례의 번역이 들어오는 동안(또는 번역 완료 뒤 0.7초 최종 대기 동안) 다음 사람의 말이 새 줄로 열립니다. 새 줄의 번역은 앞 차례 응답이 끝난 뒤에야 옵니다. 그래서 끝나지 않은 앞 차례는 지금 자막 위에 크게(보조색, 번역만, 이전 구성과 같은 모양) 남겨 들어오는 번역을 계속 읽을 수 있게 하고, 최종이 되면 이전 번역 줄로 올립니다. 크게 보이는 자막은 최대 2개입니다.
-  - 그 결과 이전 번역 줄은 새 차례가 오거나 앞 차례의 번역이 끝날 때만 **앞으로** 바뀝니다. 번역이 늦게 끝난 더 오래된 자막으로 되돌아가지 않습니다. 예외는 최종이 아닌 지금 자막이 철회(빈 최종, 잡음)된 경우로, 그 앞 자막이 다시 지금 자막이 되고 이전 번역 줄도 한 칸 앞으로 돌아갑니다.
+  - 그 결과 이전 번역 줄은 늘 지금 자막의 바로 앞 차례이거나 비어 있습니다. 번역이 늦게 끝난 더 오래된 자막으로 되돌아가지 않습니다. 예외는 최종이 아닌 지금 자막이 철회(빈 최종, 잡음)된 경우로, 그 앞 자막이 다시 지금 자막이 되고 이전 번역 줄도 그 바로 앞 차례로 바뀝니다.
 - **크기와 색**: 16pt × 자막 창 배율(최소 13pt, 지금 번역의 0.6배 이하), 말한 쪽은 그 0.82배 semibold. 글자색은 원문과 같은 보조색(맑은 유리 90% 흰색 + 글자 테, 대비 높이기 94%, 투명도 줄이기 시스템 보조 글자)이라 §3.7 의 "원문" 대비가 그대로 적용됩니다.
 - **한 줄**: 넘치면 끝을 줄임표로 줄이고 줄바꿈하지 않습니다(최소 폭 460pt, 배율 2.0 에서도 한 줄. `OverlayPreviousLineTests`). 이 줄은 스크롤 영역 밖에 있어 지금 자막이 줄바꿈되거나 스크롤되어도 가려지지 않습니다.
 - **접근성**: 정적 텍스트 하나로 "이전 번역, 한국어 → 영어, (전체 번역), 사전 교정 N건"을 읽습니다(잘린 부분 포함). 조작 줄 다음, 지금 자막 앞 순서입니다. 마우스를 올리면 전체 번역이 도움말로 뜨고, 오른쪽 클릭으로 번역을 복사합니다.
@@ -184,9 +184,9 @@ Translate 화면과 Grain 기록 화면(같은 앱의 다른 화면)은 이 작�
 - `scripts/package.sh` 결과: `xcrun vtool -show-build dist/Maru.app/Contents/MacOS/Maru` → **minos 26.0, sdk 27.2**, codesign `Runtime Version=27.2.0`, 깨끗한 환경 `--self-check` 통과.
 
 ### 5.2 테스트
-자막 창 이전 번역 줄을 넣은 뒤 `MARU_REAL_LOCAL=1 scripts/test.sh`로 UI 41개, 통합 13개, 코어 66개가 통과했습니다(맑은 유리 병합 때 GPT 검수에서 확인한 UI 35개, 코어 55개에 이전 번역 줄 테스트 UI 6개, 코어 11개를 더함).
-- 이전 번역 줄(코어 `OverlayCaptionsTests`·`OverlayCaptionsSessionTests`): 빠른 영/한 차례에서 지금 자막이 인식 중·번역 대기여도 앞 차례가 남음, 중간 결과·번역 갱신·최종·교정·같은 최종 중복은 새 차례가 아님, 남긴 자막의 교정은 같은 줄에서 바뀜, 실패·빈 번역·중간 번역만 있는 최종은 남기지 않음, 늦게 끝난 오래된 번역으로 되돌아가지 않음, Live 겹침(번역이 들어오는 앞 차례는 크게 남고 최종이 되면 올라감, 최종 뒤 늦은 재전송은 새 차례 아님), 철회, 지우기. 세션 경로 테스트는 실제 `InterpreterSession` 이벤트 처리·번역 예약을 거쳐 로컬(번역 하나를 붙잡아 둔 채)과 Live 겹침을 재현하고, 이전 번역 줄이 바뀐 순서가 `[없음, A, C]` 인지 확인합니다.
-- 이전 번역 줄(UI `OverlayPreviousLineTests`): 말한 쪽·번역·VoiceOver 문장(교정 건수 포함), 표본과 빠른 차례 표본에서 고른 줄, 글자 크기 범위, **좁은 폭(260·432pt)의 아주 긴 번역도 짧은 번역과 같은 한 줄 높이**(`lineLimit(1)`을 빼면 실패하는 것을 확인), `--demo-rapid-turns` 는 `--ui-demo` 와 함께일 때만이고 표본 지우기로 모두 지워짐.
+자막 창 이전 번역 줄을 넣은 뒤 `MARU_REAL_LOCAL=1 scripts/test.sh`로 UI 41개, 통합 13개, 코어 66개가 통과했습니다(맑은 유리 병합 때 GPT 검수에서 확인한 UI 35개, 코어 55개에 이전 번역 줄 테스트 UI 6개, 코어 11개를 더함). 이전 번역 줄이 바로 앞 차례만 보도록 고친 뒤 `scripts/test.sh`로 UI 43개, 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다.
+- 이전 번역 줄(코어 `OverlayCaptionsTests`·`OverlayCaptionsSessionTests`): 빠른 영/한 차례에서 지금 자막이 인식 중·번역 대기여도 앞 차례가 남음, 중간 결과·번역 갱신·최종·교정·같은 최종 중복은 새 차례가 아님, 남긴 자막의 교정은 같은 줄에서 바뀜, 실패·빈 번역·중간 번역만 있는 최종은 남기지 않음, 늦게 끝난 오래된 번역으로 되돌아가지 않음, Live 겹침(번역이 들어오는 앞 차례는 크게 남고 최종이 되면 올라감, 최종 뒤 늦은 재전송은 새 차례 아님), 철회, 지우기. 세션 경로 테스트는 실제 `InterpreterSession` 이벤트 처리·번역 예약을 거쳐 로컬(번역 하나를 붙잡아 둔 채)과 Live 겹침을 재현하고, 이전 번역 줄이 바뀐 순서가 `[없음, A, 없음, C]` 인지 확인합니다. 바로 앞 차례만 보도록 고칠 때 더한 재현(코어 8개): 진짜 "감사합니다."(A) 뒤 차례들의 번역이 실패·대기·Live 최종 전이면 작은 줄이 비고 A 에 머물지 않음(장면 19개를 한 번에 비교, 고치기 전 규칙에서는 9장면 연속 "A 감사합니다."), 늦게 끝난 B·C 와 A 교정이 되살아나지 않음, C 가 시작된 뒤 늦게 끝난 바로 앞 B 는 올라가고 더 늦게 끝난 A 는 B 를 밀어내지 못함, 같은 사람의 연속 차례, 대기 중인 앞 차례가 있을 때의 철회, 로컬·Live 세션 경로의 같은 재현. 이 테스트들을 고치기 전 규칙에 돌리면 17건이 실패합니다(처음 규칙을 그대로 굳혀 두었던 기존 테스트 4개의 기대값도 함께 바꿈).
+- 이전 번역 줄(UI `OverlayPreviousLineTests`): 말한 쪽·번역·VoiceOver 문장(교정 건수 포함), 표본과 빠른 차례 표본에서 고른 줄, 글자 크기 범위, **좁은 폭(260·432pt)의 아주 긴 번역도 짧은 번역과 같은 한 줄 높이**(`lineLimit(1)`을 빼면 실패하는 것을 확인), `--demo-rapid-turns`·`--demo-late-turns` 는 `--ui-demo` 와 함께일 때만이고 표본 지우기로 모두 지워짐, 두 표본 모두 바로 앞 차례가 끝나지 않아 작은 줄이 빔.
 - 그 밖의 UI 항목: 맑은 유리 위 글자색의 불투명도, 흰 배경 대비, ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위의 전송 설명이 서로 다름, 좁은 창 방향 이름 셋이 서로 다름, 시작/정지 이름이 모든 창에서 같음, 접근성·활성화 검수 인자는 `--ui-demo` 와 함께일 때만.
 
 ### 5.3 상호작용 (`scripts/ui-interact.sh`)
@@ -227,8 +227,10 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 자막 창, 투명도 줄이기 | [overlay-glass-reduced](ui/overlay-glass-reduced.png) | 유리 없이 불투명 텍스트 바탕 + 시스템 글자색 + 테두리, 이전 번역 줄은 시스템 보조 글자 |
 | 자막 창 560×230, 글자 1.5배, 통역 중 | [overlay-clear-large](ui/overlay-clear-large.png) | 이전 번역 줄이 한 줄로 줄어 고정, 지금 자막은 번역 대기("번역 중…") + 인식 중 원문 |
 | 자막 창 560×230, 글자 1.5배, 긴 지금 자막 | [overlay-previous-large](ui/overlay-previous-large.png) | 지금 번역이 두 줄로 줄바꿈되고 원문까지 넘쳐 스크롤되어도 이전 번역 줄은 그대로 보임 |
-| 자막 창, 빠른 차례 표본 (`--demo-rapid-turns`) | [overlay-rapid-turns](ui/overlay-rapid-turns.png) | 이전 번역 줄 = 교정된 한국어 차례(교정 뒤 번역), 번역이 아직 들어오는 영어 차례(크게, 보조색), 번역 대기 중인 긴 한국어 인식 중 |
-| 자막 창 최소 460×180, 글자 1.2배, 빠른 차례, 어두운 모양 | [overlay-rapid-narrow](ui/overlay-rapid-narrow.png) | 이전 번역 줄은 줄임표로 한 줄, 지금 자막의 긴 원문은 줄바꿈 |
+| 자막 창, 빠른 차례 표본 (`--demo-rapid-turns`) | [overlay-rapid-turns](ui/overlay-rapid-turns.png) | 바로 앞 영어 차례의 번역이 아직 들어오는 중이라 작은 줄은 비고, 그 차례(크게, 보조색)와 번역 대기 중인 긴 한국어 인식 중. 두 차례 전 교정된 한국어 차례는 남기지 않음 |
+| 자막 창 최소 460×180, 글자 1.2배, 빠른 차례, 어두운 모양 | [overlay-rapid-narrow](ui/overlay-rapid-narrow.png) | 작은 줄 없음, 지금 자막의 긴 원문은 줄바꿈. 앞 영어 차례는 따라가기 스크롤로 위쪽이 잘려 보임(올려 읽을 수 있음) |
+| 자막 창, 늦은 번역 표본 (`--demo-late-turns`), 고치기 전 규칙 | [before-late-turns-overlay](ui/before-late-turns-overlay.png) | 사용자 보고 재현: 새 자막은 계속 나오는데 작은 줄이 세 차례 전 "영어 감사합니다." 에 머묾 (`bb207e7` 규칙, 같은 데모 빌드에서 고르는 규칙만 되돌려 찍음) |
+| 자막 창, 늦은 번역 표본, 고친 뒤 | [overlay-late-turns](ui/overlay-late-turns.png) | 작은 줄 없음. 번역이 들어오는 바로 앞 영어 차례(보조색)와 지금 한국어 차례만 크게 |
 | 이전 번역 줄 전 자막 창 | [before-previous-line-overlay](ui/before-previous-line-overlay.png) | 최근 자막 2개를 같은 큰 글자로 (`913a57f`) |
 | 자막 창 교정 팝오버 | [interact-overlay-correction](ui/interact-overlay-correction.png) | 교정 단어 밑줄·"교정 1건"(접근성 누르기) → 교정 전/후 팝오버 |
 | 이 변경 전 자막 창 | [before-clear-overlay](ui/before-clear-overlay.png) | 유리 알약 + 불투명 읽는 면 (`5e18414`) |
@@ -236,7 +238,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 설정 › 일반 | [settings-light](ui/settings-light.png) | 그룹 폼, 방향 세그먼트, 처리 엔진 팝업, 교정 스위치, 범위 줄 + ⓘ |
 | 상호작용 | [interact-*](ui/interact-keyboard-running.png) | 5.3 표 |
 
-찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
+찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
 ### 5.5 격리 방법
 - `--ui-demo`: 합성 대본·입력·번역·Decision 만 씁니다. 설정은 메모리 전용, Keychain·마이크·모델·네트워크를 쓰지 않고 메뉴 막대 아이콘을 넣지 않습니다.
@@ -249,7 +251,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 ### 5.6 다시 찍는 방법
 ```sh
 scripts/package.sh                                        # dist/Maru.app (sdk 27.2 확인 포함)
-MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 24개 (자막 창만: … overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-rapid-narrow)
+MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 25개 (자막 창만: … overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
 MARU_DEMO_FROM=dist/Maru.app scripts/ui-interact.sh /tmp/maru-interact  # 키보드·메뉴·팝오버·접근성 트리
 ```
 화면이 잠기거나 잠자기에 들면 창이 그려지지 않아 캡처가 비거나 비활성 모양이 됩니다. 이 작업 중 실제로 그렇게 되어 어두운 모양 메인 창, 설정 › 개인정보(어두운 모양), 투명도 줄이기 메인 창은 최종 스크린샷을 문서에 넣지 못했습니다(장면은 `ui-shots.sh` 에 있음).

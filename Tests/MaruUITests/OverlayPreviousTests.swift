@@ -43,15 +43,13 @@ struct OverlayPreviousLineTests {
         #expect(shown.current?.isFinal == false)
     }
 
-    @Test("빠른 차례 표본: 교정된 한국어 차례가 위, 번역이 들어오는 영어 차례와 번역 대기 중인 긴 한국어 차례가 크게")
+    @Test("빠른 차례 표본: 바로 앞 영어 차례가 아직 번역 중이라 작은 줄은 비고, 그 차례와 번역 대기 중인 긴 한국어 차례가 크게")
     func rapidTurnSamples() throws {
         let store = CaptionStore()
         let ids = SampleCaptions.loadRapidTurns(into: store)
         #expect(ids.count == 4)
         let shown = OverlayCaptions.select(store.captions)
-        let previous = try #require(shown.previous)
-        #expect(previous.translation == DemoScript.corrected.translation)
-        #expect(PreviousTranslationPresentation(previous).accessibilityLabel.hasSuffix("사전 교정 1건"))
+        #expect(shown.previous == nil)                       // 두 차례 전의 교정된 한국어 차례는 남기지 않음
         #expect(shown.active.map(\.sourceLanguage) == ["en", "ko"])
         let streaming = try #require(shown.active.first)
         #expect(!streaming.isFinal && !streaming.translation.isEmpty)
@@ -59,6 +57,20 @@ struct OverlayPreviousLineTests {
         #expect(CaptionPresentation(current).isPlaceholder)
         #expect(CaptionPresentation(current).stage == .listening)
         #expect(current.source == DemoScript.lines[3].steps.last!.source)
+    }
+
+    @Test("늦은 번역 표본: 세 차례 전의 '감사합니다.' 는 작은 줄에 남지 않고, 진행 중인 바로 앞 차례와 지금 차례가 크게")
+    func lateTurnSamples() throws {
+        let store = CaptionStore()
+        let ids = SampleCaptions.loadLateTurns(into: store)
+        #expect(ids.count == 4)
+        #expect(store.captions.first?.translation == "감사합니다.")
+        #expect(store.captions.first?.hasFinishedTranslation == true)
+        #expect(CaptionPresentation(store.captions[1]).stage == .failed("번역 실패"))
+        let shown = OverlayCaptions.select(store.captions)
+        #expect(shown.previous == nil)
+        #expect(shown.active.map(\.id) == Array(store.captions.suffix(2).map(\.id)))
+        #expect(shown.active.allSatisfy { !$0.isFinal && !$0.translation.isEmpty })
     }
 
     @Test("글자 크기: 지금 번역의 0.6배 이하, 13pt 이상, 자막 창 배율을 따름")
@@ -103,9 +115,26 @@ struct OverlayPreviousLineTests {
         defer { Preferences.store = saved }
         let model = AppModel(options: options)
         #expect(model.showsSampleNotice)
-        #expect(OverlayCaptions.select(model.session.store.captions).previous?.translation == DemoScript.corrected.translation)
+        #expect(OverlayCaptions.select(model.session.store.captions).active.count == 2)
         model.clearSampleCaptions()
         #expect(model.session.store.captions.isEmpty)
         #expect(OverlayCaptions.select(model.session.store.captions) == OverlayCaptions())
+    }
+
+    @Test("--demo-late-turns: --ui-demo 와 함께일 때만, 늦은 번역 표본을 메모리에 넣고 표본 지우기로 모두 지움")
+    func lateTurnsDemo() {
+        #expect(LaunchOptions.parse(["Maru", "--demo-late-turns"]).demo == nil)
+        #expect(LaunchOptions.parse(["Maru", "--ui-demo"]).demo?.lateTurns == false)
+        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-late-turns", "--demo-overlay"])
+        #expect(options.demo?.lateTurns == true)
+        let saved = Preferences.store
+        Preferences.store = .volatile(Preferences.seed(for: options.demo!))
+        defer { Preferences.store = saved }
+        let model = AppModel(options: options)
+        #expect(model.showsSampleNotice)
+        #expect(model.session.store.captions.first?.translation == "감사합니다.")
+        #expect(OverlayCaptions.select(model.session.store.captions).previous == nil)
+        model.clearSampleCaptions()
+        #expect(model.session.store.captions.isEmpty)
     }
 }
