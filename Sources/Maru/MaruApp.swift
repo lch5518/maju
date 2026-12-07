@@ -19,8 +19,7 @@ enum MaruMain {
 
 struct MaruApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    /// 앱 프로세스에 하나. 전역 단축키 등록·해제를 앱 생명 주기에 묶으려고 AppDelegate 가 소유합니다.
-    private var model: AppModel { delegate.model }
+    @ViewState private var model = AppModel()
     /// 데모에서는 메뉴 막대 아이콘을 넣지 않습니다 (사용자가 실행 중인 앱 아이콘과 헷갈리지 않도록).
     @ViewState private var showsMenuBarExtra = !LaunchOptions.current.isDemo
 
@@ -143,18 +142,12 @@ struct MaruCommands: Commands {
     }
 }
 
-@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// 앱 프로세스의 모델. 테스트는 AppDelegate 를 만들지 않으므로 전역 단축키를 등록하지 않습니다.
-    let model = AppModel()
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `swift run` 처럼 번들 없이 실행해도 일반 앱처럼 보이게 합니다.
         if Bundle.main.bundleIdentifier == nil {
             NSApp.setActivationPolicy(.regular)
         }
-        // 전역 단축키: 창이 모두 닫혀도 앱이 실행 중인 동안 한 번만 등록합니다 (격리 데모는 등록하지 않음).
-        model.shortcut.activate()
         if let demo = LaunchOptions.current.demo {
             // 데모는 다른 앱의 포커스를 빼앗지 않고, 요청한 모양만 이 프로세스에 적용합니다.
             switch demo.appearance {
@@ -191,11 +184,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false // 메뉴 막대에서 계속 제어 (전역 단축키도 계속 동작)
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        model.shortcut.shutdown()
-        CarbonHotKeyRegistrar.shared.removeHandler()
+        false // 메뉴 막대에서 계속 제어
     }
 }

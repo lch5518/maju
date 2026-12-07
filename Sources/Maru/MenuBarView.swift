@@ -7,7 +7,6 @@ struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -19,13 +18,6 @@ struct MenuBarView: View {
                     .help(model.isDemo ? SampleNotice.demoHelp : SampleNotice.sampleHelp)
             }
             StartStopButton(placement: .panel)
-            if let line = ShortcutText.menuLine(model.shortcut.status) {
-                GlobalShortcutLine(line: line, status: model.shortcut.status) {
-                    model.settingsTab = .shortcut
-                    openSettings()
-                    NSApp.activate()
-                }
-            }
             DirectionPicker(stretch: true)
 
             VStack(alignment: .leading, spacing: 6) {
@@ -88,37 +80,6 @@ struct MenuBarView: View {
             .foregroundStyle(Theme.textSecondary)
         }
     }
-}
-
-/// 메뉴 막대 창의 전역 단축키 한 줄과 설정 › 단축키로 가는 링크 (조합을 바꾸거나 끄는 곳).
-private struct GlobalShortcutLine: View {
-    let line: String
-    let status: GlobalShortcut.Status
-    let openShortcutSettings: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Label(line, systemImage: status.isUnavailable ? "exclamationmark.triangle" : "keyboard")
-                .foregroundStyle(status.isUnavailable ? Theme.warning : Theme.textSecondary)
-                .accessibilityLabel(Self.spoken(status) ?? line)
-                .help(status.isUnavailable ? "설정 › 단축키에서 다른 조합을 고르거나 끌 수 있습니다"
-                                           : "마루가 실행 중이면 다른 앱을 쓰는 중에도 이 조합으로 시작/정지합니다")
-            Spacer(minLength: 4)
-            Button("바꾸기…", action: openShortcutSettings)
-                .buttonStyle(.link)
-                .accessibilityLabel("전역 단축키 설정 열기")
-        }
-        .font(.callout)
-        .padding(.horizontal, 4)
-    }
-
-    private static func spoken(_ s: GlobalShortcut.Status) -> String? {
-        if case .registered(let combo, _) = s { "다른 앱에서도 \(combo.spoken)" } else { nil }
-    }
-}
-
-extension GlobalShortcut.Status {
-    var isUnavailable: Bool { if case .unavailable = self { true } else { false } }
 }
 
 /// 묶인 설정 줄 (macOS 설정의 그룹 모양: 연한 채움, 줄 사이 구분선).

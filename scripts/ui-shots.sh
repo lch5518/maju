@@ -40,7 +40,6 @@ SCENES=(
   "settings-light|5|--demo-appearance=light --demo-settings --demo-scope=2 --demo-size=760x560"
   "settings-dark-privacy|5|--demo-appearance=dark --demo-settings --demo-settings-tab=privacy --demo-scope=2 --demo-size=760x560"
   "settings-light-models|5|--demo-appearance=light --demo-settings --demo-settings-tab=models --demo-missing=model --demo-size=760x560"
-  "settings-light-shortcut|5|--demo-appearance=light --demo-settings --demo-settings-tab=shortcut --demo-size=760x560"
   "empty-light-compact|4|--demo-appearance=light --demo-size=520x560 --demo-empty"
   "reduced-transparency-light|5|--demo-appearance=light --demo-size=980x720 --demo-reduce-transparency --demo-missing=packs"
 )

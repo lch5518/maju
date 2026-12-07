@@ -40,12 +40,6 @@ enum SelfCheck {
             lines.append("마이크 권한: \(perm)")
             lines.append("Gemini 키 (Keychain 항목 존재): \(KeychainItem.geminiKey.exists ? "예" : "아니오")")
             for s in NetworkScope.allCases { lines.append("범위 \(s.badge) \(s.title): \(s.detail)") }
-            // 전역 단축키는 등록하지 않고 macOS 키보드 단축키와만 비교합니다 (실행 중인 마루의 단축키를 건드리지 않음).
-            let system = SystemShortcuts.current()
-            let shortcuts = ShortcutCatalog.candidates.map { c in
-                "\(c.symbols) \(SystemShortcuts.conflicts(c, in: system) ? "macOS 단축키와 겹침" : "macOS 단축키와 겹치지 않음")"
-            }
-            lines.append("전역 단축키 후보 (등록 검사 안 함): " + shortcuts.joined(separator: " · "))
             print(lines.joined(separator: "\n"))
             exit(0)
         }

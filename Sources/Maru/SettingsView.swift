@@ -6,17 +6,15 @@ import SwiftUI
 
 /// 설정 탭. 데모는 `--demo-settings-tab=privacy` 처럼 시작 탭을 정할 수 있습니다(검수용).
 enum SettingsTab: String, Sendable {
-    case general, shortcut, models, packs, gemini, dictionary, privacy
+    case general, models, packs, gemini, dictionary, privacy
 }
 
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
+    @ViewState private var tab: SettingsTab = LaunchOptions.current.demo?.settingsTab ?? .general
 
     var body: some View {
-        // 선택한 탭은 모델에 둡니다: 메뉴 막대 창의 "설정…"이 단축키 탭을 바로 열 수 있도록.
-        TabView(selection: Bindable(model).settingsTab) {
+        TabView(selection: $tab) {
             Tab("일반", systemImage: "gearshape", value: .general) { GeneralSettings() }
-            Tab("단축키", systemImage: "keyboard", value: .shortcut) { ShortcutSettings() }
             Tab("로컬 모델", systemImage: "cpu", value: .models) { ModelSettings() }
             Tab("언어 팩", systemImage: "character.bubble", value: .packs) { PackSettings() }
             Tab("Gemini", systemImage: "key", value: .gemini) { KeySettings() }
@@ -100,97 +98,6 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-// MARK: - 단축키
-
-/// 다른 앱을 쓰는 중에도 시작/정지하는 전역 단축키: 켜고 끄기, 조합 고르기, 실제 등록 상태.
-private struct ShortcutSettings: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let shortcut = model.shortcut
-        Form {
-            DemoSettingsNote()
-            Section {
-                Toggle("다른 앱에서도 단축키로 시작/정지", isOn: Binding(get: { shortcut.enabled }, set: { shortcut.setEnabled($0) }))
-                    .accessibilityLabel("다른 앱에서도 단축키로 시작/정지")
-                    .disabled(shortcut.status == .notInThisProcess)
-                Picker("단축키", selection: Binding(get: { shortcut.choice }, set: { shortcut.setChoice($0) })) {
-                    if let first = shortcut.candidates.first {
-                        Text("자동 (\(first.symbols) 먼저, 쓸 수 없으면 다음 조합)").tag(GlobalShortcut.Choice.automatic)
-                    }
-                    Divider()
-                    ForEach(shortcut.candidates) { combo in
-                        Text(combo.symbols)
-                            .accessibilityLabel(combo.spoken)
-                            .tag(GlobalShortcut.Choice.fixed(combo.id))
-                    }
-                }
-                .disabled(!shortcut.enabled || shortcut.status == .notInThisProcess)
-                LabeledContent("상태") {
-                    HStack(spacing: 8) {
-                        ShortcutStatusLabel(status: shortcut.status)
-                        if shortcut.canRetry {
-                            Button("다시 확인") { shortcut.retry() }
-                                .help("다른 앱이 조합을 놓았거나 macOS 단축키를 바꿨다면 첫 조합부터 다시 등록합니다")
-                        }
-                    }
-                }
-                ForEach(Self.skips(shortcut.status), id: \.combo) { skip in
-                    LabeledContent(skip.combo.symbols, value: ShortcutText.reason(skip.reason))
-                        .foregroundStyle(Theme.textSecondary)
-                        .accessibilityLabel("\(skip.combo.spoken): \(ShortcutText.reason(skip.reason))")
-                }
-            } header: {
-                Text("다른 앱에서 시작/정지")
-            } footer: {
-                Text("마루가 실행 중이면(창을 모두 닫아도 메뉴 막대에 있으면) 다른 앱이 앞에 있어도 이 조합으로 연속 통역을 시작/정지합니다. 마루를 앞으로 가져오지 않으며 추가 권한이 필요 없습니다. 시작 중·정지 중에 누른 것은 무시합니다.")
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            Section {
-                Label("macOS 키보드 단축키에 켜져 있는 조합과 다른 앱이 독점 등록한 조합은 건너뜁니다.", systemImage: "checkmark.shield")
-                Label("다른 앱 안에서만 쓰는 단축키, 독점하지 않고 등록한 단축키, 키 재배치 도구(Karabiner 등)의 조합은 macOS가 알려 주지 않습니다. 누를 때 다른 앱도 반응하면 다른 조합을 고르거나 끄세요.", systemImage: "questionmark.circle")
-            } header: {
-                Text("겹치는 단축키")
-            }
-            Section("마루 안에서") {
-                LabeledContent("통역 시작/정지", value: "⌘↩")
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private static func skips(_ status: GlobalShortcut.Status) -> [GlobalShortcut.Skip] {
-        switch status {
-        case .registered(_, let skipped): skipped
-        case .unavailable(let skipped): skipped
-        default: []
-        }
-    }
-}
-
-/// 전역 단축키 상태 (설정 한 줄).
-struct ShortcutStatusLabel: View {
-    let status: GlobalShortcut.Status
-
-    var body: some View {
-        switch status {
-        case .registered(let combo, _):
-            Label(ShortcutText.status(status), systemImage: "checkmark.circle.fill")
-                .foregroundStyle(Theme.success)
-                .accessibilityLabel("\(combo.spoken) 사용 중")
-        case .unavailable:
-            Label(ShortcutText.status(status), systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(Theme.warning)
-        case .notInThisProcess:
-            Label(ShortcutText.status(status), systemImage: "theatermasks")
-                .foregroundStyle(Theme.textSecondary)
-        case .off, .pending:
-            Text(ShortcutText.status(status))
-                .foregroundStyle(Theme.textSecondary)
-        }
     }
 }
 
