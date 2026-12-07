@@ -165,9 +165,16 @@ on run argv
 end run
 AS
 }
+# 데모 기록에서 지금 데모가 쥐고 있는 조합이 <표기>인지 (마지막 등록·바꿈·해제 기록 기준).
+# 데모가 쥐고 있지 않은 조합은 다른 프로세스(예: 실행 중인 실제 마루)가 받으므로 절대 보내지 않습니다.
+demo_holds() { # demo_holds <기록 파일> <표기>
+  local last; last=$(grep -E "\] (등록: |바꿈: |등록하지 못함: |꺼짐: |종료: )" "$1" | tail -1)
+  [[ "$last" == *"] 등록: $2" || "$last" == *"→ $2 ("* ]]
+}
 # 다른 앱(검사용 앞 창)이 맨 앞일 때 ⌃⇧+키 한 번 → 데모 세션이 <단계>가 되는지.
-background_tap() { # background_tap <기록 파일> <키 코드> <시작|정지> <설명>
-  local log=$1 key=$2 action=$3 what=$4 before
+background_tap() { # background_tap <기록 파일> <키 코드> <시작|정지> <설명> <조합 표기>
+  local log=$1 key=$2 action=$3 what=$4 label=$5 before
+  if ! demo_holds "$log" "$label"; then skip "$what (데모가 $label 를 쥐고 있지 않아 보내지 않음)"; return; fi
   if ! bring_front "$FP" front; then skip "$what (검사용 앞 창을 앞으로 가져오지 못해 보내지 않음)"; return; fi
   before=$(count "$log" "누름 → $action")
   # 보내기 직전에 다른 앱이 앞으로 오면 System Events 가 거부합니다: 한 번 다시 앞으로 가져와 보내고, 그래도 안 되면 SKIP.
@@ -192,6 +199,15 @@ start_recording() { # start_recording <기록 파일>
   for _ in {1..20}; do [[ $(count "$1" "기록 시작") -gt $before ]] && return 0; sleep 0.1; done
   return 1
 }
+
+# 사전 확인: 검사 전용 키를 다른 프로세스(다른 검사 등)가 쥐고 있으면 그쪽으로 키가 가므로 아무것도 보내지 않고 끝냅니다.
+for k in $F16 $F17 $F18 $F19; do
+  if ! "$TOOL" probe "$k" "$CS" | tee -a "$LOG" | grep -q "status=0 "; then
+    say "검사 전용 키(⌃⇧ 키 코드 $k)를 다른 프로세스가 쥐고 있어 검사하지 않습니다 (키를 보내지 않음)."; exit 2
+  fi
+done
+REAL_FREE=0
+"$TOOL" probe $RET $CS | tee -a "$LOG" | grep -q "status=0 " && REAL_FREE=1
 
 say "⓪ 깨진 저장값(keyCode 70000)으로 실행: 데모 번들(app.maru.Maru.uidemo 도메인)의 --self-check 는 실제 앱 설정 경로로 읽음"
 HEX=$(printf '{"keyCode":70000,"modifiers":4608}' | xxd -p | tr -d '\n')
@@ -228,7 +244,9 @@ shot "단축키" settings-shortcut.png
 shot "메뉴" menu-shortcut.png
 
 say "② 다른 앱(검사용 앞 창)이 맨 앞인 채로 ⌃⇧F18 을 누른 채 keyDown 4번 더 → 시작 1회, 다시 → 정지"
-if ! bring_front "$FP" front; then
+if ! demo_holds "$D1" "⌃⇧F18"; then
+  say "  FAIL  데모가 ⌃⇧F18 을 쥐고 있지 않아 키 입력 검사를 건너뜀"; FAILS=$((FAILS + 1))
+elif ! bring_front "$FP" front; then
   say "  FAIL  검사용 앞 창을 맨 앞으로 만들지 못해 키 입력 검사를 건너뜀 (맨 앞: $("$TOOL" frontmost))"; FAILS=$((FAILS + 1))
 else
   say "  검사용 앞 창 pid $FP 가 맨 앞"
@@ -250,7 +268,7 @@ else
     say "  참고: 이 셸에 입력 모니터링 허용이 없어 keyDown 반복 수는 세지 못함 (System Events 로 keyDown 5번을 보냄)"
   fi
   sleep 1.5
-  background_tap "$D1" $F18 정지 "⌃⇧F18 한 번"
+  background_tap "$D1" $F18 정지 "⌃⇧F18 한 번" "⌃⇧F18"
 fi
 
 say "③ 설정 기록기 (데모를 앞으로): ⌃⇧F19 로 바꿈 → 지금 조합 누름은 '그대로' → ⌘↩ 거절 → esc 취소"
@@ -273,7 +291,8 @@ if start_recording "$D1"; then
     check "기록 중 지금 조합(⌃⇧F19) 누름: '그대로', 통역은 바뀌지 않음" \
       bash -c "grep -q '기록 중 지금 단축키를 누름: 그대로 ⌃⇧F19' '$D1' && [[ \$(grep -c '누름 →' '$D1') -eq $N ]]"
   else skip "기록 중 지금 조합 누름 (데모를 앞으로 가져오지 못함)"; fi
-  if start_recording "$D1"; then
+  if ! probe_free $RET 256; then skip "기록 중 ⌘↩ (다른 프로세스가 ⌘↩ 를 전역 등록해 보내지 않음)"
+  elif start_recording "$D1"; then
     S=$(count "$D1" "세션 starting")
     tap "$DEMO" $RET cmd 2>>"$LOG" || say "  (키 입력 거부)"
     wait_log "$D1" "바꾸지 않음: ⌘↩ 마루 안 단축키와 같음" 3 || true
@@ -285,7 +304,8 @@ if start_recording "$D1"; then
     wait_log "$D1" "기록 취소 · ⌃⇧F19 계속 사용 중" 3 || true
     check "esc: '기록 취소 · ⌃⇧F19 계속 사용 중'" grep -q "기록 취소 · ⌃⇧F19 계속 사용 중" "$D1"
   else skip "⌘↩ 거절·esc 취소 (데모를 앞으로 가져오지 못함)"; fi
-  if start_recording "$D1"; then
+  if ! probe_free $SLASH 768; then skip "기록 중 ⇧⌘/ (다른 프로세스가 전역 등록해 보내지 않음)"
+  elif start_recording "$D1"; then
     tap "$DEMO" $SLASH sc 2>>"$LOG" || say "  (키 입력 거부)"
     sleep 0.8
     if grep -q "바꾸지 않음: ⇧⌘/ macOS 키보드 단축키에서 사용 중" "$D1"; then
@@ -310,7 +330,8 @@ if start_recording "$D1"; then
     check "기록 중 fn 이 붙은 ⌃⇧F19(기능 키의 fn 은 무시): 받아서 '그대로: ⌃⇧F19'" test "$(count "$D1" "그대로: ⌃⇧F19")" -gt "$G"
   else skip "fn 기록 검사 (데모를 앞으로 가져오지 못함)"; fi
   # ⌃↩: 규칙은 받는 두 키 조합. 이 Mac 처럼 macOS 키보드 단축키에 켜져 있으면 그 이유로, 아니면 검사용 데모 제한으로 거절됨.
-  if start_recording "$D1"; then
+  if ! probe_free $RET 4096; then skip "기록 중 ⌃↩ (다른 프로세스가 ⌃↩ 를 전역 등록해 보내지 않음)"
+  elif start_recording "$D1"; then
     P=$(count "$D1" "누름 →")
     tap "$DEMO" $RET ctrl 2>>"$LOG" || say "  (키 입력 거부)"
     sleep 0.8
@@ -350,9 +371,9 @@ wait_log "$D1" "바꾸지 않음: ⌃⇧F18 다른 앱이 이미 독점 등록�
 check "기본값으로 실패: '바꾸지 않음: ⌃⇧F18 다른 앱이 이미 독점 등록함 · ⌃⇧F19 계속 사용 중'" \
   grep -q "바꾸지 않음: ⌃⇧F18 다른 앱이 이미 독점 등록함 · ⌃⇧F19 계속 사용 중" "$D1"
 shot "단축키" settings-shortcut-reset-failed.png
-background_tap "$D1" $F19 시작 "실패한 바꾸기 뒤 ⌃⇧F19"
+background_tap "$D1" $F19 시작 "실패한 바꾸기 뒤 ⌃⇧F19" "⌃⇧F19"
 sleep 1
-background_tap "$D1" $F19 정지 "⌃⇧F19 다시"
+background_tap "$D1" $F19 정지 "⌃⇧F19 다시" "⌃⇧F19"
 
 say "⑥ 종료 → ⌃⇧F19 해제, 다시 실행 → 저장된 ⌃⇧F19 등록 (기본값으로 돌아가지 않음)"
 check "종료 요청으로 데모가 끝남" quit_demo
@@ -382,9 +403,9 @@ ax press "기본값으로 되돌리기"
 wait_log "$D3" "바꿈: ⌃⇧F19 → ⌃⇧F18" 3 || true
 check "기본값으로: '바꿈: ⌃⇧F19 → ⌃⇧F18'" grep -q "바꿈: ⌃⇧F19 → ⌃⇧F18" "$D3"
 check "⌃⇧F19 해제됨" probe_free $F19 $CS
-background_tap "$D3" $F18 시작 "기본값 ⌃⇧F18"
+background_tap "$D3" $F18 시작 "기본값 ⌃⇧F18" "⌃⇧F18"
 sleep 1
-background_tap "$D3" $F18 정지 "⌃⇧F18 다시"
+background_tap "$D3" $F18 정지 "⌃⇧F18 다시" "⌃⇧F18"
 
 say "⑨ 종료 → 해제"
 check "종료" quit_demo
@@ -392,20 +413,29 @@ check "종료하면서 '종료: 등록 해제'" grep -q "종료: 등록 해제" 
 check "종료 뒤 ⌃⇧F18 비어 있음" probe_free $F18 $CS
 
 say "⑩ 실제 기본 ⌃⇧↩: 지금 이 Mac 에서 독점 등록이 되는지 한 번 시도하고 곧바로 해제"
-check "⌃⇧↩ 독점 등록 가능 (곧바로 해제)" probe_free $RET $CS
+if probe_free $RET $CS; then check "⌃⇧↩ 독점 등록 가능 (곧바로 해제)" true
+else skip "⌃⇧↩ 는 다른 프로세스가 이미 독점 등록함 (이 기능이 든 실제 마루가 실행 중이면 그 앱). 검사는 이 조합으로 키를 보내지 않음"; REAL_FREE=0; fi
 
 if [[ "${MARU_HOTKEY_REAL_DEFAULT:-0}" == 1 ]]; then
   say "⑪ 처음 실행한 데모가 실제 기본 ⌃⇧↩ 를 등록, 다른 앱이 앞일 때 시작/정지 (별도 저장소를 비우고)"
   defaults delete "$STORE" >/dev/null 2>&1 || true
   D4="$OUT/demo-4-real-default.log"
   launch_demo "$D4" --demo-hotkey-real-default
-  check "처음 실행: '등록: ⌃⇧↩'" grep -q "\] 등록: ⌃⇧↩" "$D4"
-  background_tap "$D4" $RET 시작 "실제 기본 ⌃⇧↩"
-  sleep 1
-  background_tap "$D4" $RET 정지 "⌃⇧↩ 다시"
-  check "앞 창은 ⌃⇧↩ 를 받지 않음" bash -c "! grep -q 'code=$RET' '$OUT/front.log'"
-  check "종료" quit_demo
-  check "종료 뒤 ⌃⇧↩ 비어 있음" probe_free $RET $CS
+  if [[ $REAL_FREE == 1 ]]; then
+    check "처음 실행: '등록: ⌃⇧↩'" grep -q "\] 등록: ⌃⇧↩" "$D4"
+    background_tap "$D4" $RET 시작 "실제 기본 ⌃⇧↩" "⌃⇧↩"
+    sleep 1
+    background_tap "$D4" $RET 정지 "⌃⇧↩ 다시" "⌃⇧↩"
+    check "앞 창은 ⌃⇧↩ 를 받지 않음" bash -c "! grep -q 'code=$RET' '$OUT/front.log'"
+    check "종료" quit_demo
+    check "종료 뒤 ⌃⇧↩ 비어 있음" probe_free $RET $CS
+  else
+    # 다른 프로세스(실행 중인 실제 마루 등)가 ⌃⇧↩ 를 쥐고 있음: 데모가 빼앗지 않고 이유를 보이는지만 보고, ⌃⇧↩ 는 보내지 않음.
+    check "처음 실행: '등록하지 못함: ⌃⇧↩ 다른 앱이 이미 독점 등록함' (빼앗지 않음, 다른 조합으로 바꾸지 않음)" \
+      bash -c "grep -q '등록하지 못함: ⌃⇧↩ 다른 앱이 이미 독점 등록함' '$D4' && ! grep -q '\] 등록: ' '$D4'"
+    skip "실제 기본 ⌃⇧↩ 로 시작/정지 (다른 프로세스가 쥐고 있어 키를 보내지 않음)"
+    check "종료" quit_demo
+  fi
 else
   say "⑪ 건너뜀: 실제 기본 ⌃⇧↩ 로 시작/정지하는 단계는 MARU_HOTKEY_REAL_DEFAULT=1 일 때만"
 fi

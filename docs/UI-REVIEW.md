@@ -242,7 +242,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
 ### 5.4.1 전역 단축키 화면과 OS 수준 검사 (`scripts/hotkey-check.sh`)
-`3251cbd` 를 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`, 실행 파일 SHA-256 `2a6751fd38668eef…`)로 돌렸고 66개 항목이 통과했습니다(실패 0, 건너뜀 0). 스크린샷도 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
+처음에는 `3251cbd` 릴리스 바이너리로 66개를 통과했습니다(실패 0, 건너뜀 0). 검토 보완 `452cd96` 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`, 실행 파일 SHA-256 `92ceb665e8bd6dc8…`)로는 64개를 통과했습니다(실패 0, 건너뜀 2). 건너뛴 2개는 실행 중이던 실제 마루가 ⌃⇧↩를 쥐고 있어 그 조합으로 키를 보내지 않은 단계입니다. 스크린샷은 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
 
 | 장면 | 파일 | 확인한 것 |
 |---|---|---|
@@ -250,6 +250,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 설정 › 단축키 (처음 실행 때 다른 앱이 점유) | [settings-shortcut-unavailable](ui/settings-shortcut-unavailable.png) | 주황 기호 + "⌃⇧F18 등록하지 못함: 다른 앱이 이미 독점 등록함" + **다시 확인**. 다른 조합으로 바꾸지 않음 |
 | 설정 › 단축키 (기록 중 ⌘↩) | [settings-shortcut-rejected](ui/settings-shortcut-rejected.png) | 단축키 칸 "새 조합을 누르세요…"(링크색) + **취소**, "⌘↩: 마루 안 단축키와 같음 (통역 시작/정지 ⌘↩). 다른 조합을 누르거나 esc 로 취소하세요." |
 | 설정 › 단축키 (기본값 되돌리기 실패) | [settings-shortcut-reset-failed](ui/settings-shortcut-reset-failed.png) | "⌃⇧F19 사용 중" 그대로 + "바꾸지 않음: ⌃⇧F18 — 다른 앱이 이미 독점 등록함. ⌃⇧F19 계속 사용 중" |
+| 설정 › 단축키 (기록 중 fn⌃⇧J) | [settings-shortcut-fn-rejected](ui/settings-shortcut-fn-rejected.png) | "fn⌃⇧J: fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)", 상태는 "⌃⇧F19 사용 중" 그대로, 규칙 안내에 "두 키 조합은 ⌃↩ 만" |
 | 메뉴 막대 창 | [menu-shortcut](ui/menu-shortcut.png), [menu-shortcut-unavailable](ui/menu-shortcut-unavailable.png) | 시작 버튼 아래 "다른 앱에서도 ⌃⇧F18" + **바꾸기…** / 경고 기호 + "전역 단축키 ⌃⇧F18 등록하지 못함" |
 | 검사 기록 | [hotkey-check.log](ui/hotkey-check.log) | README §검증 상태의 전역 단축키 줄 |
 
