@@ -47,7 +47,7 @@ MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots                
 - `scripts/ui-demo.sh`는 번들 식별자 `app.maru.Maru.uidemo`로 `.build/ui-demo/MaruUIDemo.app`을 만들어 `--ui-demo`로 실행합니다.
 - 데모는 합성 대본, 합성 입력, 합성 번역만 씁니다. 마이크, 음성 인식 모델, 네트워크, Keychain을 쓰지 않습니다.
 - 설정은 메모리에만 두고 메뉴 막대 아이콘도 넣지 않습니다. 툴바 아래에 "화면 미리보기 · 합성 자막 · 마이크 꺼짐" 알약이 늘 보입니다.
-- 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|models|packs|gemini|dictionary|privacy` 등입니다(`Sources/Maru/LaunchOptions.swift`).
+- 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns`(표본 대신 빠르게 주고받는 순간의 표본: 자막 창 이전 번역 줄 검수용) 등입니다(`Sources/Maru/LaunchOptions.swift`).
   - 검수용: `--demo-activate`(창을 활성 모양으로), `--demo-backdrop`(자막 창 뒤에 흰 문서·색·어두운 배경 창을 띄워 유리 효과 확인), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 데모 프로세스에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음)
   - `scripts/ui-interact.sh`는 데모 프로세스에만 키 입력과 접근성 동작을 보냅니다(다른 앱에는 보내지 않음).
   - 값은 `=`로 붙여 씁니다. 따로 떨어진 인자는 AppKit이 열 파일로 보고 첫 창을 열지 않습니다.
@@ -62,7 +62,7 @@ MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots                
 | 교정 | 통역 옵션 › **Gemini 교정**, 메뉴 "통역", 메뉴 막대 창, 설정 › 일반 (키가 저장되어 있어야 켤 수 있음) |
 | 지금 무엇이 전송되나 | 메인 창 아래 막대의 한 문장(예: "로컬 + Gemini 교정: 음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송"). ⓘ는 네 범위 비교 |
 | 마이크 | 통역 옵션 › 마이크, 메뉴 막대 창, 설정 › 일반 › 입력. 지금 듣는 장치와 (통역 중) 입력 레벨은 아래 막대 오른쪽, 실제 입력 경로(예: `내장 · 48 kHz · 1채널 → 16 kHz 모노`)는 도움말과 설정에 있습니다. |
-| 항상 위 자막 창 | 툴바 **자막 창** 버튼 또는 ⇧⌘K(열기/닫기). 최근 자막 2개를 보여 주고, 길면 스크롤할 수 있습니다. 글자 크기는 창의 가−/가+ 버튼이나 ⌥⌘− / ⌥⌘+로 조절합니다. |
+| 항상 위 자막 창 | 툴바 **자막 창** 버튼 또는 ⇧⌘K(열기/닫기). 지금 자막을 크게 보여 주고, 바로 앞 차례의 끝난 번역을 그 위에 작은 한 줄로 남깁니다. 지금 자막이 길면 스크롤할 수 있고, 이전 번역 줄은 스크롤과 상관없이 늘 보입니다. 글자 크기는 창의 가−/가+ 버튼이나 ⌥⌘− / ⌥⌘+로 조절합니다. |
 | 메인 창 글자 크기 | ⌘+ / ⌘− / ⌘0(보기 메뉴) 또는 설정 › 일반. 창 너비에 따라서도 커집니다. |
 | 교정 전/후 | 원문에서 밑줄 친 파란 단어를 누르거나, 원문 옆 **교정 N건** 버튼(키보드로도 접근 가능)을 누르면 교정 전/후 단어와 번역이 보입니다. |
 | 지난 자막 읽기 | 위로 스크롤하면 새 자막이 와도 끌어내리지 않습니다. **최신 자막으로**(⌘↓)를 누르면 다시 따라갑니다. 오른쪽 클릭으로 번역이나 원문을 복사할 수 있습니다. |
@@ -75,12 +75,17 @@ macOS 27 디자인 체계(UI Kit, HIG, Liquid Glass)에 맞춰 모든 창이 같
   - 인식 중인 줄은 번역이 회색이고 원문 끝에 "인식 중…"이 붙습니다. 글자 크기와 자리는 최종이 되어도 바뀌지 않습니다.
 - **아래 막대**: 지금 무엇이 이 Mac 밖으로 나가는지 한 문장과 듣는 장치.
 - 준비·오류 안내는 있을 때만 툴바 아래에 뜹니다.
-- **자막 창**: 창 전체가 맑은 Liquid Glass 한 장이라 뒤의 바탕 화면이 비쳐 보입니다. 옅은 어두운 흐림 층 위에 불투명한 흰 글자와 얇은 어두운 테를 써서 흰 문서·사진·어두운 화면 위에서도 읽힙니다(밝은/어두운 모양에서 같은 모양). 대비 높이기에서는 흐림 층이 진해지고 테두리가 생기며, 투명도 줄이기에서는 불투명한 바탕으로 바뀝니다.
+- **자막 창**: 지금 자막(번역 크게, 원문 작게) 위에 **이전 번역 한 줄**이 작게 남습니다. 말이 빨라 자막이 바로 바뀌어도 바로 앞 차례를 이어 읽을 수 있습니다.
+  - 이전 번역 줄은 말한 쪽과 번역만 한 줄로 쓰고, 넘치면 끝을 줄임표로 줄입니다. 전체 문장은 마우스를 올리면 도움말로, VoiceOver로는 "이전 번역, 영어 → 한국어, …"로 읽힙니다. 오른쪽 클릭으로 복사할 수 있습니다.
+  - 최종 원문의 번역이 끝난 차례만 남깁니다. 인식 중인 줄, "번역 중…"·실패 문구는 남기지 않습니다. 같은 발화의 중간 결과·번역 갱신·교정은 새 차례로 보지 않습니다. 교정이 적용되면 이전 번역 줄도 교정 뒤 번역으로 바뀝니다.
+  - 앞 차례의 번역이 아직 끝나지 않았는데 다음 차례가 시작되면(Live 번역이 들어오는 중 등) 앞 차례도 지금 자막 위에 크게(보조색, 번역만) 남고, 번역이 끝나면 이전 번역 줄로 올라갑니다.
+  - 이전 번역 줄은 메모리의 자막에서만 고르고 따로 저장하지 않습니다. 자막을 지우면(⇧⌘⌫) 함께 사라집니다.
+  - 창 전체가 맑은 Liquid Glass 한 장이라 뒤의 바탕 화면이 비쳐 보입니다. 옅은 어두운 흐림 층 위에 불투명한 흰 글자와 얇은 어두운 테를 써서 흰 문서·사진·어두운 화면 위에서도 읽힙니다(밝은/어두운 모양에서 같은 모양). 대비 높이기에서는 흐림 층이 진해지고 테두리가 생기며, 투명도 줄이기에서는 불투명한 바탕으로 바뀝니다.
 - 밝은 모양과 어두운 모양 모두 글자 대비가 4.5:1 이상입니다. 자막 창은 순백 바탕 위에서도 흰 글자 4.5:1 이상, 작은 보조색 글자는 글자 테를 포함해 4.5:1 이상이고, 대비 높이기에서는 테 없이 모두 4.5:1 이상입니다(계산과 실측은 [docs/UI-REVIEW.md](docs/UI-REVIEW.md) §3.7).
 
 ![메인 창 (격리 데모, 밝은 모양)](docs/ui/main-light.png)
 
-![항상 위 자막 창 (격리 데모, 흰 문서·색·검은 배경 창 위)](docs/ui/overlay-clear-light.png)
+![항상 위 자막 창 (격리 데모, 흰 문서·색·검은 배경 창 위): 위쪽 작은 한 줄이 이전 번역](docs/ui/overlay-clear-light.png)
 
 ---
 
@@ -193,7 +198,7 @@ macOS 27 디자인 체계(UI Kit, HIG, Liquid Glass)에 맞춰 모든 창이 같
 Package.swift (루트, macOS 26)
 ├─ Packages/LocalKit      ── 로컬 워커: LocalRecognizer, LocalModels, MacTranslator (whisper.cpp XCFramework)
 ├─ Packages/GeminiBridge  ── 클라우드 워커: LiveInterpreter, WordDecision, GeminiEndpoint
-├─ Sources/MaruCore       ── 범위·자막 저장소·버전 번역·사전 매칭·세대 펜싱 교정·세션·Keychain (UI 비의존, 테스트 가능)
+├─ Sources/MaruCore       ── 범위·자막 저장소·버전 번역·사전 매칭·세대 펜싱 교정·세션·자막 창 이전 번역 고르기·Keychain (UI 비의존, 테스트 가능)
 ├─ Sources/MaruCapture    ── CoreAudio 장치 목록/경로/변경 감지, AVAudioEngine 캡처 → 16 kHz 모노 Float32 100 ms
 ├─ Sources/MaruEngines    ── LocalKit/GeminiBridge ↔ MaruCore 어댑터 (전송 직전 게이트 확인)
 └─ Sources/Maru           ── SwiftUI 앱: 메인 창, 항상 위 자막 창, 메뉴 막대, 설정, --self-check, 격리 화면 데모(--ui-demo)
@@ -207,13 +212,13 @@ Package.swift (루트, macOS 26)
 
 ```sh
 scripts/test.sh                                   # 전체 (CLT 환경에서 Swift Testing 매크로 플러그인 자동 지정)
-scripts/test.sh --filter MaruCoreTests            # 코어 55개
-scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모 35개
+scripts/test.sh --filter MaruCoreTests            # 코어 66개
+scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모 41개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
-`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 맑은 유리 자막 창을 적용한 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 35개, 통합 13개, 코어 55개를 모두 통과했습니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다.
 
 | 스위트 | 내용 |
 |---|---|
@@ -246,7 +251,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 |---|---|---|
 | 루트 SwiftPM 빌드 (CLT만, Swift 6.4.2) | **실제** | `swift build`, `scripts/package.sh` |
 | 서명된 `.app` 실행 (ad-hoc + Hardened Runtime + whisper.framework 내장) | **실제** | `package.sh`가 서명 뒤 깨끗한 환경에서 번들 `--self-check`를 실행합니다(실패하면 중단). 라이브러리 검증 예외를 뺀 사본은 dyld 134로 실패하는 것을 확인했습니다. |
-| 화면 (메인, 항상 위 자막 창, 메뉴 막대 창, 설정, 준비·오류 안내) | **실제 렌더링 + 합성 자막** | macOS 27 재설계. 별도 번들 식별자로 띄운 격리 데모(`--ui-demo`)를 활성 창으로 캡처했습니다. 밝은/어두운 모양, 520–1320pt 폭, 대기/통역 중, 자막 창(맑은 유리)은 데모가 띄운 흰 문서·색·어두운 배경 창 위에서 데모 창만 겹쳐 찍었고(ScreenCaptureKit, 다른 앱·바탕 화면 제외), 대비 높이기·투명도 줄이기(데모 프로세스 환경 값)도 찍었습니다([docs/UI-REVIEW.md](docs/UI-REVIEW.md), `docs/ui/`). 키보드 단축키·통역 옵션 메뉴·팝오버는 데모에 키 입력과 접근성 동작을 보내 확인했고, 접근성 이름은 접근성 트리로 확인했습니다. 실행 파일 sdk 27.2 기록을 확인했습니다. 자막 내용은 실제 인식 결과가 아닙니다. VoiceOver로 실제로 읽어 보는 것과 시스템 전체 투명도 줄이기·대비 높이기는 하지 않았습니다. |
+| 화면 (메인, 항상 위 자막 창, 메뉴 막대 창, 설정, 준비·오류 안내) | **실제 렌더링 + 합성 자막** | macOS 27 재설계. 별도 번들 식별자로 띄운 격리 데모(`--ui-demo`)를 활성 창으로 캡처했습니다. 밝은/어두운 모양, 520–1320pt 폭, 대기/통역 중, 자막 창(맑은 유리)은 데모가 띄운 흰 문서·색·어두운 배경 창 위에서 데모 창만 겹쳐 찍었고(ScreenCaptureKit, 다른 앱·바탕 화면 제외), 대비 높이기·투명도 줄이기(데모 프로세스 환경 값)도 찍었습니다([docs/UI-REVIEW.md](docs/UI-REVIEW.md), `docs/ui/`). 자막 창 이전 번역 줄은 빠른 차례 표본(`--demo-rapid-turns`)·긴 자막·최소 크기·합성 통역에서 찍었고, 고르는 규칙은 세션 경로를 거친 빠른 영/한 차례 테스트로 확인했습니다. 키보드 단축키·통역 옵션 메뉴·팝오버는 데모에 키 입력과 접근성 동작을 보내 확인했고, 접근성 이름은 접근성 트리로 확인했습니다. 실행 파일 sdk 27.2 기록을 확인했습니다. 자막 내용은 실제 인식 결과가 아닙니다. VoiceOver로 실제로 읽어 보는 것과 시스템 전체 투명도 줄이기·대비 높이기는 하지 않았습니다. |
 | 언어 팩 상태 (고품질 설치됨 / 저지연 내려받기 필요) | **실제** | 이 M6에서 `--self-check`, 다운로드 배너 없음 |
 | Apple 번역 영↔한, 교정 후 재번역 | **실제** | `RealLocalTests` |
 | Whisper large-v3-turbo 인식 → 자막 → 번역 | **실제 (합성 음성)** | `RealLocalTests` (`MARU_REAL_LOCAL=1`), AVSpeechSynthesizer 음성을 메모리에서만 사용 |

@@ -55,6 +55,7 @@ struct LaunchOptions: Equatable, Sendable {
             demo.missing = Set(m.split(separator: ",").compactMap { DemoOptions.Missing(rawValue: String($0)) })
         }
         demo.samples = !args.contains("--demo-empty")
+        demo.rapidTurns = args.contains("--demo-rapid-turns")
         demo.autoStart = args.contains("--demo-running")
         demo.hasKey = !args.contains("--demo-no-key")
         demo.openOverlay = args.contains("--demo-overlay")
@@ -95,6 +96,8 @@ struct DemoOptions: Equatable, Sendable {
     var missing: Set<Missing> = []
     /// 시작할 때 표본 자막을 넣을지 (`--demo-empty` 이면 빈 화면. `--demo-running` 이면 넣지 않음).
     var samples = true
+    /// 표본 대신 빠르게 주고받는 순간의 표본을 넣을지 (`--demo-rapid-turns`. 자막 창의 이전 번역 줄 검수용).
+    var rapidTurns = false
     /// 시작하자마자 합성 엔진으로 통역을 시작할지.
     var autoStart = false
     /// 키가 있는 것으로 볼지 (Keychain 은 읽지 않음).

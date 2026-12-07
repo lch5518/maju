@@ -209,30 +209,9 @@ enum SampleCaptions {
     static func load(into store: CaptionStore) -> Set<UUID> {
         let lines = DemoScript.lines
         var ids: Set<UUID> = []
-        func final(_ line: DemoLine) -> UUID {
-            let id = UUID()
-            let last = line.steps[line.steps.count - 1]
-            store.apply(.init(id: id, source: last.source, language: line.language, isFinal: true),
-                        engine: .local, fixedLanguage: nil)
-            store.applyTranslation(id: id, revision: 1, text: last.translation)
-            ids.insert(id)
-            return id
-        }
-        _ = final(lines[0])
-
-        let corrected = final(lines[1])
-        let original = lines[1].steps[lines[1].steps.count - 1]
-        let groups = DictionaryMatcher.groups(in: original.source, entries: DemoScript.dictionary)
-        let applied = DictionaryMatcher.applying(groups.map { ($0, "Kubernetes") }, to: original.source)
-        store.applyCorrection(id: corrected, expectedRevision: 1, source: applied.source, segments: applied.segments,
-                              records: applied.corrections.map {
-                                  CorrectionRecord(id: $0.id, original: $0.original, replacement: $0.replacement,
-                                                   occurrences: $0.occurrences,
-                                                   translationBefore: original.translation,
-                                                   translationAfter: DemoScript.corrected.translation)
-                              }, translation: DemoScript.corrected.translation)
-
-        _ = final(lines[2])
+        ids.insert(final(lines[0], into: store))
+        ids.insert(corrected(into: store))
+        ids.insert(final(lines[2], into: store))
 
         let interim = UUID()
         let step = lines[3].steps[1]
@@ -241,5 +220,59 @@ enum SampleCaptions {
         store.applyTranslation(id: interim, revision: 1, text: step.translation)
         ids.insert(interim)
         return ids
+    }
+
+    /// 빠르게 주고받는 순간의 표본 (`--demo-rapid-turns`, 메모리에만 넣음).
+    /// 번역이 끝난 영어 차례 → 교정된 한국어 차례 → 번역이 아직 들어오는 영어 차례(최종 전) → 번역을 기다리는 긴 한국어 인식 중.
+    /// 자막 창에는 위쪽 한 줄에 교정된 한국어 차례의 번역이 남고, 그 아래 영어 차례(보조색)와 지금 한국어 차례가 크게 보입니다.
+    @MainActor
+    @discardableResult
+    static func loadRapidTurns(into store: CaptionStore) -> Set<UUID> {
+        let lines = DemoScript.lines
+        var ids: Set<UUID> = []
+        ids.insert(final(lines[0], into: store))
+        ids.insert(corrected(into: store))
+
+        let streaming = UUID()
+        let question = lines[2].steps[1]
+        store.apply(.init(id: streaming, source: question.source, language: lines[2].language, isFinal: false),
+                    engine: .local, fixedLanguage: nil)
+        store.applyTranslation(id: streaming, revision: 1, text: question.translation)
+        ids.insert(streaming)
+
+        let pending = UUID()
+        store.apply(.init(id: pending, source: lines[3].steps[2].source, language: lines[3].language, isFinal: false),
+                    engine: .local, fixedLanguage: nil)
+        ids.insert(pending)
+        return ids
+    }
+
+    /// 대본 한 줄의 마지막 단계를 최종 원문과 그 번역으로 넣습니다.
+    @MainActor
+    private static func final(_ line: DemoLine, into store: CaptionStore) -> UUID {
+        let id = UUID()
+        let last = line.steps[line.steps.count - 1]
+        store.apply(.init(id: id, source: last.source, language: line.language, isFinal: true),
+                    engine: .local, fixedLanguage: nil)
+        store.applyTranslation(id: id, revision: 1, text: last.translation)
+        return id
+    }
+
+    /// 대본 둘째 줄(한국어)을 최종으로 넣고 사전 교정(쿠버네티스 → Kubernetes)과 재번역을 적용합니다.
+    @MainActor
+    private static func corrected(into store: CaptionStore) -> UUID {
+        let line = DemoScript.lines[1]
+        let id = final(line, into: store)
+        let original = line.steps[line.steps.count - 1]
+        let groups = DictionaryMatcher.groups(in: original.source, entries: DemoScript.dictionary)
+        let applied = DictionaryMatcher.applying(groups.map { ($0, "Kubernetes") }, to: original.source)
+        store.applyCorrection(id: id, expectedRevision: 1, source: applied.source, segments: applied.segments,
+                              records: applied.corrections.map {
+                                  CorrectionRecord(id: $0.id, original: $0.original, replacement: $0.replacement,
+                                                   occurrences: $0.occurrences,
+                                                   translationBefore: original.translation,
+                                                   translationAfter: DemoScript.corrected.translation)
+                              }, translation: DemoScript.corrected.translation)
+        return id
     }
 }

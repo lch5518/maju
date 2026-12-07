@@ -3,9 +3,9 @@
 macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 마루의 네 화면(메인 창, 항상 위 자막 창, 메뉴 막대 창, 설정)을 하나의 컴포넌트 어휘로 다시 만들었습니다.
 이 문서에는 바꾼 이유와 설계, 실제로 확인한 것과 확인하지 못한 것을 적습니다.
 
-- 기준: `587a729`(이전 화면) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, 그 뒤 `5e18414` 에서 자막 창을 맑은 유리로 바꾼 커밋(§3.3, §3.7)
+- 기준: `587a729`(이전 화면) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, 그 뒤 `5e18414` 에서 자막 창을 맑은 유리로 바꾼 커밋(§3.3, §3.7), 그 뒤 `913a57f` 위에서 자막 창에 이전 번역 한 줄을 넣은 커밋(§3.3.1)
 - 환경: macOS 27.2, Swift 6.4.2(Command Line Tools), SDK 27.2, Retina 화면이라 스크린샷 2px = 1pt
-- 범위: `Sources/Maru`(SwiftUI 앱), `Tests/MaruUITests`, `scripts/`. MaruCore·MaruCapture·MaruEngines·LocalKit·GeminiBridge 는 바꾸지 않았습니다.
+- 범위: `Sources/Maru`(SwiftUI 앱), `Tests/MaruUITests`, `scripts/`. MaruCapture·MaruEngines·LocalKit·GeminiBridge 는 바꾸지 않았습니다. MaruCore 에는 이전 번역 줄을 고르는 순수 규칙(`OverlayCaptions`, §3.3.1) 하나만 더했고 저장소·세션 동작은 그대로입니다.
 - 스크린샷은 모두 격리 데모(`--ui-demo`)의 실제 창입니다. 합성 대본만 쓰고 실제 오디오와 사용자 설정은 쓰지 않습니다.
 
 ## 1. 무엇이 문제였고 무엇을 바꿨나
@@ -18,6 +18,7 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 | ①②③④ 번호가 이름·문구·주석에 겹쳐 나옴 | 화면에서 번호를 없애고 범위 이름만 씁니다(문서의 표에는 번호를 남김) |
 | 모든 자막이 같은 굵기의 큰 글자, 언어마다 파랑/초록 막대와 글자 | 말한 쪽("영어"/"한국어")을 왼쪽 여백 열에 두고 같은 쪽이 이어 말한 자막을 묶음. 번역 medium, 원문 보조색 regular. 색 막대·구분선 없음 |
 | 자막 창이 어두운 판과 자체 버튼으로 다른 화면처럼 보임 | 메인 창과 같은 조작·자막 글꼴. 창 전체가 **맑은 Liquid Glass 한 장**이라 바탕 화면이 비쳐 보이고, 흐림 층·불투명 밝은 글자·글자 테로 대비를 지킴(처음에는 불투명한 읽는 면이었음, §3.3) |
+| 자막 창에서 말이 빠르면 앞 차례 번역이 바로 사라짐. 이전 자막이 크게 남아 있었지만 지금 자막이 길어지면 스크롤 밖으로 밀려남 | 바로 앞 차례의 끝난 번역을 **위쪽 작은 한 줄로 고정**(스크롤 영역 밖), 지금 자막만 크게 (§3.3.1) |
 | 색을 직접 정한 hex 토큰 | 시스템 의미 색(라벨, 텍스트 바탕, 강조색, 링크색, 시스템 빨강·주황). 직접 정한 값은 보조 글자 하나 |
 
 장식 문구, 배지, 가짜 컨트롤은 넣지 않았습니다. 데모·표본 표시는 그 경우에만 보입니다.
@@ -73,9 +74,9 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 ```
 ╭───────────────────────────────────────────────────────────────╮  ← 창 전체가 맑은 유리(Glass.clear) 한 장
 │ ● 통역 중 (데모) · 자동 감지 · 완전 로컬        가 가 ⧉ [■ 통역 정지] │     바탕 화면이 판 전체로 비쳐 보임
+│ 영어  좋은 아침입니다. 오늘 와 주셔서 감사합니다.   (이전 번역 한 줄, 고정) │
 │                                                               │
-│ 좋은 아침입니다. 오늘 와 주셔서 감사합니다.        (이전 자막, 90% 흰색) │
-│ I uploaded a new Cubernetis cluster yesterday.   (최신, 흰색)  │
+│ I uploaded a new Cubernetis cluster yesterday.   (지금 자막, 흰색) │
 │ 한국어  어제 쿠버네티스 클러스터를 새로 올렸어요.                      │
 ╰───────────────────────────────────────────────────────────────╯
 ```
@@ -85,7 +86,28 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 - 글자 둘레에 **얇은 어두운 테**(검정 그림자 두 겹, 반경 1.2·2.5pt, `captionHalo`)를 둡니다. 손쉬운 사용 › 자막의 "가장자리" 스타일과 같은 방식으로, 흰 문서·사진처럼 밝고 복잡한 바탕에서도 획이 바탕과 섞이지 않습니다.
 - 조작 줄(상태 · 글자 작게/크게 · 메인 창 · 시작/정지)은 따로 유리 알약을 두지 않고 같은 판 위에 바로 놓습니다(유리 위에 유리를 겹치지 않음). 시작/정지는 이 창이 보통 비활성 창이라 시스템 강조 버튼이면 색이 빠지므로 같은 모양의 **채운 알약**(시스템 강조색/빨강을 18% 어둡게)을 그대로 씁니다.
 - **대비 높이기**(`colorSchemeContrast == .increased`): 흐림 층 62%, 보조색 94% 흰색, 판 둘레 1pt 테두리([overlay-clear-contrast](ui/overlay-clear-contrast.png)). **투명도 줄이기**: 유리·흐림 층·글자 테 없이 불투명한 텍스트 바탕, 시스템 글자색, 얇은 테두리([overlay-glass-reduced](ui/overlay-glass-reduced.png)) — 이전 읽는 면과 같은 색입니다.
-- 최근 자막 2개, 최신이 아래. 이전 자막은 번역만, 보조색. 넘치면 스크롤하고, 스크롤한 자막은 읽는 영역 안에서 잘려 조작 줄 아래로 넘어가지 않습니다([overlay-clear-large](ui/overlay-clear-large.png)). 교정 팝오버([interact-overlay-correction](ui/interact-overlay-correction.png)), 창 레벨 `.floating`, 처음 위치(화면 위 가운데), 배경 끌기, 최소 460×180, 단축키는 그대로입니다.
+- 위쪽에 이전 번역 한 줄(§3.3.1), 그 아래 지금 자막(번역 크게, 원문 작게). 지금 자막이 넘치면 스크롤하고, 스크롤한 자막은 읽는 영역 안에서 잘려 조작 줄·이전 번역 줄 아래로 넘어가지 않습니다([overlay-previous-large](ui/overlay-previous-large.png)). 교정 팝오버([interact-overlay-correction](ui/interact-overlay-correction.png)), 창 레벨 `.floating`, 처음 위치(화면 위 가운데), 배경 끌기, 최소 460×180, 단축키는 그대로입니다.
+
+#### 3.3.1 이전 번역 한 줄
+말이 빠르면 화자가 말을 마치자마자 자막이 다음 차례로 바뀌어 앞 번역을 놓쳤습니다. 이전 구성(최근 자막 2개를 같은 큰 글자로)에서는 앞 자막이 남아 있었지만, 기본 창(820×260)에서도 지금 자막이 두 줄을 넘거나 원문이 붙으면 따라가기 스크롤에 밀려 위로 사라졌습니다([before-previous-line-overlay](ui/before-previous-line-overlay.png)).
+```
+│ ● 통역 중 · 자동 감지 · 완전 로컬                   가 가 ⧉ [■ 통역 정지] │
+│ 한국어  I set up a new Kubernetes cluster yester…   ← 이전 번역: 16pt×배율, 보조색, 한 줄, 스크롤 밖에 고정
+│ 마이그레이션은 얼마나 걸렸나요?                     ← 번역이 아직 들어오는 앞 차례(있을 때만): 크게, 보조색, 번역만
+│ 번역 중…                                          ← 지금 자막: 30pt×배율
+│ 한국어  대략 두 시간 정도 걸렸는데, 데이터 확인까지 하면 세 시간이에요.  인식 중…
+```
+- **무엇을 남기나** (`OverlayCaptions.select`, MaruCore): 지금 자막(목록의 마지막)보다 앞선 자막 중 **최종 원문이고 그 원문 버전의 번역이 끝난**(`Caption.hasFinishedTranslation`) 가장 최근 자막입니다. 인식 중인 줄, "번역 중…", 실패 문구, 교정 뒤 재번역을 기다리는 줄은 남기지 않습니다. 교정 확인 중인 줄은 이미 끝난 번역이 있어 남깁니다.
+- **차례는 자막 ID 로 셉니다.** 같은 발화의 중간 결과, 번역 갱신, 최종, 교정 적용, Live 의 늦은 재전송은 같은 ID 라 새 차례가 아닙니다. 지금 자막이 인식 중이거나 번역을 기다려도 이전 번역 줄은 그대로입니다. 남긴 자막이 교정되면 같은 줄에서 교정 뒤 번역으로 바뀝니다.
+- **실제 발화 흐름을 따라 고른 규칙**:
+  - 로컬(LocalKit): 한 번에 발화 하나만 열립니다. 앞 발화의 최종이 나온 뒤에야 다음 발화의 중간 결과가 나오고(창 디코드가 끝날 때까지 중간 결과를 건너뜀), 번역은 그 뒤 Apple 번역으로 따로 끝납니다. 그래서 다음 차례가 시작될 때 앞 차례는 "최종 + 번역 대기"일 수 있고, 이때는 끝난 그 앞 차례를 남겼다가 번역이 끝나면 바로 앞 차례로 넘깁니다.
+  - Live(GeminiBridge `TurnLedger`): 앞 차례의 번역이 들어오는 동안(또는 번역 완료 뒤 0.7초 최종 대기 동안) 다음 사람의 말이 새 줄로 열립니다. 새 줄의 번역은 앞 차례 응답이 끝난 뒤에야 옵니다. 그래서 끝나지 않은 앞 차례는 지금 자막 위에 크게(보조색, 번역만, 이전 구성과 같은 모양) 남겨 들어오는 번역을 계속 읽을 수 있게 하고, 최종이 되면 이전 번역 줄로 올립니다. 크게 보이는 자막은 최대 2개입니다.
+  - 그 결과 이전 번역 줄은 새 차례가 오거나 앞 차례의 번역이 끝날 때만 **앞으로** 바뀝니다. 번역이 늦게 끝난 더 오래된 자막으로 되돌아가지 않습니다. 예외는 최종이 아닌 지금 자막이 철회(빈 최종, 잡음)된 경우로, 그 앞 자막이 다시 지금 자막이 되고 이전 번역 줄도 한 칸 앞으로 돌아갑니다.
+- **크기와 색**: 16pt × 자막 창 배율(최소 13pt, 지금 번역의 0.6배 이하), 말한 쪽은 그 0.82배 semibold. 글자색은 원문과 같은 보조색(맑은 유리 90% 흰색 + 글자 테, 대비 높이기 94%, 투명도 줄이기 시스템 보조 글자)이라 §3.7 의 "원문" 대비가 그대로 적용됩니다.
+- **한 줄**: 넘치면 끝을 줄임표로 줄이고 줄바꿈하지 않습니다(최소 폭 460pt, 배율 2.0 에서도 한 줄. `OverlayPreviousLineTests`). 이 줄은 스크롤 영역 밖에 있어 지금 자막이 줄바꿈되거나 스크롤되어도 가려지지 않습니다.
+- **접근성**: 정적 텍스트 하나로 "이전 번역, 한국어 → 영어, (전체 번역), 사전 교정 N건"을 읽습니다(잘린 부분 포함). 조작 줄 다음, 지금 자막 앞 순서입니다. 마우스를 올리면 전체 번역이 도움말로 뜨고, 오른쪽 클릭으로 번역을 복사합니다.
+- **저장하지 않음**: 메모리의 자막 목록에서 그때그때 계산하고 따로 상태를 두지 않습니다. 자막 지우기(⇧⌘⌫)나 표본 지우기 뒤에는 남은 자막에서 다시 고르므로, 모두 지우면 이전 번역 줄도 사라집니다.
+- 메인 창과 메뉴 막대 창은 바꾸지 않았습니다(메인 창은 모든 자막이 목록으로 남음).
 
 ### 3.4 메뉴 막대 창
 macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → 방향 세그먼트 → 묶인 줄(처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 1개 → 메뉴 항목처럼 보이는 동작(메인 창 열기, 자막 창 보기/닫기 ⇧⌘K, 설정… ⌘,, 마루 종료 ⌘Q). 마우스를 올리면 강조되고 키보드 초점을 받습니다.
@@ -128,7 +150,7 @@ macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → 방�
 | 글자 (순백 바탕 위) | 기본: 흐림 층 48% (판 바탕 휘도 0.18) | 대비 높이기: 62% (휘도 0.10) |
 |---|---|---|
 | 번역·상태(흰색) | 테 없이 4.6:1, 테 포함 6.6:1 | 테 없이 7.2:1 |
-| 원문·이전 자막(90% / 94% 흰색) | 테 없이 3.4–3.6:1, 테 포함 5.5–7.5:1 | 테 없이 5.5–6.1:1 |
+| 원문·이전 자막·이전 번역 줄(90% / 94% 흰색) | 테 없이 3.4–3.6:1, 테 포함 5.5–7.5:1 | 테 없이 5.5–6.1:1 |
 | 인식 중…·교정(밝은 파랑) | 테 포함 5.6:1 | 테 없이 7.0:1 |
 
 어두운 바탕·색 그라데이션 위에서는 판 바탕이 더 어두워 대비가 더 높습니다(데모 배경의 색 칸 휘도 0.04–0.14, 검은 칸 0.03). 순백 배경에서 맑은 유리와 검정 48% 층을 함께 적용한 번역문은 4.6:1이었고, 작은 원문은 글자 테를 포함해 5.5:1 이상이었습니다. 대비 높이기에서는 원문과 번역문 모두 테를 제외하고도 5.5:1 이상이었습니다. 실패 문구(밝은 빨강)는 번역 크기(21pt 이상)라 큰 글자 기준이고 경고 기호가 함께 붙습니다. 유리를 뺀 흐림 층만의 계산값(순백 위 흰 글자 3.7:1, 대비 높이기 원문 5.4:1)은 `ClearGlassTests` 가 지킵니다.
@@ -162,7 +184,10 @@ Translate 화면과 Grain 기록 화면(같은 앱의 다른 화면)은 이 작�
 - `scripts/package.sh` 결과: `xcrun vtool -show-build dist/Maru.app/Contents/MacOS/Maru` → **minos 26.0, sdk 27.2**, codesign `Runtime Version=27.2.0`, 깨끗한 환경 `--self-check` 통과.
 
 ### 5.2 테스트
-맑은 유리 자막 창을 병합한 뒤 GPT 검수에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 UI 35개, 통합 13개, 코어 55개의 통과를 확인했습니다. UI 검증 항목에는 맑은 유리 위 글자색의 불투명도, 흰 배경 대비 및 다음 항목이 포함됩니다. ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위의 전송 설명이 서로 다름, 좁은 창 방향 이름 셋이 서로 다름, 시작/정지 이름이 모든 창에서 같음, 접근성·활성화 검수 인자는 `--ui-demo` 와 함께일 때만.
+자막 창 이전 번역 줄을 넣은 뒤 `MARU_REAL_LOCAL=1 scripts/test.sh`로 UI 41개, 통합 13개, 코어 66개가 통과했습니다(맑은 유리 병합 때 GPT 검수에서 확인한 UI 35개, 코어 55개에 이전 번역 줄 테스트 UI 6개, 코어 11개를 더함).
+- 이전 번역 줄(코어 `OverlayCaptionsTests`·`OverlayCaptionsSessionTests`): 빠른 영/한 차례에서 지금 자막이 인식 중·번역 대기여도 앞 차례가 남음, 중간 결과·번역 갱신·최종·교정·같은 최종 중복은 새 차례가 아님, 남긴 자막의 교정은 같은 줄에서 바뀜, 실패·빈 번역·중간 번역만 있는 최종은 남기지 않음, 늦게 끝난 오래된 번역으로 되돌아가지 않음, Live 겹침(번역이 들어오는 앞 차례는 크게 남고 최종이 되면 올라감, 최종 뒤 늦은 재전송은 새 차례 아님), 철회, 지우기. 세션 경로 테스트는 실제 `InterpreterSession` 이벤트 처리·번역 예약을 거쳐 로컬(번역 하나를 붙잡아 둔 채)과 Live 겹침을 재현하고, 이전 번역 줄이 바뀐 순서가 `[없음, A, C]` 인지 확인합니다.
+- 이전 번역 줄(UI `OverlayPreviousLineTests`): 말한 쪽·번역·VoiceOver 문장(교정 건수 포함), 표본과 빠른 차례 표본에서 고른 줄, 글자 크기 범위, **좁은 폭(260·432pt)의 아주 긴 번역도 짧은 번역과 같은 한 줄 높이**(`lineLimit(1)`을 빼면 실패하는 것을 확인), `--demo-rapid-turns` 는 `--ui-demo` 와 함께일 때만이고 표본 지우기로 모두 지워짐.
+- 그 밖의 UI 항목: 맑은 유리 위 글자색의 불투명도, 흰 배경 대비, ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위의 전송 설명이 서로 다름, 좁은 창 방향 이름 셋이 서로 다름, 시작/정지 이름이 모든 창에서 같음, 접근성·활성화 검수 인자는 `--ui-demo` 와 함께일 때만.
 
 ### 5.3 상호작용 (`scripts/ui-interact.sh`)
 데모 프로세스에만 키 입력(`scripts/ui-keys.swift`, `CGEvent.postToPid`)과 접근성 동작(`scripts/ui-ax.swift`)을 보내고, 상태는 접근성 트리에서 읽었습니다.
@@ -196,18 +221,22 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 빈 화면 520×560 | [empty-light-compact](ui/empty-light-compact.png) | 시스템 빈 화면, 최소 폭에서도 시작/정지와 세 방향 |
 | 넓은 창 1320×760, ③ 통역 중 | [wide-light-running](ui/wide-light-running.png) | 읽기 열 가운데, 아래 막대가 같은 열, 빨간 "통역 정지", 입력 레벨 |
 | 준비·오류 안내 | [notices-light](ui/notices-light.png) | 유리 안내 줄(빨강·주황 기호), 데모라 내려받기 꺼짐, 유리 "최신 자막으로" |
-| 자막 창, 배경 위, 통역 중 (밝은 모양) | [overlay-clear-light](ui/overlay-clear-light.png) | 흰 문서·색 그라데이션·검은 배경이 판 전체로 비침, 흰 번역·90% 흰 원문과 테, 빨간 정지 알약 |
-| 자막 창, 어두운 모양, 대기 | [overlay-clear-dark](ui/overlay-clear-dark.png) | 맑은 유리는 모양에 따라 바뀌지 않음, 인식 중 번역(보조색)과 밝은 파랑 "인식 중…" |
-| 자막 창, 대비 높이기 | [overlay-clear-contrast](ui/overlay-clear-contrast.png) | 흐림 층 62%, 판 테두리, 바탕은 여전히 비침 |
-| 자막 창, 투명도 줄이기 | [overlay-glass-reduced](ui/overlay-glass-reduced.png) | 유리 없이 불투명 텍스트 바탕 + 시스템 글자색 + 테두리 |
-| 자막 창 560×230, 글자 1.5배, 통역 중 | [overlay-clear-large](ui/overlay-clear-large.png) | 긴 자막은 스크롤, 스크롤한 글자가 조작 줄 아래로 넘어가지 않음 |
+| 자막 창, 배경 위, 통역 중 (밝은 모양) | [overlay-clear-light](ui/overlay-clear-light.png) | 흰 문서·색 그라데이션·검은 배경이 판 전체로 비침, 위쪽 이전 번역 한 줄, 흰 번역·90% 흰 원문과 테, 빨간 정지 알약 |
+| 자막 창, 어두운 모양, 대기 | [overlay-clear-dark](ui/overlay-clear-dark.png) | 맑은 유리는 모양에 따라 바뀌지 않음, 이전 번역 줄(마지막 최종), 인식 중 번역(보조색)과 밝은 파랑 "인식 중…" |
+| 자막 창, 대비 높이기 | [overlay-clear-contrast](ui/overlay-clear-contrast.png) | 흐림 층 62%, 판 테두리, 바탕은 여전히 비침, 이전 번역 줄 94% 흰색 |
+| 자막 창, 투명도 줄이기 | [overlay-glass-reduced](ui/overlay-glass-reduced.png) | 유리 없이 불투명 텍스트 바탕 + 시스템 글자색 + 테두리, 이전 번역 줄은 시스템 보조 글자 |
+| 자막 창 560×230, 글자 1.5배, 통역 중 | [overlay-clear-large](ui/overlay-clear-large.png) | 이전 번역 줄이 한 줄로 줄어 고정, 지금 자막은 번역 대기("번역 중…") + 인식 중 원문 |
+| 자막 창 560×230, 글자 1.5배, 긴 지금 자막 | [overlay-previous-large](ui/overlay-previous-large.png) | 지금 번역이 두 줄로 줄바꿈되고 원문까지 넘쳐 스크롤되어도 이전 번역 줄은 그대로 보임 |
+| 자막 창, 빠른 차례 표본 (`--demo-rapid-turns`) | [overlay-rapid-turns](ui/overlay-rapid-turns.png) | 이전 번역 줄 = 교정된 한국어 차례(교정 뒤 번역), 번역이 아직 들어오는 영어 차례(크게, 보조색), 번역 대기 중인 긴 한국어 인식 중 |
+| 자막 창 최소 460×180, 글자 1.2배, 빠른 차례, 어두운 모양 | [overlay-rapid-narrow](ui/overlay-rapid-narrow.png) | 이전 번역 줄은 줄임표로 한 줄, 지금 자막의 긴 원문은 줄바꿈 |
+| 이전 번역 줄 전 자막 창 | [before-previous-line-overlay](ui/before-previous-line-overlay.png) | 최근 자막 2개를 같은 큰 글자로 (`913a57f`) |
 | 자막 창 교정 팝오버 | [interact-overlay-correction](ui/interact-overlay-correction.png) | 교정 단어 밑줄·"교정 1건"(접근성 누르기) → 교정 전/후 팝오버 |
 | 이 변경 전 자막 창 | [before-clear-overlay](ui/before-clear-overlay.png) | 유리 알약 + 불투명 읽는 면 (`5e18414`) |
 | 메뉴 막대 창 밝은/어두운 | [menu-light](ui/menu-light.png), [menu-dark](ui/menu-dark.png) | 줄 모양 그룹(처리 엔진 팝업, 교정 스위치, 마이크 팝업), 한 문장, 메뉴식 동작 |
 | 설정 › 일반 | [settings-light](ui/settings-light.png) | 그룹 폼, 방향 세그먼트, 처리 엔진 팝업, 교정 스위치, 범위 줄 + ⓘ |
 | 상호작용 | [interact-*](ui/interact-keyboard-running.png) | 5.3 표 |
 
-찍은 빌드: 자막 창(`overlay-clear-*`, `overlay-glass-reduced`, `interact-overlay-correction`)은 맑은 유리 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
+찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
 ### 5.5 격리 방법
 - `--ui-demo`: 합성 대본·입력·번역·Decision 만 씁니다. 설정은 메모리 전용, Keychain·마이크·모델·네트워크를 쓰지 않고 메뉴 막대 아이콘을 넣지 않습니다.
@@ -220,7 +249,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 ### 5.6 다시 찍는 방법
 ```sh
 scripts/package.sh                                        # dist/Maru.app (sdk 27.2 확인 포함)
-MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 21개 (자막 창만: … overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced)
+MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 24개 (자막 창만: … overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-rapid-narrow)
 MARU_DEMO_FROM=dist/Maru.app scripts/ui-interact.sh /tmp/maru-interact  # 키보드·메뉴·팝오버·접근성 트리
 ```
 화면이 잠기거나 잠자기에 들면 창이 그려지지 않아 캡처가 비거나 비활성 모양이 됩니다. 이 작업 중 실제로 그렇게 되어 어두운 모양 메인 창, 설정 › 개인정보(어두운 모양), 투명도 줄이기 메인 창은 최종 스크린샷을 문서에 넣지 못했습니다(장면은 `ui-shots.sh` 에 있음).

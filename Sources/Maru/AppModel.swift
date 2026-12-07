@@ -219,7 +219,9 @@ final class AppModel {
         Task { await refreshPacks() }
         // 합성 통역을 바로 시작하는 데모는 빈 화면에서 시작합니다 (같은 대본의 표본과 겹쳐 보이지 않도록).
         if options.sampleCaptions || (options.demo?.samples == true && options.demo?.autoStart != true) {
-            sampleCaptionIDs = SampleCaptions.load(into: session.store)
+            sampleCaptionIDs = options.demo?.rapidTurns == true
+                ? SampleCaptions.loadRapidTurns(into: session.store)
+                : SampleCaptions.load(into: session.store)
         }
         demoError = options.demo?.error
         prewarmIfLocal()

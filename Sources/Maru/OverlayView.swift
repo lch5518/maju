@@ -4,41 +4,52 @@ import SwiftUI
 /// 항상 위 자막 창. 창 전체가 맑은 Liquid Glass 한 장(`captionGlassSheet`)이라 바탕 화면이 비쳐 보입니다.
 /// - 위: 조작 줄(상태 · 글자 크기와 메인 창 · 시작/정지). 유리 위에 유리를 겹치지 않도록 조작은 유리 판 위에 바로 놓습니다.
 /// - 아래: 번역을 읽는 면. 따로 바탕을 깔지 않고 같은 유리 판 위에 불투명한 밝은 글자와 얇은 테로 씁니다.
-/// 최근 자막 2개, 최신이 아래. 이전 자막은 글자색만 보조색으로 바꾸고 흐리게 하지 않습니다.
+///   맨 위에 이전 번역 한 줄(작게, 보조색)을 고정하고, 그 아래 지금 자막을 크게 씁니다(`OverlayCaptions`).
+///   이전 번역 줄은 스크롤 영역 밖에 있어 지금 자막이 길어 줄바꿈되거나 스크롤되어도 가려지지 않습니다.
+///   앞 자막의 번역이 아직 끝나지 않았으면 그 자막도 지금 자막 위에 크게(보조색, 번역만) 남습니다.
 struct OverlayView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let recent = Array(model.session.store.captions.suffix(2))
+        let shown = OverlayCaptions.select(model.session.store.captions)
         let scale = model.overlayScale
         let tSize = CaptionMetrics.overlayTranslationSize(scale: scale)
         let sSize = CaptionMetrics.overlaySourceSize(scale: scale)
         VStack(alignment: .leading, spacing: 2) {
             OverlayControls()
             Group {
-                if recent.isEmpty {
+                if shown.active.isEmpty {
                     OverlayEmptyText(running: model.isRunning, scale: scale)
                 } else {
-                    // 최신 자막이 아래. 길어서 넘치면 위로 스크롤해 문장 전체를 볼 수 있고,
-                    // 올려 읽는 동안에는 새 자막이 와도 끌어내리지 않습니다.
-                    FollowingScrollView(shortContentAtBottom: true) {
-                        VStack(alignment: .leading, spacing: max(10, tSize * 0.4)) {
-                            ForEach(recent) { caption in
-                                let isLatest = caption.id == recent.last?.id
-                                CaptionRow(caption: caption,
-                                           translationSize: tSize,
-                                           sourceSize: sSize,
-                                           speaker: .inline,
-                                           recedes: !isLatest,
-                                           showsSource: isLatest)
-                            }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let previous = shown.previous {
+                            PreviousTranslationLine(caption: previous,
+                                                    size: CaptionMetrics.overlayPreviousSize(scale: scale))
+                                .padding(.horizontal, 14)
+                                .padding(.top, 8)
+                                .layoutPriority(1)
                         }
-                        .captionHalo()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        // 최신 자막이 아래. 길어서 넘치면 위로 스크롤해 문장 전체를 볼 수 있고,
+                        // 올려 읽는 동안에는 새 자막이 와도 끌어내리지 않습니다.
+                        FollowingScrollView(shortContentAtBottom: true) {
+                            VStack(alignment: .leading, spacing: max(10, tSize * 0.4)) {
+                                ForEach(shown.active) { caption in
+                                    let isLatest = caption.id == shown.current?.id
+                                    CaptionRow(caption: caption,
+                                               translationSize: tSize,
+                                               sourceSize: sSize,
+                                               speaker: .inline,
+                                               recedes: !isLatest,
+                                               showsSource: isLatest)
+                                }
+                            }
+                            .captionHalo()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                        }
+                        .scrollIndicators(.automatic)
                     }
-                    .scrollIndicators(.automatic)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -54,6 +65,58 @@ struct OverlayView: View {
         .onDisappear { model.overlayOpen = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("항상 위 자막 창")
+    }
+}
+
+/// 자막 창의 이전 번역 한 줄 (테스트 가능한 순수 값).
+struct PreviousTranslationPresentation: Equatable {
+    /// 말한 쪽: "영어" / "한국어"
+    let speaker: String
+    /// 끝난 번역 (교정이 적용되었으면 교정 뒤 번역).
+    let translation: String
+    let accessibilityLabel: String
+
+    init(_ c: Caption) {
+        speaker = Lang.displayName(c.sourceLanguage)
+        translation = c.translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        var parts = ["이전 번역", "\(speaker) → \(Lang.displayName(c.targetLanguage))", translation]
+        if c.correctionState == .applied, !c.corrections.isEmpty { parts.append("사전 교정 \(c.corrections.count)건") }
+        accessibilityLabel = parts.joined(separator: ", ")
+    }
+}
+
+/// 이전 번역 한 줄: 말한 쪽 + 번역. 작은 글자·보조색·한 줄(넘치면 끝을 줄임표로)이고 같은 테를 씁니다.
+/// 잘린 부분은 마우스를 올리면 도움말로, VoiceOver 로는 전체 문장으로 읽힙니다. 오른쪽 클릭으로 복사할 수 있습니다.
+struct PreviousTranslationLine: View {
+    let caption: Caption
+    let size: CGFloat
+    @Environment(\.captionInk) private var ink
+
+    var body: some View {
+        let p = PreviousTranslationPresentation(caption)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(p.speaker)
+                .font(.system(size: CaptionMetrics.labelSize(source: size), weight: .semibold))
+                .fixedSize()
+            Text(p.translation)
+                .font(.system(size: size, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(ink.secondary)
+        .captionHalo()
+        .fixedSize(horizontal: false, vertical: true)
+        .help(p.translation)
+        .contextMenu {
+            Button("번역 복사") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(p.translation, forType: .string)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(p.accessibilityLabel)
     }
 }
 

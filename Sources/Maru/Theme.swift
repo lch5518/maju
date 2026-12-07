@@ -93,6 +93,8 @@ enum CaptionMetrics {
 
     static func overlayTranslationSize(scale: Double) -> CGFloat { (30 * CGFloat(scale)).rounded() }
     static func overlaySourceSize(scale: Double) -> CGFloat { max(13, (15 * CGFloat(scale)).rounded()) }
+    /// 자막 창 위쪽의 이전 번역 한 줄. 지금 번역의 절반 남짓이고 원문보다 조금 큽니다.
+    static func overlayPreviousSize(scale: Double) -> CGFloat { max(13, (16 * CGFloat(scale)).rounded()) }
 }
 
 /// 입력 레벨 미터 (저장하지 않음).
