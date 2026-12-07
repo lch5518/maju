@@ -89,6 +89,7 @@ private struct OverlayControls: View {
                 .glassSurface(in: Capsule())
                 .help(ScopeText.line(model.scope))
                 .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isStaticText)
                 .accessibilityLabel("\(SessionStatus.title(s.phase, demo: model.isDemo)), 방향 \(s.direction.label), 네트워크 범위 \(ScopeText.line(model.scope))")
 
                 Spacer(minLength: 4)

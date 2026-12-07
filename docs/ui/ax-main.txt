@@ -1,0 +1,49 @@
+AXWindow "자막"
+  AXGroup ""
+    AXGroup "항상 위 자막 창"
+      AXUnknown "대기, 방향 자동 감지, 네트워크 범위 완전 로컬: 음성과 텍스트 모두 이 Mac에서 처리 · 아무것도 전송하지 않음"
+      AXButton "자막 창 글자 작게 (⌥⌘−)"
+      AXButton "자막 창 글자 크게 (⌥⌘+)"
+      AXButton "메인 창 보기"
+      AXButton "통역 시작"
+      AXScrollArea ""
+        AXGroup "한국어 → 영어, It took about two hours, three including the data check."
+          AXStaticText "" = It took about two hours, three including the data check.
+            AXStaticText "" = It took about two hours, three including the data check.
+        AXGroup "영어 → 한국어, 생각보다 빠르네요."
+          AXStaticText "" = 생각보다 빠르네요.
+            AXStaticText "" = 생각보다 빠르네요.
+          AXStaticText "" = That's faster than I expected.
+AXWindow "마루 통역 – 대기"
+  AXGroup ""
+      AXStaticText "" = 화면 미리보기 · 합성 자막 · 마이크 꺼짐
+    AXScrollArea ""
+      AXOpaqueProviderGroup ""
+        AXGroup "한국어 → 영어, I uploaded a new Cubernetis cluster yesterday."
+          AXStaticText "" = I uploaded a new Cubernetis cluster yesterday.
+            AXStaticText "" = I uploaded a new Cubernetis cluster yesterday.
+          AXStaticText "" = 어제 쿠버네티스 클러스터를 새로 올렸어요.
+        AXGroup "한국어 → 영어, It took about two hours, three including the data check."
+          AXStaticText "" = It took about two hours, three including the data check.
+            AXStaticText "" = It took about two hours, three including the data check.
+          AXStaticText "" = 대략 두 시간 정도 걸렸는데, 데이터 확인까지 하면 세 시간이에요.
+        AXGroup "영어 → 한국어, 생각보다 빠르네요."
+          AXStaticText "" = 생각보다 빠르네요.
+            AXStaticText "" = 생각보다 빠르네요.
+          AXStaticText "" = That's faster than I expected.
+    AXStaticText "" = 네트워크 범위, 완전 로컬: 음성과 텍스트 모두 이 Mac에서 처리 · 아무것도 전송하지 않음
+    AXButton "네 가지 네트워크 범위 비교"
+    AXStaticText "마이크, 데모 입력 (마이크 사용 안 함)"
+  AXToolbar ""
+      AXRadioGroup "통역 방향"
+        AXRadioButton "자동 감지" = 1
+        AXRadioButton "영어 → 한국어" = 0
+        AXRadioButton "한국어 → 영어" = 0
+    AXButton "통역 시작"
+      AXCheckBox "항상 위 자막 창" = 1
+      AXMenuButton "통역 옵션"
+  AXButton ""
+  AXButton ""
+  AXButton ""
+  AXStaticText "" = 마루 통역
+  AXStaticText "" = 대기
