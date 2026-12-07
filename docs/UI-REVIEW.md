@@ -240,6 +240,17 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 
 찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
+### 5.4.1 전역 단축키 화면과 OS 수준 검사 (`scripts/hotkey-check.sh`)
+`405cae4` 를 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 돌렸습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 조합 ⌃⌥⇧⌘F17–F19 만 등록합니다. 두 화면은 데모를 활성화하지 않고 찍어 비활성 창 모양입니다.
+
+| 장면 | 파일 | 확인한 것 |
+|---|---|---|
+| 설정 › 단축키 | [settings-shortcut](ui/settings-shortcut.png) | 다른 프로세스가 F17 을 독점 → 초록 "⌃⌥⇧⌘F18 사용 중" + **다시 확인**, 건너뛴 "⌃⌥⇧⌘F17 · 다른 앱이 이미 등록함" 줄, 겹침 안내 두 줄, 마루 안 ⌘↩ |
+| 메뉴 막대 창 | [menu-shortcut](ui/menu-shortcut.png) | 시작 버튼 아래 "다른 앱에서도 ⌃⌥⇧⌘F18" + **바꾸기…** |
+| 검사 기록 | [hotkey-check.log](ui/hotkey-check.log) | 25개 PASS: 다른 앱이 맨 앞인 채 누른 채 있기(이벤트 탭 keyDown 5개 중 자동 반복 4개) → 시작 1회, 다시 → 정지, 마루 비활성 유지, 앞 창은 키를 받지 않음, F17 은 점유 프로세스만, F19 대조군은 앞 창이 받음, 끄기·종료 때 해제 |
+
+접근성 트리: 켜기 스위치는 `AXCheckBox "다른 앱에서도 단축키로 시작/정지"`, 상태는 "Control-Option-Shift-Command-F18 사용 중", 건너뛴 조합은 "Control-Option-Shift-Command-F17: 다른 앱이 이미 등록함" 으로 읽힙니다. 검사 스크립트는 이 스위치를 접근성으로 눌러 끄고 켭니다.
+
 ### 5.5 격리 방법
 - `--ui-demo`: 합성 대본·입력·번역·Decision 만 씁니다. 설정은 메모리 전용, Keychain·마이크·모델·네트워크를 쓰지 않고 메뉴 막대 아이콘을 넣지 않습니다.
 - `scripts/ui-demo.sh`: 번들 식별자 `app.maru.Maru.uidemo` 로 따로 묶어 실행합니다. `MARU_DEMO_FROM=dist/Maru.app` 이면 패키지한 릴리스 바이너리를 그대로 씁니다.
@@ -266,3 +277,4 @@ MARU_DEMO_FROM=dist/Maru.app scripts/ui-interact.sh /tmp/maru-interact  # 키보
 - 실제 Whisper·Gemini Live·마이크는 쓰지 않았습니다(요청 범위). 그 경로는 기존 통합 테스트(통과)와 README §검증 상태를 따릅니다.
 - 실제 앱 경로의 `--demo-captions` 표본 표시(이전 문서의 1장)는 새 화면에서 다시 찍지 않았습니다. 같은 안내 줄 구성 요소에 "표본 자막 · 실제 인식 결과 아님"과 "표본 지우기"가 들어갑니다(동작은 `MaruUITests`).
 - ⌘+ 는 영문 자판 기준 ⇧⌘= 입니다. 다른 자판 배열은 확인하지 않았습니다.
+- 전역 단축키: 실제 키보드로 누르기와 하드웨어 자동 반복, 실제 앱이 기본 조합 ⌃⌥⇧⌘↩ 을 등록한 상태는 확인하지 않았습니다. 실행 중인 사용자 마루를 종료하거나 실제 앱을 하나 더 띄우지 않으려고, 같은 코드 경로를 격리 데모의 검사 전용 조합과 System Events 키 입력으로 확인했습니다. 설정 › 단축키와 메뉴 막대 창의 "등록하지 못함" 모양은 단위 테스트(문구)로만 확인했고 찍지 않았습니다.

@@ -11,7 +11,8 @@
 #
 # 순서: ① 다른 프로세스가 F17 독점 등록 → 데모가 F17 을 건너뛰고 F18 등록 ② 앞 창이 활성인 채 F18 을 누른 채(keyDown 반복) 놓기 → 시작 1회
 #       ③ F18 한 번 → 정지 ④ F17 → 점유 프로세스만 받음
-#       ⑤ 대조군: F19(아무도 등록 안 함)를 같은 방식으로 누른 채 → 앞 창이 keyDown 을 여러 번 받음(누른 채 반복이 실제로 전달됨)
+#       (②에서 듣기 전용 세션 이벤트 탭으로 F18 keyDown 이 실제로 여러 번(자동 반복 표시) 지나갔는지 셉니다)
+#       ⑤ 대조군: F19(아무도 등록 안 함) 한 번 → 앞 창이 받음(앞 창에 실제로 키보드 입력이 감)
 #       ⑥ 설정의 켜기 스위치를 접근성으로 끔 → F18 해제 확인 → 다시 켬 ⑦ 데모에 종료 요청 → F18 해제 확인
 # 결과: <출력 폴더>/hotkey-check.log (항목별 PASS/FAIL), demo.log, front.log, hold-*.log, settings-shortcut.png, menu-shortcut.png
 # 사용: scripts/hotkey-check.sh <출력 폴더>      MARU_DEMO_FROM=dist/Maru.app 이면 패키지한 릴리스 실행 파일로 데모를 만듭니다.
@@ -25,11 +26,12 @@ for t in ui-windows ui-ax; do swiftc -O -o ".build/ui-demo/$t" "scripts/$t.swift
 MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
 LOG="$OUT/hotkey-check.log"; : > "$LOG"
 say() { echo "$*" | tee -a "$LOG"; }
-FAILS=0
+FAILS=0 SKIPS=0
 check() { # check <설명> <명령…>
   local what=$1; shift
   if "$@"; then say "  PASS  $what"; else say "  FAIL  $what"; FAILS=$((FAILS + 1)); fi
 }
+skip() { say "  SKIP  $1"; SKIPS=$((SKIPS + 1)); }
 F17=64 F18=79 F19=80
 PIDS=()
 cleanup() {
@@ -57,6 +59,24 @@ wait_log() { # wait_log <파일> <패턴> <초>
 }
 count() { grep -c -- "$2" "$1" 2>/dev/null || true; }
 frontmost_is_front() { [[ "$("$TOOL" frontmost)" == "$FP" ]]; }
+# 검사하는 동안 사용자가 다른 앱을 앞으로 가져오면 한 번만 다시 앞으로 가져옵니다(계속 빼앗지 않음).
+ensure_front() {
+  frontmost_is_front && return 0
+  say "  (맨 앞이 바뀜: pid $("$TOOL" frontmost). 검사용 앞 창을 한 번 다시 앞으로)"
+  for _ in {1..5}; do
+    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $FP) to true" >/dev/null 2>&1 || true
+    sleep 0.3
+    frontmost_is_front && return 0
+  done
+  return 1
+}
+# 키를 보낸 뒤 맨 앞 확인: 검사용 앞 창이면 PASS, 마루 데모면 FAIL(포커스를 가져감), 다른 앱이면 SKIP(사용자 조작).
+front_after() {
+  local now; now=$("$TOOL" frontmost)
+  if [[ "$now" == "$FP" ]]; then say "  PASS  $1"
+  elif [[ "$now" == "$DEMO" ]]; then say "  FAIL  $1 (마루 데모가 맨 앞)"; FAILS=$((FAILS + 1))
+  else skip "$1 (맨 앞이 다른 앱 pid $now 로 바뀜: 검사 밖의 조작)"; fi
+}
 
 # 검사용 앞 창이 맨 앞일 때만 System Events 로 ⌃⌥⇧⌘+키를 보냅니다.
 tap() {
@@ -131,6 +151,9 @@ if ! frontmost_is_front; then
 else
   say "  검사용 앞 창 pid $FP 가 맨 앞"
   BEFORE=$(count "$OUT/demo.log" "누름 →")
+  "$TOOL" listen 3 $F18 > "$OUT/listen-F18.log" 2>&1 &
+  LP=$!; disown "$LP"; PIDS+=("$LP")
+  wait_log "$OUT/listen-F18.log" "listen ready" 3 || true
   hold_key $F18 4 2>>"$LOG" || say "  (키 입력 거부)"
   wait_log "$OUT/demo.log" "세션 running" 5 || true
   sleep 0.3
@@ -139,11 +162,15 @@ else
   check "누를 때 마루는 비활성, 맨 앞은 검사용 앞 창" grep -q "누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool($FP)" "$OUT/demo.log"
   check "세션 starting → running" grep -q "세션 running" "$OUT/demo.log"
   check "앞 창은 F18 키를 받지 않음 (단축키가 가져감)" bash -c "! grep -q 'code=$F18' '$OUT/front.log'"
-  check "누른 뒤에도 맨 앞은 검사용 앞 창" frontmost_is_front
-  say "  누른 채 반복 무시 기록: $(count "$OUT/demo.log" "누른 채 반복") 개 · 놓음 기록: $(count "$OUT/demo.log" "놓음") 개"
+  front_after "누른 뒤에도 맨 앞은 검사용 앞 창"
+  say "  이벤트 탭이 본 F18: keyDown $(count "$OUT/listen-F18.log" "keyDown") 개(그중 자동 반복 $(count "$OUT/listen-F18.log" "autorepeat=true") 개), keyUp $(count "$OUT/listen-F18.log" "keyUp") 개"
+  say "  데모가 받은 단축키: 누름 → 시작 $(count "$OUT/demo.log" "누름 → 시작") 개 · 누른 채 반복 무시 $(count "$OUT/demo.log" "누른 채 반복") 개 · 놓음 $(count "$OUT/demo.log" "놓음") 개"
+  check "누른 채 반복이 실제로 지나감 (이벤트 탭: keyDown 5개 이상, 자동 반복 4개 이상)" \
+    bash -c "[[ \$(grep -c keyDown '$OUT/listen-F18.log') -ge 5 && \$(grep -c autorepeat=true '$OUT/listen-F18.log') -ge 4 ]]"
 
   say "③ F18 한 번 → 정지"
   sleep 2
+  ensure_front || skip "검사용 앞 창을 다시 앞으로 가져오지 못함"
   tap $F18 2>>"$LOG" || say "  (키 입력 거부)"
   wait_log "$OUT/demo.log" "세션 idle.*" 5 || true
   sleep 0.5
@@ -151,22 +178,27 @@ else
   for _ in {1..50}; do awk '/누름 → 정지/{f=1} f && /세션 idle/{ok=1} END{exit !ok}' "$OUT/demo.log" && break; sleep 0.1; done
   check "세션 stopping → idle" bash -c "awk '/누름 → 정지/{f=1} f && /세션 idle/{ok=1} END{exit !ok}' '$OUT/demo.log'"
   check "앞 창은 여전히 F18 키를 받지 않음" bash -c "! grep -q 'code=$F18' '$OUT/front.log'"
-  check "맨 앞은 여전히 검사용 앞 창" frontmost_is_front
+  front_after "맨 앞은 여전히 검사용 앞 창"
 
   say "④ F17(다른 프로세스가 독점) → 점유 프로세스만 받음"
   N=$(count "$OUT/demo.log" "누름 →")
+  ensure_front || skip "검사용 앞 창을 다시 앞으로 가져오지 못함"
   tap $F17 2>>"$LOG" || say "  (키 입력 거부)"
   sleep 0.6
   check "점유 프로세스가 F17 누름·놓음을 받음" grep -q "F17 hotkey pressed" "$OUT/hold-F17.log"
   check "데모는 F17 에 반응하지 않음" test "$(count "$OUT/demo.log" "누름 →")" -eq "$N"
 
-  say "⑤ 대조군: F19(아무도 등록 안 함)를 ②와 같이 누른 채 keyDown 4번 더 → 앞 창이 받음"
-  hold_key $F19 4 2>>"$LOG" || say "  (키 입력 거부)"
-  sleep 0.5
-  say "  앞 창이 받은 F19 keyDown: $(count "$OUT/front.log" "keyDown code=$F19") 개"
-  check "앞 창이 F19 keyDown 을 여러 번 받음 (누른 채 반복이 실제로 전달되고, 앞 창에 키보드 입력이 감)" \
-    test "$(count "$OUT/front.log" "keyDown code=$F19")" -ge 2
-  check "검사 중 앞 창이 활성을 잃지 않음 (마루가 포커스를 가져가지 않음)" bash -c "! grep -q 'resigned active' '$OUT/front.log'"
+  say "⑤ 대조군: F19(아무도 등록 안 함) 한 번 → 앞 창이 받음"
+  if ensure_front; then
+    tap $F19 2>>"$LOG" || say "  (키 입력 거부)"
+    sleep 0.5
+    check "앞 창이 F19 keyDown 을 받음 (앞 창에 실제로 키보드 입력이 감)" grep -q "keyDown code=$F19" "$OUT/front.log"
+  else
+    skip "대조군 F19: 검사용 앞 창을 다시 앞으로 가져오지 못해 보내지 않음"
+  fi
+  check "검사 중 앞 창이 마루 데모에게 활성을 빼앗기지 않음" bash -c "! grep -q 'resigned active (맨 앞=Maru' '$OUT/front.log'"
+  OTHER=$(grep -c "resigned active" "$OUT/front.log" || true)
+  [[ "$OTHER" -gt 0 ]] && say "  참고: 검사 중 다른 앱이 맨 앞이 된 적 $OTHER 번 ($(grep -o '맨 앞=[^)]*' "$OUT/front.log" | sort -u | tr '\n' ' '))"
 fi
 
 say "⑥ 설정의 켜기 스위치를 접근성으로 끔 → F18 해제, 다시 켬 → 다시 등록"
@@ -179,7 +211,7 @@ sleep 0.3
 .build/ui-demo/ui-ax "$DEMO" press "다른 앱에서도 단축키로 시작/정지" >> "$LOG" 2>&1 || true
 sleep 0.5
 check "다시 켜면 ⌃⌥⇧⌘F18 다시 등록" test "$(count "$OUT/demo.log" "등록: ⌃⌥⇧⌘F18")" -ge 2
-[[ -n "${FP:-}" ]] && check "스위치를 바꾸는 동안에도 맨 앞은 검사용 앞 창" frontmost_is_front
+[[ -n "${FP:-}" ]] && front_after "스위치를 바꾸는 동안에도 맨 앞은 검사용 앞 창"
 
 say "⑦ 데모에 종료 요청 → 종료 때 해제"
 "$TOOL" quit "$DEMO" >> "$LOG"
@@ -194,5 +226,5 @@ check "실제 마루 프로세스는 그대로 (${REAL_AFTER:-없음})" test "$R
 say "데모 기록:"; grep "\[hotkey" "$OUT/demo.log" | sed 's/^/    /' | tee -a "$LOG"
 say "앞 창 기록:"; sed 's/^/    /' "$OUT/front.log" 2>/dev/null | tee -a "$LOG" || true
 say "점유 프로세스(F17) 기록:"; sed 's/^/    /' "$OUT/hold-F17.log" | tee -a "$LOG"
-say "결과: 실패 $FAILS 개 · 기록 $OUT"
+say "결과: 실패 $FAILS 개 · 건너뜀 $SKIPS 개 · 기록 $OUT"
 exit $(( FAILS > 0 ))

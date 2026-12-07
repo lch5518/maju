@@ -1,0 +1,63 @@
+실제 마루 pid(건드리지 않음): 22170  · 시작 때 맨 앞 앱 pid: 98548
+① 다른 프로세스가 ⌃⌥⇧⌘F17 독점 등록 → 데모는 F17 을 건너뛰고 F18
+  PASS  점유 프로세스가 ⌃⌥⇧⌘F17 독점 등록 (status=0)
+  데모: [hotkey   0.333] 등록: ⌃⌥⇧⌘F18 (건너뜀: ⌃⌥⇧⌘F17 다른 앱이 이미 등록함)
+  PASS  데모가 ⌃⌥⇧⌘F18 등록, F17 은 '다른 앱이 이미 등록함'으로 건너뜀
+  → settings-shortcut.png
+  → menu-shortcut.png
+② 다른 앱(검사용 앞 창)이 맨 앞인 채로 F18 을 누른 채 keyDown 4번 더 → 시작 1회
+  검사용 앞 창 pid 30174 가 맨 앞
+  PASS  F18 누른 채: 시작 1회 (누름 기록 1개)
+  PASS  누를 때 마루는 비활성, 맨 앞은 검사용 앞 창
+  PASS  세션 starting → running
+  PASS  앞 창은 F18 키를 받지 않음 (단축키가 가져감)
+  PASS  누른 뒤에도 맨 앞은 검사용 앞 창
+  이벤트 탭이 본 F18: keyDown 5 개(그중 자동 반복 4 개), keyUp 1 개
+  데모가 받은 단축키: 누름 → 시작 1 개 · 누른 채 반복 무시 0 개 · 놓음 1 개
+  PASS  누른 채 반복이 실제로 지나감 (이벤트 탭: keyDown 5개 이상, 자동 반복 4개 이상)
+③ F18 한 번 → 정지
+  PASS  F18 한 번: 정지 1회
+  PASS  세션 stopping → idle
+  PASS  앞 창은 여전히 F18 키를 받지 않음
+  PASS  맨 앞은 여전히 검사용 앞 창
+④ F17(다른 프로세스가 독점) → 점유 프로세스만 받음
+  PASS  점유 프로세스가 F17 누름·놓음을 받음
+  PASS  데모는 F17 에 반응하지 않음
+⑤ 대조군: F19(아무도 등록 안 함) 한 번 → 앞 창이 받음
+  PASS  앞 창이 F19 keyDown 을 받음 (앞 창에 실제로 키보드 입력이 감)
+  PASS  검사 중 앞 창이 마루 데모에게 활성을 빼앗기지 않음
+⑥ 설정의 켜기 스위치를 접근성으로 끔 → F18 해제, 다시 켬 → 다시 등록
+AXPress "다른 앱에서도 단축키로 시작/정지" → 성공 · 동작: AXPress
+  PASS  끄면 등록 해제 기록
+  PASS  끈 뒤 다른 프로세스가 ⌃⌥⇧⌘F18 독점 등록 가능 (status=0)
+AXPress "다른 앱에서도 단축키로 시작/정지" → 성공 · 동작: AXPress
+  PASS  다시 켜면 ⌃⌥⇧⌘F18 다시 등록
+  PASS  스위치를 바꾸는 동안에도 맨 앞은 검사용 앞 창
+⑦ 데모에 종료 요청 → 종료 때 해제
+종료 요청 보냄: app.maru.Maru.uidemo (30116)
+  PASS  데모가 종료하면서 등록 해제 기록
+  PASS  종료 뒤 다른 프로세스가 ⌃⌥⇧⌘F18 독점 등록 가능 (status=0)
+  PASS  실제 마루 프로세스는 그대로 (22170 )
+데모 기록:
+    [hotkey   0.044] 세션 idle
+    [hotkey   0.333] 등록: ⌃⌥⇧⌘F18 (건너뜀: ⌃⌥⇧⌘F17 다른 앱이 이미 등록함)
+    [hotkey   4.127] 누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool(30174)
+    [hotkey   4.152] 세션 running
+    [hotkey   4.676] 놓음
+    [hotkey   7.320] 누름 → 정지 · 마루 활성=false · 맨 앞=hotkey-tool(30174)
+    [hotkey   7.328] 놓음
+    [hotkey   7.336] 세션 stopping
+    [hotkey   7.359] 세션 idle
+    [hotkey   9.795] 꺼짐: 등록 해제
+    [hotkey  10.277] 등록: ⌃⌥⇧⌘F18 (건너뜀: ⌃⌥⇧⌘F17 다른 앱이 이미 등록함)
+    [hotkey  10.871] 종료: 등록 해제
+앞 창 기록:
+    [  0.099] front pid=30174
+    [  0.146] front active
+    [  6.404] front keyDown code=80 repeat=false
+    [  6.404] front keyUp code=80 repeat=false
+점유 프로세스(F17) 기록:
+    [  0.086] F17 register keycode=64 exclusive status=0
+    [  8.661] F17 hotkey pressed
+    [  8.661] F17 hotkey released
+결과: 실패 0 개 · 건너뜀 0 개 · 기록 <출력 폴더>

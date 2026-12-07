@@ -4,6 +4,8 @@
 //   hotkey-tool front                 검사용 앞 창을 띄워 활성화하고, 받은 키 입력과 활성 상태 변화를 기록
 //   hotkey-tool quit <pid>            그 프로세스 하나에만 종료 요청(Apple 이벤트, applicationWillTerminate 가 불림)
 //   hotkey-tool frontmost             지금 맨 앞 앱의 pid
+//   hotkey-tool listen <초> <키 코드>  듣기 전용 세션 이벤트 탭으로 그 키의 keyDown(자동 반복 표시)/keyUp 을 기록
+//                                    (검사 도구에만 쓰며, 이 셸을 띄운 터미널의 입력 모니터링/손쉬운 사용 허용이 필요. 마루는 쓰지 않음)
 // 다른 앱에 키를 보내거나 다른 앱의 단축키를 바꾸지 않습니다.
 import AppKit
 import Carbon.HIToolbox
@@ -76,7 +78,22 @@ case "quit" where args.count == 3:
     print(app.terminate() ? "종료 요청 보냄: \(app.bundleIdentifier ?? "?") (\(pid))" : "종료 요청 실패")
 case "frontmost":
     print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1)
+case "listen" where args.count == 4:
+    let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue)
+    guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
+                                      eventsOfInterest: mask, callback: { _, type, e, _ in
+        if e.getIntegerValueField(.keyboardEventKeycode) == Int64(CommandLine.arguments[3])! {
+            let rep = e.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            say("listen \(type == .keyDown ? "keyDown" : "keyUp") autorepeat=\(rep)")
+        }
+        return Unmanaged.passUnretained(e)
+    }, userInfo: nil) else { say("listen: 이벤트 탭을 만들지 못함 (터미널 권한)"); exit(1) }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+    CGEvent.tapEnable(tap: tap, enable: true)
+    say("listen ready")
+    DispatchQueue.main.asyncAfter(deadline: .now() + Double(args[2])!) { exit(0) }
+    CFRunLoopRun()
 default:
-    FileHandle.standardError.write(Data("사용: hotkey-tool hold <이름> <키 코드> | front | quit <pid> | frontmost\n".utf8))
+    FileHandle.standardError.write(Data("사용: hotkey-tool hold <이름> <키 코드> | front | quit <pid> | frontmost | listen <초> <키 코드>\n".utf8))
     exit(2)
 }
