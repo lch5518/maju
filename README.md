@@ -247,6 +247,7 @@ scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 MARU_DEMO_FROM=dist/Maru.app scripts/hotkey-check.sh /tmp/maru-hotkey   # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 키, 아래)
 MARU_DEMO_FROM=dist/Maru.app scripts/shortcut-captions-check.sh /tmp/maru-captions   # 단축키로 시작할 때 자막 창 (포커스를 빼앗지 않음, 아래)
+MARU_DEMO_FROM=dist/Maru.app scripts/overlay-drag-check.sh /tmp/maru-overlay        # 자막 창 끌기 영역·배경 투명도 (데모 pid 에만, 아래)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
 `GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MARU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 단축키로 시작할 때 자막 창을 여는 빌드에서는 화면 100개(새 테스트 5개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다.
@@ -263,6 +264,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 - 화면이 잠겨 있으면 검사하지 않습니다. 검사하는 동안 1–2분쯤 검사용 창과 데모가 앞으로 오고, 끝나면 원래 앞 앱으로 돌아갑니다. 그사이 다른 앱이 앞으로 오면 키를 보내지 않고 그 항목을 SKIP으로 남깁니다. 마루가 포커스를 가져간 경우만 FAIL입니다.
 
 `scripts/shortcut-captions-check.sh`는 단축키로 시작할 때 자막 창이 뜨는지 실제 macOS에서 봅니다(결과: [docs/ui/shortcut-captions-check.log](docs/ui/shortcut-captions-check.log)).
+`scripts/overlay-drag-check.sh`는 비활성 자막 창의 끌리는 곳(상태 문구·빈 곳·이전 번역·지금 번역·원문)과 누름이 먼저인 곳(교정 링크·교정 버튼·복사 메뉴·글자 크기·시작·최신 자막으로·스크롤 막대), 배경 투명도의 실시간 적용과 손쉬운 사용 설정을 데모 pid 에만 보낸 입력으로 봅니다(결과: [docs/ui/overlay-drag-check.log](docs/ui/overlay-drag-check.log)). 창 끌기는 창 서버가 실제 마우스를 따라 옮기므로 이 검사는 끌기 시작(창 이동 요청)까지만 확인하고, 실제 이동 거리는 보지 않습니다.
 - 같은 격리 데모와 검사 전용 키 ⌃⇧F18을 쓰지만 검사용 앞 창을 띄우지 않고 지금 앞의 앱을 그대로 둡니다. 보낼 때마다 데모가 ⌃⇧F18을 독점 등록하고 있는지 확인하므로 키는 앞의 앱에 닿지 않습니다. 실제 마루가 실행 중이면 전역 키는 하나도 보내지 않고, 단축키 단계는 같은 시작 경로를 쓰는 ⌘↩를 데모 pid에만 보내 대신 확인합니다. 사용자가 타이핑 중이면 잠깐 기다리고, 계속되면 그 항목을 SKIP으로 남깁니다. ⌘↩·⇧⌘K는 데모 pid에만 보냅니다.
 - 창을 모두 닫은 처음 실행, 정지 뒤 남음, 이미 떠 있음(위치·크기), 통역 중 직접 닫음, 스위치 끄기(저장·다시 실행), ⌘↩, 가린 마루, 시작 실패를 봅니다. 실제 기본 ⌃⇧↩는 보내지 않습니다.
 - 다른 격리 데모나 `hotkey-check.sh`가 실행 중이면 시작하지 않습니다(검사 키·저장소가 겹침). 실제 마루가 실행 중이면 `MARU_HOTKEY_REAL_DEFAULT=1`을 쓰지 마세요. 데모가 ⌃⇧↩를 등록하지 못하면 그 키가 실제 마루로 갑니다.
