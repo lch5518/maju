@@ -74,9 +74,6 @@ struct OverlayView: View {
         .onDisappear { model.overlayOpen = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("항상 위 자막 창")
-        // 화면에서 뺀 상태·방향·범위 문장은 VoiceOver 로만 읽습니다.
-        .accessibilityValue("\(SessionStatus.title(model.session.phase, demo: model.isDemo)), 방향 \(model.session.direction.label), "
-                            + "네트워크 범위 \(ScopeText.line(model.scope))")
     }
 }
 
@@ -149,6 +146,7 @@ private struct OverlayEmptyText: View {
 }
 
 /// 자막 창 조작: 글자 크기, 메인 창, 시작/정지. 머리 줄 오른쪽에 늘 보입니다(마우스를 올리지 않아도).
+/// 화면에서 뺀 상태·방향·범위 문장은 시작/정지 버튼의 값으로 VoiceOver 가 읽습니다.
 /// 창 전체가 유리 판이라 조작은 따로 유리 알약을 두지 않고 판 위에 바로 놓습니다(유리 위에 유리를 겹치지 않음).
 private struct OverlayControls: View {
     @Environment(AppModel.self) private var model
@@ -174,7 +172,10 @@ private struct OverlayControls: View {
             .frame(height: 30)
             .captionHalo()
 
+            let s = model.session
             StartStopButton(placement: .floating)
+                .accessibilityValue("\(SessionStatus.title(s.phase, demo: model.isDemo)), 방향 \(s.direction.label), "
+                                    + "네트워크 범위 \(ScopeText.line(model.scope))")
         }
         .font(.system(size: 13))
         .fixedSize()

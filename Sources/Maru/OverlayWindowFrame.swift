@@ -57,7 +57,10 @@ enum OverlayFrame {
 
     /// 열 때 쓸 테두리 (AppKit 좌표). `display` 는 SwiftUI 가 고른 기본 화면의 보이는 영역(AppKit 좌표).
     static func frame(saved: CGRect?, screens: [CGRect], display: CGRect, defaultSize: CGSize) -> CGRect {
-        guard let saved else { return defaultFrame(size: defaultSize, in: display) }
+        guard let saved else {
+            // 처음 배치도 보이는 영역 안으로 (기본 너비보다 좁은 화면).
+            return fitted(defaultFrame(size: defaultSize, in: display), screens: [display], fallback: display)
+        }
         return fitted(saved, screens: screens, fallback: display)
     }
 

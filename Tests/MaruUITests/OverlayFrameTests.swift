@@ -31,6 +31,9 @@ struct OverlayFrameTests {
         #expect(f.size.height < 260) // 이전 기본 820×260 보다 낮음
         #expect(f.midX == primary.midX && f.minY == primary.minY + OverlayFrame.bottomMargin)
         #expect(primary.contains(f))
+        let narrow = CGRect(x: 0, y: 0, width: 700, height: 500)
+        let n = OverlayFrame.frame(saved: nil, screens: [narrow], display: narrow, defaultSize: OverlayFrame.defaultSize)
+        #expect(narrow.contains(n) && n.size == CGSize(width: 700, height: 160))
     }
 
     @Test("저장한 테두리가 화면 안이면 그대로 (외부 화면의 음수 좌표 포함, 손으로 키운 큰 창도 줄이지 않음)")
