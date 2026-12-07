@@ -88,9 +88,7 @@ public final class MicrophoneCapture: AudioInput {
         try processor.configure(inputFormat: format)
         self.processor = processor
 
-        input.installTap(onBus: 0, bufferSize: 4_096, format: format) { buffer, _ in
-            processor.process(buffer)
-        }
+        Self.installTap(on: input, format: format, processor: processor)
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
@@ -105,6 +103,13 @@ public final class MicrophoneCapture: AudioInput {
         }
         self.engine = engine
         activeDevice = device
+    }
+
+    static func installTap(on node: AVAudioNode, format: AVAudioFormat, processor: ChunkProcessor) {
+        // AVFAudio가 오디오 큐에서 부르므로 이 콜백은 MainActor를 상속하지 않습니다.
+        node.installTap(onBus: 0, bufferSize: 4_096, format: format) { @Sendable buffer, _ in
+            processor.process(buffer)
+        }
     }
 
     private static func select(_ device: AudioInputDevice, on input: AVAudioInputNode) throws {

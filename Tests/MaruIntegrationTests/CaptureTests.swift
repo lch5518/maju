@@ -4,7 +4,7 @@ import Foundation
 import MaruCore
 import Testing
 
-// 마이크 캡처 변환 경로 (실제 마이크 없이): 다운믹스 → 16 kHz 리샘플 → 100 ms 조각, 순서 보존.
+// 마이크 캡처 경로 (실제 마이크 없이): 오디오 탭 → 다운믹스 → 16 kHz 리샘플 → 100 ms 조각.
 
 @Suite("캡처 변환과 장치 목록")
 struct CaptureTests {
@@ -20,6 +20,49 @@ struct CaptureTests {
             }
         }
         return b
+    }
+
+    @Test("AVAudioEngine 탭에서 메인 스레드 밖으로 전달된 오디오를 100 ms 조각으로 수신")
+    @MainActor
+    func audioEngineTap() async throws {
+        let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
+        let processor = try ChunkProcessor(continuation: continuation)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
+        try processor.configure(inputFormat: format)
+
+        // 합성 버퍼를 오프라인으로 렌더링해 마이크 권한 없이 실제 AVFAudio 탭을 구동합니다.
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
+        MicrophoneCapture.installTap(on: player, format: format, processor: processor)
+        defer {
+            player.stop()
+            engine.stop()
+            player.removeTap(onBus: 0)
+            continuation.finish()
+        }
+
+        let input = buffer(rate: 48_000, channels: 1, frames: 16_384) { _, _ in 0.25 }
+        let output = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_096))
+        player.scheduleBuffer(input, completionHandler: nil)
+        try engine.start()
+        player.play()
+        for _ in 0..<4 {
+            let status = try engine.renderOffline(4_096, to: output)
+            try #require(status == .success)
+        }
+
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(3))
+            continuation.finish()
+        }
+        defer { timeout.cancel() }
+        var iterator = stream.makeAsyncIterator()
+        let chunk = try #require(await iterator.next())
+        #expect(chunk.samples.count == MicrophoneCapture.chunkFrames)
+        #expect(chunk.samples.contains { $0 > 0.2 })
     }
 
     @Test("48 kHz 스테레오 → 16 kHz 모노 1600샘플 조각, 길이·다운믹스 정확", arguments: [false, true])

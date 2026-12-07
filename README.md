@@ -210,14 +210,14 @@ scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
-`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 전체 `MARU_REAL_LOCAL=1 scripts/test.sh`는 연속 4회 통과했습니다(통합 12 + 코어 54). macOS 27 화면 재설계 뒤 `scripts/test.sh`는 화면 33 + 통합 12 + 코어 55로 통과했습니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 마이크 시작 충돌을 수정한 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 33개, 통합 13개, 코어 55개를 모두 통과했습니다.
 
 | 스위트 | 내용 |
 |---|---|
 | `MaruCoreTests` (55) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 지정한 자막만 지우기(`CaptionStore.remove(ids:)`, 나머지 색인 유지), 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
 | `FourModeWireTests` (5, 직렬 + 스위트 간 단일 잠금) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
 | `MaruUITests` (33) | 표본 지우기는 표본 줄만 지우고 그 사이 들어온 실제 자막은 남김. 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김, 말한 쪽 이름). ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위 전송 설명이 서로 다름. 방향 이름(좁은 창 이름 포함)과 단축키, 시작/정지 이름이 모든 창에서 같음. 검수 인자(`--demo-activate`, `--demo-reduce-transparency`)는 `--ui-demo` 없이는 무시. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
-| `CaptureTests` (3) | 48 kHz 스테레오(인터리브와 비인터리브) → 16 kHz 모노 1600샘플 조각(길이·다운믹스 값), 16비트 정수 다운믹스, 실제 CoreAudio 입력 장치 목록·UID·경로 |
+| `CaptureTests` (4) | 실제 AVAudioEngine에서 합성 버퍼를 오프라인으로 렌더링해 오디오 큐의 앱 캡처 콜백과 첫 100 ms 조각 수신을 검증합니다. 스테레오 → 16 kHz 모노, 16비트 다운믹스, CoreAudio 입력 장치의 UID와 경로도 확인합니다. |
 | `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MARU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역 |
 
 ## 11. 패키징과 서명
@@ -251,7 +251,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | 네 범위 요청 수, 즉시 제한, 응답 대기 중 끄기 | **실제 GeminiBridge 네트워크 코드 + 모의 서버** | `FourModeWireTests` (소켓에서 계수) |
 | 세션 로직 전반 (펜싱, 버전, 재시작, 실패 처리) | **시뮬레이션** (주입한 가짜 엔진과 가짜 선) | `MaruCoreTests` |
 | 실제 Google Gemini 4 Live / Decision 1 서비스 | **실제 (합성 음성, 1회)** | 2026-12-06. 소유자가 자기 키로 확인하고 사용을 승인한 앱 Keychain 항목으로 실제 GeminiBridge 코드를 공식 엔드포인트에 연결했습니다. 기존 `RealAPITests`는 2/2 통과했습니다. 실서비스 검수 도구(`Packages/GeminiBridge/scripts/live-qa.sh`)로 자동 모드 세션 하나에 영어 질문 → 한국어 답 → 영어 부정 명령을 합성 음성으로 보냈고, 22개 검사가 모두 통과했습니다(확정 원문, 번역, 방향, 질문, 오전 한정, 부정, 15). Decision은 세 경우를 확인했습니다. (1) 올바른 철자 단서 문장을 함께 넣은 두 문장 컨텍스트에서 WordDecision 클라이언트가 Novara→Novera 교체를 채택했습니다. 앱은 후보가 든 한 문장만 보내므로 이것은 화면 자동 교정 전체 흐름의 증명이 아닙니다. (2) 한 문장짜리 도시 이름 Novara는 원시 응답 그대로 유지되었습니다. (3) 후보가 없으면 요청을 보내지 않았습니다. 실제 마이크·사람 목소리, 재연결, 세션 도중 방향 변경은 실서비스에서 확인하지 않았습니다. 자세한 기록: [docs/GEMINI-LIVE-QA.md](docs/GEMINI-LIVE-QA.md) |
-| 실제 마이크 캡처 (AVAudioEngine, 장치 선택, 분리 시 재연결) | **부분 검증** | 장치 목록, 경로, 형식은 실제로 확인했습니다. 실제 마이크로 녹음하는 경로는 이 세션에서 TCC 권한 창을 누를 수 없어 확인하지 못했습니다. 16 kHz 변환 로직은 단위 테스트(`CaptureTests`)로 확인합니다. |
+| 마이크 캡처와 장치 전환 | **부분 검증** | 실제 장치 목록·경로·형식과 합성 버퍼를 이용한 AVAudioEngine 탭 호출을 확인했습니다. 시작 직후 발생했던 스레드 충돌은 `CaptureTests`에서 수정 전에 재현됐으며 수정 후 같은 테스트가 통과했습니다. 새로 서명한 앱에서 macOS가 마이크 사용 권한을 다시 물을 수 있습니다. |
 | 언어 팩 내려받기 시트 | **미검증** | 이 Mac에는 이미 설치되어 있어 시트가 뜨지 않았습니다 |
 | 모델 내려받기 UI | **부분 검증** | 두 모델 모두 이미 설치되어 있어 실제 상태 표시만 확인했습니다 |
 | Developer ID 서명과 공증 | **미검증** | 인증서가 없습니다 |
