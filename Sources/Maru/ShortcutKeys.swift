@@ -24,6 +24,8 @@ struct HotKeyCombo: Hashable, Sendable, Codable {
 
     /// 기본 조합: ⌃⇧↩ (Control-Shift-Return). 마루 안의 ⌘↩ 와 다르고, 글자 입력과 겹치지 않습니다.
     static let defaultToggle = HotKeyCombo(keyCode: UInt32(kVK_Return), modifiers: control | shift)
+    /// 직접 고를 수 있는 유일한 두 키 조합: ⌃↩ (Control-Return). 기본값은 아닙니다.
+    static let controlReturn = HotKeyCombo(keyCode: UInt32(kVK_Return), modifiers: control)
 
     private enum CodingKeys: String, CodingKey { case keyCode, modifiers }
 
@@ -91,7 +93,16 @@ enum KeyNames {
         kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
     ].map(UInt32.init)
 
-    /// 기능 키·방향 키처럼 키보드가 늘 fn 표시를 붙여 보내는 키 (macOS 단축키 비교에서 fn 을 무시).
+    /// 실제 가상 키 코드 범위 (Events.h 의 kVK_ 값 0x00–0x7E). 그 밖의 값(저장값이 깨졌거나 특수 키)은 쓰지 않습니다.
+    static let virtualKeyCodes: ClosedRange<UInt32> = 0...0x7E
+
+    /// 단축키로 쓸 수 있는 키: 실제 가상 키 코드이고 수정 키 자체가 아님.
+    static func isSupported(_ keyCode: UInt32) -> Bool {
+        virtualKeyCodes.contains(keyCode) && !modifierKeys.contains(keyCode)
+    }
+
+    /// 기능 키·방향 키처럼 AppKit 이 늘 fn(`.function`) 표시를 붙여 보내는 키.
+    /// 이 키들의 fn 은 누른 조합의 일부가 아니므로 기록·macOS 단축키 비교에서 무시합니다.
     static let intrinsicFunctionKeys: Set<UInt32> = Set(functionKeys).union([
         kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow, kVK_Home, kVK_End,
         kVK_PageUp, kVK_PageDown, kVK_ForwardDelete, kVK_Help,
@@ -128,12 +139,14 @@ enum KeyNames {
     ].map { (UInt32($0.0), $0.1) })
 
     static func symbol(_ keyCode: UInt32, layout: (UInt32) -> String?) -> String {
+        guard virtualKeyCodes.contains(keyCode) else { return "Key \(keyCode)" } // 검사 전 깨진 값도 그리기만 함
         if let s = special[keyCode] { return s.0 }
         if let k = keypad[keyCode] { return "Keypad \(k)" }
         return character(keyCode, layout: layout) ?? "Key \(keyCode)"
     }
 
     static func spoken(_ keyCode: UInt32, layout: (UInt32) -> String?) -> String {
+        guard virtualKeyCodes.contains(keyCode) else { return "Key \(keyCode)" }
         if let s = special[keyCode] { return s.1 }
         if let k = keypad[keyCode] { return "Keypad \(k)" }
         return character(keyCode, layout: layout) ?? "Key \(keyCode)"
@@ -178,14 +191,16 @@ enum KeyboardLayout {
     }
 
     private static func character(for keyCode: UInt32, in source: TISInputSource) -> String? {
-        guard let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        // UInt16(keyCode) 는 범위 밖 값에서 멈추므로(실측: 저장값 keyCode 70000 → SIGTRAP) 먼저 거릅니다.
+        guard KeyNames.virtualKeyCodes.contains(keyCode), let code = UInt16(exactly: keyCode),
+              let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
         let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
         return data.withUnsafeBytes { bytes -> String? in
             guard let base = bytes.baseAddress else { return nil }
             var dead: UInt32 = 0
             var length = 0
             var chars = [UniChar](repeating: 0, count: 4)
-            let status = UCKeyTranslate(base.assumingMemoryBound(to: UCKeyboardLayout.self), UInt16(keyCode),
+            let status = UCKeyTranslate(base.assumingMemoryBound(to: UCKeyboardLayout.self), code,
                                         UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
                                         OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, chars.count, &length, &chars)
             guard status == noErr, length > 0 else { return nil }
@@ -220,6 +235,10 @@ enum ShortcutProblem: Equatable, Sendable {
     case testKeysOnly
     /// 단축키가 꺼져 있거나 이 프로세스는 등록하지 않음.
     case notActive
+    /// 실제 가상 키 코드가 아니거나 수정 키 자체 (깨진 저장값, 특수 키).
+    case unsupportedKey
+    /// 글자·Return 같은 보통 키에 fn(지구본)을 함께 누름. Carbon 단축키는 fn 을 구분하지 못해 다른 조합이 등록되므로 받지 않음.
+    case functionModifier
 }
 
 /// 기록한 조합을 쓸 수 있는지: 맨 글자·⇧ 글자 입력, 마루 안 단축키(⌘↩ 등), 흔한 표준 단축키를 막습니다.
@@ -268,13 +287,15 @@ enum ShortcutPolicy {
         ]
     }()
 
-    /// 쓸 수 있으면 nil. 순서: 마루·표준 단축키 → 수정 키 규칙.
+    /// 쓸 수 있으면 nil. 순서: 실제 키 → 마루·표준 단축키 → ⌃↩ 예외 → 수정 키 규칙.
     static func problem(_ combo: HotKeyCombo) -> ShortcutProblem? {
+        guard KeyNames.isSupported(combo.keyCode) else { return .unsupportedKey }
         if let hit = reserved.first(where: { $0.combo == combo }) {
             return hit.maru ? .maruShortcut(hit.name) : .standardShortcut(hit.name)
         }
+        // 두 키 조합은 ⌃↩ 하나만 받습니다 (사용자가 직접 고를 때만. ⌘↩·⇧↩·⌥↩·⌃글자 같은 편집 조합은 그대로 막음).
+        if combo == .controlReturn { return nil }
         guard combo.modifierCount >= 2, combo.has.control || combo.has.command else { return .needsModifiers }
-        guard !KeyNames.modifierKeys.contains(combo.keyCode) else { return .needsModifiers }
         return nil
     }
 }

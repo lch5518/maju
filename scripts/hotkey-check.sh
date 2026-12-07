@@ -29,7 +29,7 @@ OUT=${1:?출력 폴더}
 mkdir -p "$OUT" .build/ui-demo
 TOOL=.build/ui-demo/hotkey-tool
 swiftc -O -o "$TOOL" scripts/hotkey-tool.swift 2>/dev/null
-for t in ui-windows ui-ax; do swiftc -O -o ".build/ui-demo/$t" "scripts/$t.swift" 2>/dev/null; done
+for t in ui-windows ui-ax ui-keys; do swiftc -O -o ".build/ui-demo/$t" "scripts/$t.swift" 2>/dev/null; done
 MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
 LOG="$OUT/hotkey-check.log"; : > "$LOG"
 if ioreg -n Root -d1 | grep -q '"IOConsoleLocked" = Yes'; then
@@ -113,7 +113,7 @@ front_after() {
   elif [[ "$now" == "$DEMO" ]]; then say "  FAIL  $1 (마루 데모가 맨 앞)"; FAILS=$((FAILS + 1))
   else skip "$1 (맨 앞이 다른 앱 pid $now 로 바뀜: 검사 밖의 조작)"; fi
 }
-# 대상 pid 가 맨 앞일 때만 System Events 로 키 하나. 수정 키: cs(⌃⇧) | cmd(⌘) | sc(⇧⌘) | none
+# 대상 pid 가 맨 앞일 때만 System Events 로 키 하나. 수정 키: cs(⌃⇧) | cmd(⌘) | sc(⇧⌘) | ctrl(⌃) | none
 tap() { # tap <대상 pid> <키 코드> <수정 키>
   osascript - "$1" "$2" "$3" <<'AS'
 on run argv
@@ -128,6 +128,8 @@ on run argv
       key code k using {command down}
     else if m is "sc" then
       key code k using {shift down, command down}
+    else if m is "ctrl" then
+      key code k using {control down}
     else
       key code k
     end if
@@ -190,6 +192,17 @@ start_recording() { # start_recording <기록 파일>
   for _ in {1..20}; do [[ $(count "$1" "기록 시작") -gt $before ]] && return 0; sleep 0.1; done
   return 1
 }
+
+say "⓪ 깨진 저장값(keyCode 70000)으로 실행: 데모 번들(app.maru.Maru.uidemo 도메인)의 --self-check 는 실제 앱 설정 경로로 읽음"
+HEX=$(printf '{"keyCode":70000,"modifiers":4608}' | xxd -p | tr -d '\n')
+defaults write app.maru.Maru.uidemo toggleShortcut -data "$HEX"
+set +e
+.build/ui-demo/MaruUIDemo.app/Contents/MacOS/Maru --self-check > "$OUT/selfcheck-invalid.out" 2>&1; SC=$?
+set -e
+defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true
+say "  $(grep '^전역 단축키' "$OUT/selfcheck-invalid.out" || echo "(전역 단축키 줄 없음, 종료 코드 $SC)")"
+check "깨진 저장값에서도 멈추지 않음 (종료 코드 0, 이전 빌드는 133 SIGTRAP)" test "$SC" -eq 0
+check "깨진 저장값은 기본 ⌃⇧↩ 로" grep -q "^전역 단축키 (등록 검사 안 함): ⌃⇧↩ (기본)" "$OUT/selfcheck-invalid.out"
 
 # 검사용 앞 창 (다른 프로세스)
 "$TOOL" front > "$OUT/front.log" 2>&1 &
@@ -284,6 +297,34 @@ if start_recording "$D1"; then
     sleep 0.4
     tap "$DEMO" $ESC none 2>>"$LOG" || true
   fi
+  # fn(지구본): System Events 로는 fn 을 누를 수 없어 이 데모 프로세스에만 키 이벤트를 넣습니다(postToPid, 기록기 경로만).
+  if start_recording "$D1"; then
+    .build/ui-demo/ui-keys "$DEMO" ctrl+shift+fn+j >> "$LOG" 2>&1 || say "  (키 입력 실패)"
+    wait_log "$D1" "바꾸지 않음: fn⌃⇧J" 3 || true
+    check "기록 중 fn⌃⇧J: 'fn(지구본)을 함께 누른 조합은 쓸 수 없음'으로 거절, ⌃⇧F19 계속 사용 중" \
+      grep -q "바꾸지 않음: fn⌃⇧J fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요) · ⌃⇧F19 계속 사용 중" "$D1"
+    shot "단축키" settings-shortcut-fn-rejected.png
+    G=$(count "$D1" "그대로: ⌃⇧F19")
+    .build/ui-demo/ui-keys "$DEMO" ctrl+shift+fn+f19 >> "$LOG" 2>&1 || say "  (키 입력 실패)"
+    sleep 0.6
+    check "기록 중 fn 이 붙은 ⌃⇧F19(기능 키의 fn 은 무시): 받아서 '그대로: ⌃⇧F19'" test "$(count "$D1" "그대로: ⌃⇧F19")" -gt "$G"
+  else skip "fn 기록 검사 (데모를 앞으로 가져오지 못함)"; fi
+  # ⌃↩: 규칙은 받는 두 키 조합. 이 Mac 처럼 macOS 키보드 단축키에 켜져 있으면 그 이유로, 아니면 검사용 데모 제한으로 거절됨.
+  if start_recording "$D1"; then
+    P=$(count "$D1" "누름 →")
+    tap "$DEMO" $RET ctrl 2>>"$LOG" || say "  (키 입력 거부)"
+    sleep 0.8
+    if grep -Eq "바꾸지 않음: ⌃↩ (macOS 키보드 단축키에서 사용 중|검사용 데모는 F16–F19 만 등록함) · ⌃⇧F19 계속 사용 중" "$D1"; then
+      check "기록 중 ⌃↩: 수정 키 규칙은 통과, $(grep -oE '바꾸지 않음: ⌃↩ [^·]*' "$D1" | tail -1 | sed 's/바꾸지 않음: ⌃↩ //')(으)로 거절, ⌃⇧F19 계속 사용 중" true
+    else
+      check "기록 중 ⌃↩ 가 기록기에 옴" false
+    fi
+    check "⌃↩ 를 눌러도 통역은 바뀌지 않음" test "$(count "$D1" "누름 →")" -eq "$P"
+    check "⌃↩ 는 '수정 키를 두 개 이상' 으로 거절되지 않음" bash -c "! grep -q '바꾸지 않음: ⌃↩ ⌃ 또는 ⌘' '$D1'"
+    tap "$DEMO" $ESC none 2>>"$LOG" || true
+    sleep 0.4
+    grep -q "기록 시작" "$D1" && tail -n 2 "$D1" | grep -q "기록 취소" || tap "$DEMO" $ESC none 2>>"$LOG" || true
+  else skip "⌃↩ 기록 검사 (데모를 앞으로 가져오지 못함)"; fi
 else
   skip "설정 기록기 (데모를 앞으로 가져오지 못함)"
 fi

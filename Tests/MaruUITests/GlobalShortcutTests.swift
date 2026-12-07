@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 @testable import Maru
@@ -72,7 +73,7 @@ struct ShortcutKeyTests {
     func protectsTyping() {
         for c in [combo(kVK_Return, 0), combo(kVK_ANSI_A, 0), combo(kVK_ANSI_A, shift), combo(kVK_Return, shift),
                   combo(kVK_ANSI_A, opt | shift), combo(kVK_ANSI_S, cmd), combo(kVK_ANSI_C, ctrl), combo(kVK_Space, opt),
-                  combo(kVK_F18, shift), combo(kVK_Shift, ctrl | shift)] {
+                  combo(kVK_F18, shift)] {
             #expect(ShortcutPolicy.problem(c) == .needsModifiers, "\(name(c))")
         }
     }
@@ -687,5 +688,198 @@ struct ShortcutSessionTests {
             }
             try await Task.sleep(for: .milliseconds(10))
         }
+    }
+}
+
+// MARK: - 사전 배포 검토 뒤 보완: fn(지구본), 깨진 키 코드, ⌃↩ 선택
+
+@Suite("fn·키 코드·⌃↩ 규칙")
+struct ShortcutFollowUpKeyTests {
+    @Test("⌃↩ 는 직접 고를 수 있는 유일한 두 키 조합. 기본값은 그대로 ⌃⇧↩, 다른 편집 조합은 계속 거절")
+    func controlReturnAllowed() {
+        #expect(ShortcutPolicy.problem(.controlReturn) == nil)
+        #expect(HotKeyCombo.controlReturn == combo(kVK_Return, ctrl))
+        #expect(HotKeyCombo.defaultToggle == combo(kVK_Return, ctrl | shift))
+        #expect(GlobalShortcut.Configuration.app.defaultCombo == dflt)
+        #expect(name(.controlReturn) == "⌃↩")
+        #expect(HotKeyCombo.controlReturn.spoken(layout: { _ in nil }) == "Control-Return")
+        #expect(ShortcutPolicy.problem(combo(kVK_Return, cmd)) == .maruShortcut("통역 시작/정지 ⌘↩"))
+        for c in [combo(kVK_Return, shift), combo(kVK_Return, opt), combo(kVK_ANSI_KeypadEnter, ctrl),
+                  combo(kVK_Delete, ctrl), combo(kVK_ANSI_A, ctrl), combo(kVK_ANSI_E, ctrl), combo(kVK_ANSI_K, ctrl),
+                  combo(kVK_Tab, ctrl), combo(kVK_Space, ctrl), combo(kVK_LeftArrow, ctrl), combo(kVK_ANSI_S, cmd)] {
+            #expect(ShortcutPolicy.problem(c) == .needsModifiers, "\(name(c))")
+        }
+        #expect(ShortcutPolicy.problem(combo(kVK_Return, ctrl | opt)) == nil)
+    }
+
+    @Test("실제 가상 키 코드(0x00–0x7E)가 아니거나 수정 키 자체이면 쓸 수 없는 키")
+    func unsupportedKeyCodes() {
+        for code: UInt32 in [0x7F, 128, 160, 177, 0xFFFF, 70000, UInt32.max] {
+            #expect(ShortcutPolicy.problem(HotKeyCombo(keyCode: code, modifiers: ctrl | shift)) == .unsupportedKey, "\(code)")
+        }
+        for key in [kVK_Shift, kVK_Control, kVK_Function, kVK_CapsLock, kVK_RightCommand] {
+            #expect(ShortcutPolicy.problem(combo(key, ctrl | shift)) == .unsupportedKey)
+        }
+        #expect(KeyNames.isSupported(UInt32(kVK_UpArrow)))
+        #expect(KeyNames.isSupported(UInt32(kVK_ANSI_A)))
+        #expect(!KeyNames.isSupported(0x7F))
+    }
+
+    @Test("깨진 키 코드도 그리기만 하고 멈추지 않음 (자판 글자를 묻지 않고 'Key N')")
+    func displayNeverTraps() {
+        var asked: [UInt32] = []
+        let layout: (UInt32) -> String? = { asked.append($0); return "x" }
+        let bad = HotKeyCombo(keyCode: 70000, modifiers: ctrl | shift)
+        #expect(bad.symbols(layout: layout) == "⌃⇧Key 70000")
+        #expect(bad.spoken(layout: layout) == "Control-Shift-Key 70000")
+        #expect(HotKeyCombo(keyCode: UInt32.max, modifiers: cmd).symbols(layout: layout) == "⌘Key \(UInt32.max)")
+        #expect(asked.isEmpty)
+    }
+}
+
+@MainActor
+@Suite("fn·키 코드·⌃↩: 등록·기록·저장", .serialized)
+struct ShortcutFollowUpTests {
+    @Test("실제 자판 경로: 범위 밖 키 코드는 nil, 조합 표기·상태 문구도 멈추지 않음 (이전: UInt16 변환에서 SIGTRAP)")
+    func realLayoutDoesNotTrap() {
+        #expect(KeyboardLayout.asciiCharacter(for: 70000) == nil)
+        #expect(KeyboardLayout.asciiCharacter(for: UInt32.max) == nil)
+        #expect(KeyboardLayout.asciiCharacter(for: 0x7F) == nil)
+        #expect(KeyboardLayout.character(for: 70000, layoutID: "com.apple.keylayout.ABC") == nil)
+        let bad = HotKeyCombo(keyCode: 70000, modifiers: ctrl | shift)
+        #expect(bad.symbols == "⌃⇧Key 70000")
+        #expect(ShortcutText.status(.unavailable(bad, .unsupportedKey)) == "⌃⇧Key 70000 등록하지 못함: 단축키로 쓸 수 없는 키")
+    }
+
+    @Test("저장값의 키 코드가 범위 밖·특수 키·수정 키·넘침이면 기본 ⌃⇧↩ 로 시작 (자체 점검 줄도 같음)")
+    func invalidSavedKeyCodeFallsBack() throws {
+        let values: [Data] = [
+            Data(#"{"keyCode":70000,"modifiers":4608}"#.utf8),
+            Data(#"{"keyCode":160,"modifiers":4608}"#.utf8),
+            Data(#"{"keyCode":56,"modifiers":4608}"#.utf8),
+            Data(#"{"keyCode":4294967296,"modifiers":4608}"#.utf8),
+            Data(#"{"keyCode":-1,"modifiers":4608}"#.utf8),
+        ]
+        for data in values {
+            let store = PreferenceStore.volatile([GlobalShortcut.Keys.combo: data])
+            let fake = FakeRegistrar()
+            let shortcut = makeShortcut(fake, store: store)
+            #expect(shortcut.combo == dflt)
+            shortcut.activate()
+            #expect(shortcut.status == .registered(dflt))
+            #expect(fake.calls == ["try ⌃⇧↩", "register ⌃⇧↩"])
+
+            let saved = Preferences.store
+            Preferences.store = store
+            defer { Preferences.store = saved }
+            #expect(SelfCheck.shortcutLine().hasPrefix("전역 단축키 (등록 검사 안 함): ⌃⇧↩ (기본) · 켜짐"))
+        }
+    }
+
+    @Test("바꾸기: 쓸 수 없는 키 코드는 등록 시도 없이 거절, 쓰던 조합 유지")
+    func changeRejectsUnsupportedKey() {
+        let fake = FakeRegistrar()
+        let shortcut = makeShortcut(fake)
+        shortcut.activate()
+        let before = fake.calls
+        let bad = HotKeyCombo(keyCode: 70000, modifiers: ctrl | shift)
+        #expect(shortcut.change(to: bad) == .rejected(bad, .unsupportedKey, kept: dflt))
+        #expect(fake.calls == before)
+        #expect(shortcut.status == .registered(dflt))
+    }
+
+    @Test("기록: 보통 키에 fn(지구본)을 함께 누르면 거절하고 계속 기록 (쓰던 조합·피드백 유지, 등록 시도 없음)")
+    func recorderRejectsFunctionOnOrdinaryKeys() {
+        let fake = FakeRegistrar()
+        let shortcut = makeShortcut(fake)
+        shortcut.activate()
+        let before = fake.calls
+        shortcut.beginRecording()
+        shortcut.recorderModifiersChanged(ctrl | shift, function: true)
+        #expect(shortcut.recording?.heldFunction == true)
+        #expect(shortcut.recorderKeyDown(keyCode: UInt32(kVK_ANSI_J), modifiers: ctrl | shift, function: true) == .rejected(.functionModifier))
+        #expect(shortcut.isRecording)
+        let rejection = shortcut.recording?.rejection
+        #expect(rejection?.function == true)
+        #expect(rejection?.combo == combo(kVK_ANSI_J, ctrl | shift))
+        #expect(rejection?.symbols == "fn" + combo(kVK_ANSI_J, ctrl | shift).symbols)
+        #expect(rejection?.spoken.hasPrefix("Function-Control-Shift-") == true)
+        #expect(shortcut.recorderKeyDown(keyCode: UInt32(kVK_Return), modifiers: ctrl | shift, function: true) == .rejected(.functionModifier))
+        #expect(shortcut.recorderKeyDown(keyCode: UInt32(kVK_Return), modifiers: ctrl, function: true) == .rejected(.functionModifier))
+        #expect(fake.calls == before)
+        #expect(fake.registered == [dflt])
+        #expect(shortcut.status == .registered(dflt))
+        #expect(ShortcutText.problem(.functionModifier) == "fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)")
+        // 같은 키를 fn 없이 누르면 그대로 받음.
+        #expect(shortcut.recorderKeyDown(keyCode: UInt32(kVK_ANSI_J), modifiers: ctrl | opt, function: false) == .changed(ctrlOptJ))
+    }
+
+    @Test("기록: 기능 키·방향 키는 AppKit 이 늘 붙이는 fn 을 무시하고 받음")
+    func recorderAcceptsIntrinsicFunctionKeys() {
+        let fake = FakeRegistrar()
+        let shortcut = makeShortcut(fake)
+        shortcut.activate()
+        let f19 = combo(kVK_F19, ctrl | shift), left = combo(kVK_LeftArrow, ctrl | opt), fwd = combo(kVK_ForwardDelete, ctrl | opt)
+        for c in [f19, left, fwd] {
+            shortcut.beginRecording()
+            #expect(shortcut.recorderKeyDown(keyCode: c.keyCode, modifiers: c.modifiers, function: true) == .changed(c), "\(name(c))")
+            #expect(fake.registered == [c])
+        }
+    }
+
+    @Test("AppKit 키 입력의 fn 표시를 버리지 않고 넘김 (보통 키 거절, F 키는 받음)")
+    func appKitFunctionFlagMapping() throws {
+        func event(_ key: Int, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                          context: nil, characters: "j", charactersIgnoringModifiers: "j", isARepeat: false,
+                                          keyCode: UInt16(key)))
+        }
+        let fnJ = RecorderKeyMonitor.input(from: try event(kVK_ANSI_J, [.control, .shift, .function]))
+        #expect(fnJ.keyCode == UInt32(kVK_ANSI_J) && fnJ.modifiers == ctrl | shift && fnJ.function)
+        let plainJ = RecorderKeyMonitor.input(from: try event(kVK_ANSI_J, [.control, .shift]))
+        #expect(!plainJ.function)
+        let f19 = RecorderKeyMonitor.input(from: try event(kVK_F19, [.control, .shift, .function]))
+        #expect(f19.function && f19.keyCode == UInt32(kVK_F19))
+
+        let fake = FakeRegistrar()
+        let shortcut = makeShortcut(fake)
+        shortcut.activate()
+        shortcut.beginRecording()
+        #expect(shortcut.recorderKeyDown(keyCode: fnJ.keyCode, modifiers: fnJ.modifiers, function: fnJ.function) == .rejected(.functionModifier))
+        #expect(shortcut.recorderKeyDown(keyCode: f19.keyCode, modifiers: f19.modifiers, function: f19.function) == .changed(combo(kVK_F19, ctrl | shift)))
+    }
+
+    @Test("⌃↩ 를 기록하면 바뀌고 저장·다시 실행해도 유지, 기본값으로 ⌃⇧↩ 복귀")
+    func controlReturnChoice() {
+        let store = PreferenceStore.volatile()
+        let fake = FakeRegistrar()
+        let shortcut = makeShortcut(fake, store: store)
+        shortcut.activate()
+        shortcut.beginRecording()
+        #expect(shortcut.recorderKeyDown(keyCode: UInt32(kVK_Return), modifiers: ctrl) == .changed(.controlReturn))
+        #expect(fake.calls.suffix(3) == ["try ⌃↩", "register ⌃↩", "unregister ⌃⇧↩"])
+        #expect(ShortcutText.menuLine(shortcut.status) == "다른 앱에서도 ⌃↩")
+        #expect(ShortcutText.accessibilityHint(shortcut.status) == "단축키 Command-Return. 다른 앱에서도 Control-Return")
+        shortcut.shutdown()
+        let fake2 = FakeRegistrar()
+        let next = makeShortcut(fake2, store: store)
+        #expect(next.combo == .controlReturn)
+        next.activate()
+        #expect(next.status == .registered(.controlReturn))
+        #expect(next.resetToDefault() == .changed(from: .controlReturn, to: dflt))
+    }
+
+    @Test("⌃↩ 가 macOS 키보드 단축키에 켜져 있으면(이 Mac 실측) 거절하고 쓰던 조합 유지, 계속 기록")
+    func controlReturnSystemConflict() {
+        let fake = FakeRegistrar()
+        let shortcut = makeShortcut(fake, system: [.init(keyCode: UInt32(kVK_Return), modifiers: ctrl, enabled: true)])
+        shortcut.activate()
+        shortcut.beginRecording()
+        #expect(shortcut.recorderKeyDown(keyCode: UInt32(kVK_Return), modifiers: ctrl) == .rejected(.macOSShortcut))
+        #expect(shortcut.isRecording)
+        #expect(fake.registered == [dflt])
+        #expect(!fake.calls.contains("try ⌃↩"))
+        // 기본 ⌃⇧↩ 는 같은 목록과 겹치지 않음.
+        #expect(shortcut.status == .registered(dflt))
     }
 }

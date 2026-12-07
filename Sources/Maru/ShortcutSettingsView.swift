@@ -42,7 +42,7 @@ struct ShortcutSettings: View {
                     .foregroundStyle(Theme.textSecondary)
             }
             Section {
-                Label("⌃ 또는 ⌘ 를 포함한 수정 키 두 개 이상과 키 하나 (예: ⌃⇧↩, ⌃⌥M). 수정 키 없는 키, ⇧·⌥ 만 쓴 글자, 수정 키 하나짜리 조합은 받지 않습니다.",
+                Label("⌃ 또는 ⌘ 를 포함한 수정 키 두 개 이상과 키 하나 (예: ⌃⇧↩, ⌃⌥M). 두 키 조합은 ⌃↩ 만 받습니다. 수정 키 없는 키, ⇧·⌥ 만 쓴 글자, 그 밖의 수정 키 하나짜리 조합, fn(지구본)을 함께 누른 글자 키는 받지 않습니다.",
                       systemImage: "keyboard")
                 Label("마루 안 단축키(⌘↩ 등)와 흔한 macOS 표준 단축키는 받지 않습니다. macOS 키보드 단축키에 켜져 있거나 다른 앱이 독점 등록한 조합은 등록하지 않고 이유를 보여 주며, 쓰던 조합은 그대로 동작합니다.",
                       systemImage: "checkmark.shield")
@@ -102,7 +102,7 @@ private struct ShortcutRecorderField: View {
             }
         }
         .onChange(of: shortcut.recording?.rejection) { _, rejection in
-            if let rejection { announce("\(rejection.combo.spoken): \(ShortcutText.problem(rejection.problem))") }
+            if let rejection { announce("\(rejection.spoken): \(ShortcutText.problem(rejection.problem))") }
         }
         .onChange(of: shortcut.lastEdit) { _, edit in
             if let edit { announce(ShortcutText.edit(edit)) }
@@ -115,7 +115,7 @@ private struct ShortcutRecorderField: View {
 
     private func fieldText(_ recording: GlobalShortcut.Recording?) -> String {
         guard let recording else { return shortcut.combo.symbols }
-        let held = HotKeyCombo.modifierSymbols(recording.heldModifiers)
+        let held = (recording.heldFunction ? "fn" : "") + HotKeyCombo.modifierSymbols(recording.heldModifiers)
         return held.isEmpty ? "새 조합을 누르세요…" : "\(held)…"
     }
 
@@ -131,7 +131,7 @@ private struct ShortcutEditMessage: View {
     var body: some View {
         if let recording = shortcut.recording {
             if let rejection = recording.rejection {
-                TintedLabel(text: "\(rejection.combo.symbols): \(ShortcutText.problem(rejection.problem)). 다른 조합을 누르거나 esc 로 취소하세요.",
+                TintedLabel(text: "\(rejection.symbols): \(ShortcutText.problem(rejection.problem)). 다른 조합을 누르거나 esc 로 취소하세요.",
                             symbol: "exclamationmark.triangle.fill", tint: Theme.warning)
             } else {
                 TintedLabel(text: "새 조합을 누르세요. esc 로 취소합니다. 기록하는 동안에는 단축키로 통역이 시작/정지되지 않습니다.",
@@ -198,12 +198,13 @@ final class RecorderKeyMonitor {
         stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak shortcut] event in
             guard let shortcut, shortcut.isRecording else { return event }
+            let input = Self.input(from: event)
             if event.type == .flagsChanged {
-                shortcut.recorderModifiersChanged(event.modifierFlags.carbonModifiers)
+                shortcut.recorderModifiersChanged(input.modifiers, function: input.function)
                 return event
             }
             if !event.isARepeat {
-                shortcut.recorderKeyDown(keyCode: UInt32(event.keyCode), modifiers: event.modifierFlags.carbonModifiers)
+                shortcut.recorderKeyDown(keyCode: input.keyCode, modifiers: input.modifiers, function: input.function)
             }
             return nil
         }
@@ -213,6 +214,12 @@ final class RecorderKeyMonitor {
                 MainActor.assumeIsolated { shortcut?.cancelRecording() }
             })
         }
+    }
+
+    /// AppKit 키 입력 → 가상 키 코드, Carbon ⌃⌥⇧⌘, fn(지구본) 여부. fn 은 버리지 않고 따로 넘겨 보통 키에서 거절하게 합니다.
+    static func input(from event: NSEvent) -> (keyCode: UInt32, modifiers: UInt32, function: Bool) {
+        let flags = event.modifierFlags
+        return (event.type == .flagsChanged ? 0 : UInt32(event.keyCode), flags.carbonModifiers, flags.contains(.function))
     }
 
     func stop() {

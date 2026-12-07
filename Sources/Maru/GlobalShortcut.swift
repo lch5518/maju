@@ -91,15 +91,21 @@ final class GlobalShortcut {
         case cancelled(kept: HotKeyCombo?)
     }
 
-    /// 기록 중 상태: 지금 누르고 있는 수정 키와, 방금 거절한 조합.
+    /// 기록 중 상태: 지금 누르고 있는 수정 키(fn 포함)와, 방금 거절한 조합.
     struct Recording: Equatable, Sendable {
         var heldModifiers: UInt32 = 0
+        var heldFunction = false
         var rejection: Rejection?
     }
 
     struct Rejection: Equatable, Sendable {
         let combo: HotKeyCombo
         let problem: ShortcutProblem
+        /// 보통 키에 fn(지구본)을 함께 누름 (조합 표기 앞에 "fn").
+        var function = false
+
+        @MainActor var symbols: String { (function ? "fn" : "") + combo.symbols }
+        @MainActor var spoken: String { (function ? "Function-" : "") + combo.spoken }
     }
 
     /// 기록 중 키 하나를 받은 결과.
@@ -297,15 +303,18 @@ final class GlobalShortcut {
         log?("기록 취소" + (registration.map { " · \($0.combo.symbols) 계속 사용 중" } ?? ""))
     }
 
-    /// 기록 중 누르고 있는 수정 키 (화면에 "⌃⇧…" 로 보여 줌).
-    func recorderModifiersChanged(_ modifiers: UInt32) {
+    /// 기록 중 누르고 있는 수정 키 (화면에 "fn⌃⇧…" 로 보여 줌).
+    func recorderModifiersChanged(_ modifiers: UInt32, function: Bool = false) {
         guard recording != nil else { return }
         recording?.heldModifiers = modifiers & HotKeyCombo.modifierMask
+        recording?.heldFunction = function
     }
 
     /// 기록 중 받은 키 하나 (앱 안 키 입력만. 다른 앱이나 macOS 가 가로챈 조합은 여기까지 오지 않습니다).
+    /// - function: 이 키 입력에 fn(지구본, AppKit `.function`) 표시가 있는지. 기능 키·방향 키는 늘 붙어 오므로 무시하고,
+    ///   글자·Return 같은 보통 키에서는 거절합니다 (Carbon 단축키는 fn 을 구분하지 못해 누른 것과 다른 조합이 등록되므로).
     @discardableResult
-    func recorderKeyDown(keyCode: UInt32, modifiers: UInt32) -> RecorderStep {
+    func recorderKeyDown(keyCode: UInt32, modifiers: UInt32, function: Bool = false) -> RecorderStep {
         guard recording != nil else { return .waiting }
         let candidate = HotKeyCombo(keyCode: keyCode, modifiers: modifiers)
         if keyCode == UInt32(kVK_Escape), candidate.modifiers == 0 {
@@ -313,6 +322,13 @@ final class GlobalShortcut {
             return .cancelled
         }
         if KeyNames.modifierKeys.contains(keyCode) { return .waiting }
+        if function, !KeyNames.intrinsicFunctionKeys.contains(keyCode) {
+            let rejection = Rejection(combo: candidate, problem: .functionModifier, function: true)
+            recording?.rejection = rejection
+            log?("바꾸지 않음: \(rejection.symbols) \(ShortcutText.problem(.functionModifier))"
+                 + (registration.map { " · \($0.combo.symbols) 계속 사용 중" } ?? ""))
+            return .rejected(.functionModifier)
+        }
         let result = attemptChange(to: candidate)
         switch result {
         case .changed(_, let to):
@@ -408,7 +424,7 @@ final class GlobalShortcut {
 enum ShortcutText {
     static func problem(_ p: ShortcutProblem) -> String {
         switch p {
-        case .needsModifiers: "⌃ 또는 ⌘ 를 포함해 수정 키를 두 개 이상 누르세요 (수정 키가 없거나 하나뿐이면 글자 입력·다른 앱 명령과 겹침)"
+        case .needsModifiers: "⌃ 또는 ⌘ 를 포함해 수정 키를 두 개 이상 누르세요 (두 키 조합은 ⌃↩ 만. 그 밖에는 글자 입력·다른 앱 명령과 겹침)"
         case .maruShortcut(let name): "마루 안 단축키와 같음 (\(name))"
         case .standardShortcut(let name): "macOS 표준 단축키와 같음 (\(name))"
         case .macOSShortcut: "macOS 키보드 단축키에서 사용 중"
@@ -416,6 +432,8 @@ enum ShortcutText {
         case .failed(let code): "등록 실패 (오류 \(code))"
         case .testKeysOnly: "검사용 데모는 F16–F19 만 등록함"
         case .notActive: "단축키가 꺼져 있음"
+        case .unsupportedKey: "단축키로 쓸 수 없는 키"
+        case .functionModifier: "fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)"
         }
     }
 
