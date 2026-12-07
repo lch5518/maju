@@ -27,6 +27,7 @@ SCENES=(
   "overlay-large-narrow|9|--demo-appearance=dark --demo-overlay --demo-backdrop --demo-overlay-size=560x230 --demo-overlay-scale=1.5 --demo-running --demo-size=760x560"
   "overlay-default|5|--demo-appearance=light --demo-overlay --demo-backdrop --demo-size=760x560"
   "overlay-previous-large|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-overlay-size=560x230 --demo-overlay-scale=1.5 --demo-size=760x560"
+  "overlay-tall-light|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-correction-last --demo-overlay-size=820x420 --demo-size=760x560"
   "overlay-rapid-turns|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-rapid-turns --demo-size=760x560"
   "overlay-late-turns|6|--demo-appearance=light --demo-overlay --demo-backdrop --demo-late-turns --demo-size=760x560"
   "overlay-rapid-narrow|6|--demo-appearance=dark --demo-overlay --demo-backdrop --demo-rapid-turns --demo-overlay-size=460x180 --demo-overlay-scale=1.2 --demo-size=760x560"

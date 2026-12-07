@@ -229,20 +229,22 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 자막 창, 어두운 모양, 대기 | [overlay-clear-dark](ui/overlay-clear-dark.png) | 맑은 유리는 모양에 따라 바뀌지 않음, 이전 번역 줄(마지막 최종), 인식 중 번역(보조색)과 밝은 파랑 "인식 중…" |
 | 자막 창, 대비 높이기 | [overlay-clear-contrast](ui/overlay-clear-contrast.png) | 흐림 층 62%, 판 테두리, 바탕은 여전히 비침, 이전 번역 줄 94% 흰색 |
 | 자막 창, 투명도 줄이기 | [overlay-glass-reduced](ui/overlay-glass-reduced.png) | 유리 없이 불투명 텍스트 바탕 + 시스템 글자색 + 테두리, 이전 번역 줄은 시스템 보조 글자 |
-| 자막 창 560×230, 글자 1.5배, 통역 중 | [overlay-clear-large](ui/overlay-clear-large.png) | 이전 번역 줄이 한 줄로 줄어 고정, 지금 자막은 번역 대기("번역 중…") + 인식 중 원문 |
-| 자막 창 560×230, 글자 1.5배, 긴 지금 자막 | [overlay-previous-large](ui/overlay-previous-large.png) | 지금 번역이 두 줄로 줄바꿈되고 원문까지 넘쳐 스크롤되어도 이전 번역 줄은 그대로 보임 |
+| 자막 창 560×230, 글자 1.5배, 통역 중 | [overlay-clear-large](ui/overlay-clear-large.png) | 이전 번역 줄이 조작과 같은 줄에서 줄임표로 줄어 고정, 지금 자막은 인식 중(보조색 번역 + "인식 중…" 원문) |
+| 자막 창 560×230, 글자 1.5배, 긴 지금 자막 | [overlay-previous-large](ui/overlay-previous-large.png) | 지금 번역이 두 줄로 줄바꿈되어도 이전 번역 줄(조작과 같은 줄, 줄임표)은 그대로 보임 |
 | 자막 창, 빠른 차례 표본 (`--demo-rapid-turns`) | [overlay-rapid-turns](ui/overlay-rapid-turns.png) | 바로 앞 영어 차례의 번역이 아직 들어오는 중이라 작은 줄은 비고, 그 차례(크게, 보조색)와 번역 대기 중인 긴 한국어 인식 중. 두 차례 전 교정된 한국어 차례는 남기지 않음 |
-| 자막 창 최소 460×180, 글자 1.2배, 빠른 차례, 어두운 모양 | [overlay-rapid-narrow](ui/overlay-rapid-narrow.png) | 작은 줄 없음, 지금 자막의 긴 원문은 줄바꿈. 앞 영어 차례는 따라가기 스크롤로 위쪽이 잘려 보임(올려 읽을 수 있음) |
+| 자막 창 460×180(이전 최소), 글자 1.2배, 빠른 차례, 어두운 모양 | [overlay-rapid-narrow](ui/overlay-rapid-narrow.png) | 작은 줄 없음, 지금 자막의 긴 원문은 줄바꿈. 앞 영어 차례는 따라가기 스크롤로 위쪽이 잘려 보임(올려 읽을 수 있음) |
 | 자막 창, 늦은 번역 표본 (`--demo-late-turns`), 고치기 전 규칙 | [before-late-turns-overlay](ui/before-late-turns-overlay.png) | 사용자 보고 재현: 새 자막은 계속 나오는데 작은 줄이 세 차례 전 "영어 감사합니다." 에 머묾 (`bb207e7` 규칙, 같은 데모 빌드에서 고르는 규칙만 되돌려 찍음) |
 | 자막 창, 늦은 번역 표본, 고친 뒤 | [overlay-late-turns](ui/overlay-late-turns.png) | 작은 줄 없음. 번역이 들어오는 바로 앞 영어 차례(보조색)와 지금 한국어 차례만 크게 |
 | 이전 번역 줄 전 자막 창 | [before-previous-line-overlay](ui/before-previous-line-overlay.png) | 최근 자막 2개를 같은 큰 글자로 (`913a57f`) |
 | 자막 창 교정 팝오버 | [interact-overlay-correction](ui/interact-overlay-correction.png) | 교정 단어 밑줄·"교정 1건"(접근성 누르기) → 교정 전/후 팝오버 |
+| 자막 창, 손으로 키운 창 820×420 (`overlay-tall-light`) | [overlay-tall-light](ui/overlay-tall-light.png) | 이전 번역 줄·조작이 한 줄, 지금 번역·원문(교정 링크·교정 1건)이 그 바로 아래에 붙고 남는 공간은 아래로 (짧은 자막이 아래에 붙던 원인을 고친 뒤) |
+| 머리 줄 하나로 낮추기 전 자막 창 | [before-compact-overlay](ui/before-compact-overlay.png) | 상태 문구 줄("● 통역 중 · 자동 감지 · …") 아래 이전 번역 줄, 820×260 (`2af8944`) |
 | 이 변경 전 자막 창 | [before-clear-overlay](ui/before-clear-overlay.png) | 유리 알약 + 불투명 읽는 면 (`5e18414`) |
 | 메뉴 막대 창 밝은/어두운 | [menu-light](ui/menu-light.png), [menu-dark](ui/menu-dark.png) | 줄 모양 그룹(처리 엔진 팝업, 교정 스위치, 마이크 팝업), 한 문장, 메뉴식 동작 |
 | 설정 › 일반 | [settings-light](ui/settings-light.png) | 그룹 폼, 방향 세그먼트, 처리 엔진 팝업, 교정 스위치, 범위 줄 + ⓘ |
 | 상호작용 | [interact-*](ui/interact-keyboard-running.png) | 5.3 표 |
 
-찍은 빌드: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
+찍은 빌드: 자막 창 `overlay-clear-*`(`overlay-clear-large` 는 `overlay-large-narrow` 장면), `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*`, `overlay-late-turns`, `overlay-tall-light` 는 머리 줄 하나로 낮춘 커밋(`b36cede`)의 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh`)로 2배율 화면에서 다시 찍고 이전 문서와 같은 1배율(1px = 1pt)로 줄였습니다. 그 전 기록: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
 ### 5.4.1 전역 단축키 화면과 OS 수준 검사 (`scripts/hotkey-check.sh`)
 처음에는 `3251cbd` 릴리스 바이너리로 66개를 통과했습니다(실패 0, 건너뜀 0). 검토 보완 `452cd96` 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`, 실행 파일 SHA-256 `92ceb665e8bd6dc8…`)로는 64개를 통과했습니다(실패 0, 건너뜀 2). 건너뛴 2개는 실행 중이던 실제 마루가 ⌃⇧↩를 쥐고 있어 그 조합으로 키를 보내지 않은 단계입니다. 스크린샷은 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
@@ -272,7 +274,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 ### 5.6 다시 찍는 방법
 ```sh
 scripts/package.sh                                        # dist/Maru.app (sdk 27.2 확인 포함)
-MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 25개 (자막 창만: … overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
+MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 27개 (자막 창만: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
 MARU_DEMO_FROM=dist/Maru.app scripts/ui-interact.sh /tmp/maru-interact  # 키보드·메뉴·팝오버·접근성 트리
 ```
 화면이 잠기거나 잠자기에 들면 창이 그려지지 않아 캡처가 비거나 비활성 모양이 됩니다. 이 작업 중 실제로 그렇게 되어 어두운 모양 메인 창, 설정 › 개인정보(어두운 모양), 투명도 줄이기 메인 창은 최종 스크린샷을 문서에 넣지 못했습니다(장면은 `ui-shots.sh` 에 있음).
