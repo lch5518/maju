@@ -63,6 +63,7 @@ struct LaunchOptions: Equatable, Sendable {
         demo.startScrolledUp = args.contains("--demo-scrolled-up")
         demo.error = value("--demo-error")
         demo.reduceTransparency = args.contains("--demo-reduce-transparency")
+        demo.increaseContrast = args.contains("--demo-increase-contrast")
         demo.activate = args.contains("--demo-activate")
         demo.backdrop = args.contains("--demo-backdrop")
         demo.settingsTab = value("--demo-settings-tab").flatMap(SettingsTab.init(rawValue:))
@@ -107,6 +108,8 @@ struct DemoOptions: Equatable, Sendable {
     var error: String?
     /// 이 데모 프로세스의 SwiftUI 환경에서만 "투명도 줄이기"를 켠 것처럼 그립니다 (시스템 설정은 바꾸지 않음).
     var reduceTransparency = false
+    /// 이 데모 프로세스의 SwiftUI 환경에서만 "대비 높이기"를 켠 것처럼 그립니다 (시스템 설정은 바꾸지 않음).
+    var increaseContrast = false
     /// 데모 앱을 앞으로 가져와 창을 활성 상태로 그립니다 (스크린샷용. 기본은 다른 앱의 포커스를 빼앗지 않음).
     var activate = false
     /// 자막 창 뒤에 흰 문서·색 그라데이션·어두운 면이 섞인 배경 창을 띄웁니다 (유리 효과를 여러 배경 위에서 검수).

@@ -114,12 +114,15 @@ private struct DemoBackdrop: View {
     }
 }
 
-/// `--demo-reduce-transparency`: 이 데모 프로세스의 SwiftUI 환경에서만 "투명도 줄이기"를 켭니다.
-/// 시스템 손쉬운 사용 설정은 읽기만 하고 바꾸지 않습니다. 실제 앱(데모 아님)에서는 아무것도 바꾸지 않습니다.
+/// `--demo-reduce-transparency` / `--demo-increase-contrast`: 이 데모 프로세스의 SwiftUI 환경에서만
+/// "투명도 줄이기" / "대비 높이기"를 켭니다. 시스템 손쉬운 사용 설정은 읽기만 하고 바꾸지 않습니다.
+/// 실제 앱(데모 아님)에서는 아무것도 바꾸지 않습니다.
 struct DemoAccessibility: ViewModifier {
     func body(content: Content) -> some View {
-        if LaunchOptions.current.demo?.reduceTransparency == true {
-            content.environment(\._accessibilityReduceTransparency, true)
+        if let demo = LaunchOptions.current.demo, demo.reduceTransparency || demo.increaseContrast {
+            content
+                .transformEnvironment(\._accessibilityReduceTransparency) { if demo.reduceTransparency { $0 = true } }
+                .transformEnvironment(\._colorSchemeContrast) { if demo.increaseContrast { $0 = .increased } }
         } else {
             content
         }

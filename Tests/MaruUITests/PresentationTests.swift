@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 @testable import Maru
 import MaruCore
+import SwiftUI
 import Testing
 
 @MainActor
@@ -203,5 +205,52 @@ struct ScrollFollowTests {
     @Test("내용이 창보다 짧으면 맨 아래로 봄")
     func shortContent() {
         #expect(M(offset: 0, content: 200, container: 600).atBottom)
+    }
+}
+
+/// 자막 창 맑은 유리(흐림 층 + 불투명 밝은 글자)의 규칙. 유리 자체의 굴절·흐림은 빼고 흐림 층만으로 계산한 보수적인 값입니다
+/// (실제 화면에서는 유리가 바탕을 조금 더 어둡게 해서 대비가 더 높게 나옵니다. docs/UI-REVIEW.md §3.7).
+@Suite("자막 창 맑은 유리")
+struct ClearGlassTests {
+    private static func luminance(_ color: Color) -> (l: Double, alpha: Double) {
+        let c = NSColor(color).usingColorSpace(.sRGB)!
+        func lin(_ v: CGFloat) -> Double { v <= 0.04045 ? Double(v) / 12.92 : pow((Double(v) + 0.055) / 1.055, 2.4) }
+        return (0.2126 * lin(c.redComponent) + 0.7152 * lin(c.greenComponent) + 0.0722 * lin(c.blueComponent),
+                Double(c.alphaComponent))
+    }
+
+    /// 순백 바탕 위에 검정 흐림 층을 깐 바탕의 상대 휘도.
+    private static func dimmedWhite(_ dim: Double) -> Double {
+        let v = 1 - dim
+        return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+
+    private static func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+
+    @Test("맑은 유리 위 글자색은 모두 불투명 (뒤 화면 색이 글자에 섞이지 않음), 테가 있음")
+    func opaqueInk() {
+        for increased in [false, true] {
+            let ink = CaptionInk.clearGlass(increasedContrast: increased)
+            for color in [ink.text, ink.secondary, ink.accent, ink.danger] {
+                #expect(Self.luminance(color).alpha == 1)
+            }
+            #expect(ink.halo != nil)
+        }
+        #expect(CaptionInk.standard.halo == nil)
+    }
+
+    @Test("순백 바탕에서도 번역(큰 글자) 3:1 이상, 대비 높이기에서는 원문(작은 글자)까지 4.5:1 이상")
+    func contrastOnWhite() {
+        let standard = CaptionInk.clearGlass(increasedContrast: false)
+        let bg = Self.dimmedWhite(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: false))
+        #expect(Self.ratio(Self.luminance(standard.text).l, bg) >= 3)
+
+        let increased = CaptionInk.clearGlass(increasedContrast: true)
+        let bgHigh = Self.dimmedWhite(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: true))
+        #expect(Self.ratio(Self.luminance(increased.text).l, bgHigh) >= 4.5)
+        #expect(Self.ratio(Self.luminance(increased.secondary).l, bgHigh) >= 4.5)
+        // 흐림 층은 바탕이 비쳐 보일 만큼만 (대비 높이기에서도 불투명하지 않음).
+        #expect(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: false) < 0.5)
+        #expect(CaptionGlassSheet<Rectangle>.dimming(increasedContrast: true) < 0.7)
     }
 }

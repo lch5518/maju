@@ -93,6 +93,7 @@ struct CaptionRow: View {
     var showsSource = true
     var translationLineLimit: Int?
 
+    @Environment(\.captionInk) private var ink
     @ViewState private var showingCorrections = false
 
     var body: some View {
@@ -131,7 +132,7 @@ struct CaptionRow: View {
     private func speakerLabel(_ p: CaptionPresentation) -> some View {
         Text(p.speaker)
             .font(.system(size: labelSize, weight: .semibold))
-            .foregroundStyle(Theme.textSecondary)
+            .foregroundStyle(ink.secondary)
             .lineLimit(1)
             .fixedSize()
             .accessibilityHidden(true)
@@ -140,17 +141,17 @@ struct CaptionRow: View {
     private func translationText(_ p: CaptionPresentation) -> some View {
         let failed: Bool = if case .failed = p.stage { true } else { false }
         let color: Color = if failed {
-            Theme.danger
+            ink.danger
         } else if p.isPlaceholder || recedes || p.stage == .listening {
-            Theme.textSecondary
+            ink.secondary
         } else {
-            Theme.text
+            ink.text
         }
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             if failed {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: translationSize * 0.7))
-                    .foregroundStyle(Theme.danger)
+                    .foregroundStyle(ink.danger)
                     .accessibilityHidden(true)
             }
             Text(p.translation)
@@ -171,7 +172,7 @@ struct CaptionRow: View {
             }
             Text(sourceWithState(p))
                 .font(.system(size: sourceSize))
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(ink.secondary)
                 .lineSpacing(CaptionMetrics.lineSpacing(sourceSize) * 0.6)
                 .fixedSize(horizontal: false, vertical: true)
                 .environment(\.openURL, OpenURLAction { url in
@@ -185,7 +186,7 @@ struct CaptionRow: View {
                     Text("교정 확인 중")
                 }
                 .font(.system(size: labelSize))
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(ink.secondary)
                 .fixedSize()
                 .help("Gemini 교정 확인 중 (그동안 원문을 그대로 둡니다)")
             }
@@ -195,7 +196,7 @@ struct CaptionRow: View {
                         .font(.system(size: labelSize, weight: .medium))
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(Theme.accentText)
+                .foregroundStyle(ink.accent)
                 .fixedSize()
                 .help("사전 교정 전/후 보기")
                 .accessibilityLabel("사전 교정 \(p.correctionCount)건, 교정 전후 보기")
@@ -217,14 +218,14 @@ struct CaptionRow: View {
                 var a = AttributedString(s)
                 a.link = URL(string: "maru-fix://\(id.uuidString)")
                 a.underlineStyle = .single
-                a.foregroundColor = Theme.accentText
+                a.foregroundColor = ink.accent
                 out += a
             }
         }
         if let state = p.stateLabel {
             var tag = AttributedString("  \(state)…")
             tag.font = .system(size: labelSize, weight: .semibold)
-            tag.foregroundColor = Theme.accentText
+            tag.foregroundColor = ink.accent
             out += tag
         }
         return out

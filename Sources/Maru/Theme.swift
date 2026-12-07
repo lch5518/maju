@@ -5,6 +5,7 @@ import SwiftUI
 /// 색 토큰. 가능한 한 시스템 의미 색(라벨, 텍스트 바탕, 강조색, 시스템 빨강·주황)을 그대로 씁니다.
 /// 시스템 강조색을 바꾸거나 "대비 높이기"를 켜면 그대로 따라갑니다.
 /// 직접 정한 값은 보조 글자 하나입니다: 시스템 `secondaryLabelColor`(밝은 모양에서 검정 50%)는 흰 바탕에서 4.5:1 에 못 미칩니다.
+/// (자막 창의 맑은 유리 위 글자색은 따로 `CaptionInk.clearGlass` 에 있습니다.)
 enum Theme {
     /// 번역을 읽는 면. 시스템 텍스트 바탕(밝은 모양 흰색, 어두운 모양 짙은 회색).
     static let readingSurface = Color(nsColor: .textBackgroundColor)
@@ -141,6 +142,96 @@ extension View {
     func glassSurface(in shape: some Shape, interactive: Bool = false) -> some View {
         modifier(GlassSurface(shape: shape, interactive: interactive))
     }
+}
+
+/// 자막 글자색 묶음. 메인 창·메뉴 막대 창은 시스템 색(`standard`), 자막 창의 맑은 유리 위는 `clearGlass`.
+struct CaptionInk {
+    var text: Color
+    var secondary: Color
+    var accent: Color
+    var danger: Color
+    /// 글자 둘레의 얇은 테. 불투명한 바탕에서는 없습니다.
+    var halo: Color?
+
+    static let standard = CaptionInk(text: Theme.text, secondary: Theme.textSecondary,
+                                     accent: Theme.accentText, danger: Theme.danger, halo: nil)
+
+    /// 맑은 유리 + 어두운 흐림 층 위. 모두 불투명한 색이라 뒤 화면 색이 글자에 섞이지 않습니다.
+    /// 강조·경고는 흐림 층 위에서 잘 읽히도록 시스템 파랑·빨강의 밝은 쪽을 씁니다.
+    static func clearGlass(increasedContrast: Bool) -> CaptionInk {
+        CaptionInk(text: .white,
+                   secondary: Color(white: increasedContrast ? 0.94 : 0.9),
+                   accent: Color(red: 0.56, green: 0.78, blue: 1),
+                   danger: Color(red: 1, green: 0.58, blue: 0.54),
+                   halo: .black)
+    }
+}
+
+private struct CaptionInkKey: EnvironmentKey {
+    static let defaultValue = CaptionInk.standard
+}
+
+extension EnvironmentValues {
+    var captionInk: CaptionInk {
+        get { self[CaptionInkKey.self] }
+        set { self[CaptionInkKey.self] = newValue }
+    }
+}
+
+/// 항상 위 자막 창 전체를 덮는 맑은 Liquid Glass(`Glass.clear`) 판.
+/// - 맑은 유리는 바탕 화면이 거의 그대로 비칩니다. Apple 지침대로 어두운 흐림 층을 깔고 그 위 내용은 밝게 씁니다.
+///   그래서 밝은/어두운 모양과 상관없이 같은 모양이고, 글자는 흰색 계열의 불투명한 색입니다(`CaptionInk.clearGlass`).
+/// - 흐림 층 48%: 순백 바탕 위에서도 흰 글자(번역·상태)가 테 없이 4.5:1 (실측 바탕 휘도 0.18). 보조색 원문은
+///   글자 둘레의 어두운 테(`captionHalo`)로 4.5:1 이상을 얻습니다. 어두운 바탕에서는 바탕이 거의 그대로 비칩니다.
+/// - 대비 높이기: 흐림 층 62%와 테두리. 순백 바탕 위에서도 보조색 원문까지 테 없이 4.5:1 이상.
+/// - 투명도 줄이기: 유리 없이 불투명한 텍스트 바탕과 시스템 색(이전 읽는 면과 같음).
+struct CaptionGlassSheet<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    static func dimming(increasedContrast: Bool) -> Double { increasedContrast ? 0.62 : 0.48 }
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .environment(\.captionInk, .standard)
+                .background(Theme.readingSurface, in: shape)
+                .overlay(shape.strokeBorder(Theme.separator))
+        } else {
+            let increased = contrast == .increased
+            content
+                .environment(\.captionInk, .clearGlass(increasedContrast: increased))
+                .background(Color.black.opacity(Self.dimming(increasedContrast: increased)), in: shape)
+                .overlay {
+                    if increased { shape.strokeBorder(Color(white: 0.72), lineWidth: 1) }
+                }
+                .glassEffect(.clear, in: shape)
+                // 흐림 층 위 시스템 요소(진행 표시, 스크롤 막대, 최신 자막으로 버튼)도 밝게 그립니다.
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+/// 맑은 유리 위 글자 둘레의 얇은 어두운 테. 흰 문서나 복잡한 사진 위에서도 획이 바탕과 섞이지 않게 합니다
+/// (손쉬운 사용 › 자막의 "가장자리" 스타일과 같은 방식). 불투명한 바탕(투명도 줄이기)에서는 아무것도 하지 않습니다.
+struct CaptionHalo: ViewModifier {
+    @Environment(\.captionInk) private var ink
+
+    func body(content: Content) -> some View {
+        if let halo = ink.halo {
+            content
+                .shadow(color: halo, radius: 1.2)
+                .shadow(color: halo, radius: 2.5)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func captionGlassSheet(in shape: some InsettableShape) -> some View { modifier(CaptionGlassSheet(shape: shape)) }
+    func captionHalo() -> some View { modifier(CaptionHalo()) }
 }
 
 /// macOS 27 SDK 에서 `@State` 는 SwiftUIMacros 플러그인이 필요한 매크로입니다.

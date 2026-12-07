@@ -48,7 +48,7 @@ MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots                
 - 데모는 합성 대본, 합성 입력, 합성 번역만 씁니다. 마이크, 음성 인식 모델, 네트워크, Keychain을 쓰지 않습니다.
 - 설정은 메모리에만 두고 메뉴 막대 아이콘도 넣지 않습니다. 툴바 아래에 "화면 미리보기 · 합성 자막 · 마이크 꺼짐" 알약이 늘 보입니다.
 - 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|models|packs|gemini|dictionary|privacy` 등입니다(`Sources/Maru/LaunchOptions.swift`).
-  - 검수용: `--demo-activate`(창을 활성 모양으로), `--demo-backdrop`(자막 창 뒤에 흰 문서·색·어두운 배경 창을 띄워 유리 효과 확인), `--demo-reduce-transparency`(이 데모 프로세스에서만 투명도 줄이기. 시스템 설정은 바꾸지 않음)
+  - 검수용: `--demo-activate`(창을 활성 모양으로), `--demo-backdrop`(자막 창 뒤에 흰 문서·색·어두운 배경 창을 띄워 유리 효과 확인), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 데모 프로세스에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음)
   - `scripts/ui-interact.sh`는 데모 프로세스에만 키 입력과 접근성 동작을 보냅니다(다른 앱에는 보내지 않음).
   - 값은 `=`로 붙여 씁니다. 따로 떨어진 인자는 AppKit이 열 파일로 보고 첫 창을 열지 않습니다.
 - 설계 의도, 대비 계산, 실제 스크린샷과 검증 범위는 **[docs/UI-REVIEW.md](docs/UI-REVIEW.md)** 에 있습니다.
@@ -74,10 +74,13 @@ macOS 27 디자인 체계(UI Kit, HIG, Liquid Glass)에 맞춰 모든 창이 같
 - **자막**: 번역은 크게(창 너비에 따라 22–40pt), 원문은 그 아래 작게 보조색으로. 말한 쪽("영어"/"한국어")은 왼쪽 열(좁으면 번역 위)에 말하는 쪽이 바뀔 때만 보이고, 같은 쪽이 이어 말한 자막은 가깝게 묶입니다.
   - 인식 중인 줄은 번역이 회색이고 원문 끝에 "인식 중…"이 붙습니다. 글자 크기와 자리는 최종이 되어도 바뀌지 않습니다.
 - **아래 막대**: 지금 무엇이 이 Mac 밖으로 나가는지 한 문장과 듣는 장치.
-- 준비·오류 안내는 있을 때만 툴바 아래에 뜹니다. 자막 창은 같은 유리 조작 줄과 불투명한 읽는 면을 씁니다.
-- 밝은 모양과 어두운 모양 모두 글자 대비가 4.5:1 이상입니다(계산은 [docs/UI-REVIEW.md](docs/UI-REVIEW.md) §3.7).
+- 준비·오류 안내는 있을 때만 툴바 아래에 뜹니다.
+- **자막 창**: 창 전체가 맑은 Liquid Glass 한 장이라 뒤의 바탕 화면이 비쳐 보입니다. 옅은 어두운 흐림 층 위에 불투명한 흰 글자와 얇은 어두운 테를 써서 흰 문서·사진·어두운 화면 위에서도 읽힙니다(밝은/어두운 모양에서 같은 모양). 대비 높이기에서는 흐림 층이 진해지고 테두리가 생기며, 투명도 줄이기에서는 불투명한 바탕으로 바뀝니다.
+- 밝은 모양과 어두운 모양 모두 글자 대비가 4.5:1 이상입니다. 자막 창은 순백 바탕 위에서도 흰 글자 4.5:1 이상, 작은 보조색 글자는 글자 테를 포함해 4.5:1 이상이고, 대비 높이기에서는 테 없이 모두 4.5:1 이상입니다(계산과 실측은 [docs/UI-REVIEW.md](docs/UI-REVIEW.md) §3.7).
 
 ![메인 창 (격리 데모, 밝은 모양)](docs/ui/main-light.png)
+
+![항상 위 자막 창 (격리 데모, 흰 문서·색·검은 배경 창 위)](docs/ui/overlay-clear-light.png)
 
 ---
 
@@ -243,7 +246,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 |---|---|---|
 | 루트 SwiftPM 빌드 (CLT만, Swift 6.4.2) | **실제** | `swift build`, `scripts/package.sh` |
 | 서명된 `.app` 실행 (ad-hoc + Hardened Runtime + whisper.framework 내장) | **실제** | `package.sh`가 서명 뒤 깨끗한 환경에서 번들 `--self-check`를 실행합니다(실패하면 중단). 라이브러리 검증 예외를 뺀 사본은 dyld 134로 실패하는 것을 확인했습니다. |
-| 화면 (메인, 항상 위 자막 창, 메뉴 막대 창, 설정, 준비·오류 안내) | **실제 렌더링 + 합성 자막** | macOS 27 재설계. 별도 번들 식별자로 띄운 격리 데모(`--ui-demo`)를 활성 창으로 캡처했습니다. 밝은/어두운 모양, 520–1320pt 폭, 대기/통역 중, 자막 창은 흰 문서·색·어두운 배경 창 위와 투명도 줄이기(데모 프로세스 환경 값)로 찍었습니다([docs/UI-REVIEW.md](docs/UI-REVIEW.md), `docs/ui/`). 키보드 단축키·통역 옵션 메뉴·팝오버는 데모에 키 입력과 접근성 동작을 보내 확인했고, 접근성 이름은 접근성 트리로 확인했습니다. 실행 파일 sdk 27.2 기록을 확인했습니다. 자막 내용은 실제 인식 결과가 아닙니다. VoiceOver로 실제로 읽어 보는 것과 시스템 전체 투명도 줄이기·대비 높이기는 하지 않았습니다. |
+| 화면 (메인, 항상 위 자막 창, 메뉴 막대 창, 설정, 준비·오류 안내) | **실제 렌더링 + 합성 자막** | macOS 27 재설계. 별도 번들 식별자로 띄운 격리 데모(`--ui-demo`)를 활성 창으로 캡처했습니다. 밝은/어두운 모양, 520–1320pt 폭, 대기/통역 중, 자막 창(맑은 유리)은 데모가 띄운 흰 문서·색·어두운 배경 창 위에서 데모 창만 겹쳐 찍었고(ScreenCaptureKit, 다른 앱·바탕 화면 제외), 대비 높이기·투명도 줄이기(데모 프로세스 환경 값)도 찍었습니다([docs/UI-REVIEW.md](docs/UI-REVIEW.md), `docs/ui/`). 키보드 단축키·통역 옵션 메뉴·팝오버는 데모에 키 입력과 접근성 동작을 보내 확인했고, 접근성 이름은 접근성 트리로 확인했습니다. 실행 파일 sdk 27.2 기록을 확인했습니다. 자막 내용은 실제 인식 결과가 아닙니다. VoiceOver로 실제로 읽어 보는 것과 시스템 전체 투명도 줄이기·대비 높이기는 하지 않았습니다. |
 | 언어 팩 상태 (고품질 설치됨 / 저지연 내려받기 필요) | **실제** | 이 M6에서 `--self-check`, 다운로드 배너 없음 |
 | Apple 번역 영↔한, 교정 후 재번역 | **실제** | `RealLocalTests` |
 | Whisper large-v3-turbo 인식 → 자막 → 번역 | **실제 (합성 음성)** | `RealLocalTests` (`MARU_REAL_LOCAL=1`), AVSpeechSynthesizer 음성을 메모리에서만 사용 |
