@@ -183,10 +183,10 @@ extension EnvironmentValues {
 /// 자막 창 배경 투명도 (설정 › 일반 › 자막 창 배경 투명도). 맑은 유리 아래 어두운 흐림 층만 바꿉니다:
 /// 높을수록 흐림 층이 옅어져 뒤 화면이 더 맑게 비치고, 글자·조작의 색과 불투명도는 그대로입니다.
 enum OverlayBackground {
-    static let range: ClosedRange<Double> = 0.3...0.9
+    static let range: ClosedRange<Double> = 0.3...0.95
     static let step = 0.05
-    /// 기본 70% = 흐림 층 30% (이전 고정값 48%보다 맑음).
-    static let defaultTransparency = 0.7
+    /// 기본 80% = 흐림 층 20% (이전 기본 70%·고정값 48%보다 맑음). 직접 고른 저장값은 그대로 씁니다.
+    static let defaultTransparency = 0.8
     /// 대비 높이기에서 흐림 층의 최소값. 순백 바탕 위에서도 원문까지 테 없이 4.5:1 입니다.
     static let increasedContrastDimming = 0.62
 
@@ -212,7 +212,7 @@ enum OverlayBackground {
 /// 항상 위 자막 창 전체를 덮는 맑은 Liquid Glass(`Glass.clear`) 판.
 /// - 맑은 유리는 바탕 화면이 거의 그대로 비칩니다. Apple 지침대로 어두운 흐림 층을 깔고 그 위 내용은 밝게 씁니다.
 ///   그래서 밝은/어두운 모양과 상관없이 같은 모양이고, 글자는 흰색 계열의 불투명한 색입니다(`CaptionInk.clearGlass`).
-/// - 흐림 층 = 1 − 배경 투명도(`OverlayBackground`, 기본 30%). 밝은 바탕 위에서는 글자 둘레의 어두운 테
+/// - 흐림 층 = 1 − 배경 투명도(`OverlayBackground`, 기본 20%). 밝은 바탕 위에서는 글자 둘레의 어두운 테
 ///   (`captionHalo`)가 획을 바탕과 떼어 놓습니다. 어두운 바탕에서는 바탕이 거의 그대로 비칩니다.
 /// - 대비 높이기: 흐림 층 최소 62%와 테두리. 순백 바탕 위에서도 보조색 원문까지 테 없이 4.5:1 이상.
 /// - 투명도 줄이기: 유리 없이 불투명한 텍스트 바탕과 시스템 색(이전 읽는 면과 같음).

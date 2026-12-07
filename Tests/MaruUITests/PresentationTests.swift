@@ -239,22 +239,24 @@ struct ClearGlassTests {
         #expect(CaptionInk.standard.halo == nil)
     }
 
-    @Test("배경 투명도: 기본 70%는 이전 흐림 층 48%보다 맑고, 높을수록 흐림 층만 옅어짐 (범위·5% 단위·잘못된 저장값)")
+    @Test("배경 투명도: 기본 80%(흐림 층 20%)는 이전 기본 70%보다 맑고, 높을수록 흐림 층만 옅어짐 (30–95%·5% 단위·잘못된 저장값)")
     func transparency() {
         typealias B = OverlayBackground
-        #expect(B.dimming(transparency: B.defaultTransparency, increasedContrast: false) == 0.3)
-        let dims = stride(from: 30, through: 90, by: 5).map { B.dimming(transparency: Double($0) / 100, increasedContrast: false) }
-        #expect(dims.count == 13 && dims.first == 0.7 && dims.last == 0.1)
+        #expect(B.defaultTransparency == 0.8)
+        #expect(B.dimming(transparency: B.defaultTransparency, increasedContrast: false) == 0.2)
+        let dims = stride(from: 30, through: 95, by: 5).map { B.dimming(transparency: Double($0) / 100, increasedContrast: false) }
+        #expect(dims.count == 14 && dims.first == 0.7 && dims.last == 0.05)
         #expect(zip(dims, dims.dropFirst()).allSatisfy { $0 > $1 })
-        #expect(B.clamp(0.05) == 0.3 && B.clamp(1.4) == 0.9 && B.clamp(0.72) == 0.7 && B.clamp(.nan) == B.defaultTransparency)
-        #expect(B.stored(0) == B.defaultTransparency && B.stored(5) == 0.9 && B.stored(0.55) == 0.55)
-        #expect(B.percent(0.7) == "70%" && B.percent(0.55) == "55%")
+        #expect(B.clamp(0.05) == 0.3 && B.clamp(1.4) == 0.95 && B.clamp(0.72) == 0.7 && B.clamp(.nan) == B.defaultTransparency)
+        // 저장값 없음(0) → 새 기본값. 직접 고른 값은 예전 기본 70% 를 포함해 그대로.
+        #expect(B.stored(0) == B.defaultTransparency && B.stored(5) == 0.95 && B.stored(0.55) == 0.55 && B.stored(0.7) == 0.7)
+        #expect(B.percent(0.8) == "80%" && B.percent(0.95) == "95%" && B.percent(0.55) == "55%")
     }
 
     @Test("대비 높이기: 어느 투명도에서도 흐림 층 62% 이상, 순백 바탕 위 원문(작은 글자)까지 테 없이 4.5:1 이상")
     func increasedContrastFloor() {
         let ink = CaptionInk.clearGlass(increasedContrast: true)
-        for percent in stride(from: 30, through: 90, by: 5) {
+        for percent in stride(from: 30, through: 95, by: 5) {
             let dim = OverlayBackground.dimming(transparency: Double(percent) / 100, increasedContrast: true)
             // 바탕이 비쳐 보일 만큼만 (불투명하지 않음).
             #expect(dim >= 0.62 && dim <= 0.7)

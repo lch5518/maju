@@ -9,6 +9,7 @@
 //       ui-ax <pid> front               데모 앱을 맨 앞으로 (메뉴는 앞에 있는 앱에서만 열린 채 남습니다)
 //       ui-ax <pid> close|minimize <창 제목>   그 창의 닫기 단추를 누르거나 최소화 (앱을 활성화하지 않음)
 //       ui-ax <pid> move <창 제목> <x> <y>       그 창을 옮김 (화면 왼쪽 위 기준)
+//       ui-ax <pid> resize <창 제목> <너비> <높이>  그 창의 크기를 바꿈 (왼쪽 위 고정)
 //       ui-ax <pid> hide|unhide          데모 앱 가리기 / 가리기 해제 (AXHidden)
 // 다른 앱에는 접근하지 않습니다. (scripts/ui-interact.sh 가 사용)
 import ApplicationServices
@@ -97,7 +98,7 @@ case "press", "frame", "set", "value":
     let action = names.contains(kAXShowMenuAction) && !names.contains(kAXPressAction) ? kAXShowMenuAction : kAXPressAction
     let r = AXUIElementPerformAction(el, action as CFString)
     print("\(action) \"\(target)\" → \(r == .success ? "성공" : "실패(\(r.rawValue))") · 동작: \(names.joined(separator: ","))")
-case "close", "minimize", "move":
+case "close", "minimize", "move", "resize":
     guard CommandLine.arguments.count > 3,
           let w = windows.first(where: { str($0, kAXTitleAttribute)?.hasPrefix(CommandLine.arguments[3]) == true }) else {
         FileHandle.standardError.write(Data("창을 찾지 못함\n".utf8)); exit(1)
@@ -111,6 +112,10 @@ case "close", "minimize", "move":
         r = AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
     case "minimize":
         r = AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    case "resize":
+        guard CommandLine.arguments.count > 5, let wd = Double(CommandLine.arguments[4]), let ht = Double(CommandLine.arguments[5]) else { exit(2) }
+        var size = CGSize(width: wd, height: ht)
+        r = AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
     default:
         guard CommandLine.arguments.count > 5, let x = Double(CommandLine.arguments[4]), let y = Double(CommandLine.arguments[5]) else { exit(2) }
         var point = CGPoint(x: x, y: y)

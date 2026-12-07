@@ -38,9 +38,10 @@ struct MaruApp: App {
         .defaultSize(Self.demo?.mainSize ?? CGSize(width: 980, height: 720))
         .commands { MaruCommands(model: model) }
 
-        // 항상 위에 떠 있는 자막 창.
+        // 항상 위에 떠 있는 자막 창. 마지막 위치·크기로 다시 열립니다(OverlayFrame). 앱을 시작할 때 저절로 열리지는 않습니다.
         Window("자막", id: WindowID.captions) {
             OverlayView()
+                .background(OverlayFrameRecorder())
                 .demoAccessibility()
                 .environment(model)
         }
@@ -48,12 +49,14 @@ struct MaruApp: App {
         .windowStyle(.plain)
         .windowResizability(.contentMinSize)
         .windowBackgroundDragBehavior(.enabled)
-        .defaultSize(Self.demo?.overlaySize ?? CGSize(width: 820, height: 260))
-        .defaultWindowPlacement { content, context in
-            let screen = context.defaultDisplay.visibleRect
-            let size = content.sizeThatFits(.unspecified)
-            let width = max(size.width, Self.demo?.overlaySize?.width ?? 820)
-            return WindowPlacement(CGPoint(x: screen.midX - width / 2, y: screen.maxY - 300))
+        .defaultSize(Self.demo?.overlaySize ?? OverlayFrame.defaultSize)
+        .defaultWindowPlacement { _, context in
+            // 창을 만드는 주 스레드에서 부릅니다.
+            let frame = MainActor.assumeIsolated {
+                OverlayFrame.placement(display: context.defaultDisplay.visibleRect,
+                                       defaultSize: Self.demo?.overlaySize ?? OverlayFrame.defaultSize)
+            }
+            return WindowPlacement(frame.origin, size: frame.size)
         }
         .restorationBehavior(.disabled)
 

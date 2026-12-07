@@ -2,10 +2,11 @@ import MaruCore
 import SwiftUI
 
 /// 항상 위 자막 창. 창 전체가 맑은 Liquid Glass 한 장(`captionGlassSheet`)이라 바탕 화면이 비쳐 보입니다.
-/// - 위: 조작 줄(상태 · 글자 크기와 메인 창 · 시작/정지). 유리 위에 유리를 겹치지 않도록 조작은 유리 판 위에 바로 놓습니다.
-/// - 아래: 번역을 읽는 면. 따로 바탕을 깔지 않고 같은 유리 판 위에 불투명한 밝은 글자와 얇은 테로 씁니다.
-///   맨 위에 이전 번역 한 줄(작게, 보조색)을 고정하고, 그 아래 지금 자막을 크게 씁니다(`OverlayCaptions`).
-///   이전 번역 줄은 스크롤 영역 밖에 있어 지금 자막이 길어 줄바꿈되거나 스크롤되어도 가려지지 않습니다.
+/// - 머리 줄 하나: 왼쪽에 이전 번역 한 줄(작게, 보조색, 넘치면 줄임표), 같은 줄 오른쪽에 글자 크기 · 메인 창 · 시작/정지.
+///   상태·방향·범위 문구 줄은 두지 않습니다(통역 중인지는 시작/정지 버튼 색과 이름으로 보이고, VoiceOver 는 창의 값으로 읽음).
+///   유리 위에 유리를 겹치지 않도록 조작은 유리 판 위에 바로 놓습니다.
+/// - 그 바로 아래 지금 자막을 크게(`OverlayCaptions`). 짧은 자막도 위에 붙여서, 창을 키워도 이전 번역과 지금 번역이 가깝습니다.
+///   길면 줄바꿈하고 넘치면 스크롤합니다. 이전 번역 줄은 스크롤 영역 밖에 있어 가려지지 않습니다.
 ///   앞 자막의 번역이 아직 끝나지 않았으면 그 자막도 지금 자막 위에 크게(보조색, 번역만) 남습니다.
 struct OverlayView: View {
     @Environment(AppModel.self) private var model
@@ -15,63 +16,67 @@ struct OverlayView: View {
         let scale = model.overlayScale
         let tSize = CaptionMetrics.overlayTranslationSize(scale: scale)
         let sSize = CaptionMetrics.overlaySourceSize(scale: scale)
-        VStack(alignment: .leading, spacing: 2) {
-            OverlayControls()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                if let previous = shown.previous {
+                    PreviousTranslationLine(caption: previous,
+                                            size: CaptionMetrics.overlayPreviousSize(scale: scale))
+                        .padding(.leading, 14)
+                }
+                Spacer(minLength: 0)
+                OverlayControls()
+            }
             Group {
                 if shown.active.isEmpty {
                     OverlayEmptyText(running: model.isRunning, scale: scale)
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let previous = shown.previous {
-                            PreviousTranslationLine(caption: previous,
-                                                    size: CaptionMetrics.overlayPreviousSize(scale: scale))
-                                .padding(.horizontal, 14)
-                                .padding(.top, 8)
-                                .layoutPriority(1)
-                        }
-                        // 최신 자막이 아래. 길어서 넘치면 위로 스크롤해 문장 전체를 볼 수 있고,
-                        // 올려 읽는 동안에는 새 자막이 와도 끌어내리지 않습니다.
-                        FollowingScrollView(shortContentAtBottom: true) {
-                            VStack(alignment: .leading, spacing: max(10, tSize * 0.4)) {
-                                ForEach(shown.active) { caption in
-                                    let isLatest = caption.id == shown.current?.id
-                                    CaptionRow(caption: caption,
-                                               translationSize: tSize,
-                                               sourceSize: sSize,
-                                               speaker: .inline,
-                                               recedes: !isLatest,
-                                               showsSource: isLatest,
-                                               selectable: false)
-                                }
+                    // 최신 자막이 아래. 길어서 넘치면 위로 스크롤해 문장 전체를 볼 수 있고,
+                    // 올려 읽는 동안에는 새 자막이 와도 끌어내리지 않습니다.
+                    FollowingScrollView {
+                        VStack(alignment: .leading, spacing: max(10, tSize * 0.4)) {
+                            ForEach(shown.active) { caption in
+                                let isLatest = caption.id == shown.current?.id
+                                CaptionRow(caption: caption,
+                                           translationSize: tSize,
+                                           sourceSize: sSize,
+                                           speaker: .inline,
+                                           recedes: !isLatest,
+                                           showsSource: isLatest,
+                                           selectable: false)
                             }
-                            .captionHalo()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
                         }
-                        .scrollIndicators(.automatic)
+                        .captionHalo()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                        .padding(.bottom, 8)
                     }
+                    .scrollIndicators(.automatic)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // 스크롤한 자막이 조작 줄 아래로 넘어 그려지지 않게 읽는 영역 안으로 자릅니다.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // 스크롤한 자막이 머리 줄 아래로 넘어 그려지지 않게 읽는 영역 안으로 자릅니다.
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(8)
         .captionGlassSheet(in: RoundedRectangle(cornerRadius: 24, style: .continuous), transparency: model.overlayTransparency)
-        // 창 끌기: 자막 글자·이전 번역 줄·상태 문구·빈 곳 어디를 잡아도 창이 움직입니다(창 서버가 끄는 macOS 기본 창 이동).
+        // 창 끌기: 자막 글자·이전 번역 줄·머리 줄의 빈 곳 어디를 잡아도 창이 움직입니다(창 서버가 끄는 macOS 기본 창 이동).
         // 버튼·교정 링크·"최신 자막으로" 같은 자식 컨트롤의 누름이 먼저이고, 오른쪽 클릭 메뉴·스크롤은 끌기가 아닙니다.
         // 자막 창은 보통 비활성 창이라, 첫 누름으로 바로 끌리도록 창 활성화 누름도 받습니다.
         .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .gesture(WindowDragGesture())
         .allowsWindowActivationEvents(true)
-        .frame(minWidth: 460, maxWidth: .infinity, minHeight: 180, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: OverlayFrame.minSize.width, maxWidth: .infinity,
+               minHeight: OverlayFrame.minSize.height, maxHeight: .infinity, alignment: .topLeading)
         // 늘 떠 있는 보조 창(HUD)이라 다른 앱을 쓰는 동안에도 조작을 활성 모양으로 그립니다.
         .environment(\.controlActiveState, .active)
         .onAppear { model.overlayOpen = true }
         .onDisappear { model.overlayOpen = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("항상 위 자막 창")
+        // 화면에서 뺀 상태·방향·범위 문장은 VoiceOver 로만 읽습니다.
+        .accessibilityValue("\(SessionStatus.title(model.session.phase, demo: model.isDemo)), 방향 \(model.session.direction.label), "
+                            + "네트워크 범위 \(ScopeText.line(model.scope))")
     }
 }
 
@@ -138,11 +143,12 @@ private struct OverlayEmptyText: View {
             .foregroundStyle(ink.secondary)
             .captionHalo()
             .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.top, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
-/// 자막 창 조작: 상태·방향·범위, 글자 크기, 메인 창, 시작/정지. 마우스를 올리지 않아도 늘 보입니다.
+/// 자막 창 조작: 글자 크기, 메인 창, 시작/정지. 머리 줄 오른쪽에 늘 보입니다(마우스를 올리지 않아도).
 /// 창 전체가 유리 판이라 조작은 따로 유리 알약을 두지 않고 판 위에 바로 놓습니다(유리 위에 유리를 겹치지 않음).
 private struct OverlayControls: View {
     @Environment(AppModel.self) private var model
@@ -150,32 +156,7 @@ private struct OverlayControls: View {
     @Environment(\.captionInk) private var ink
 
     var body: some View {
-        let s = model.session
         HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 7))
-                    .foregroundStyle(s.phase == .running ? Theme.live : ink.secondary)
-                    .accessibilityHidden(true)
-                Text(SessionStatus.title(s.phase, demo: model.isDemo))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(ink.text)
-                    .fixedSize()
-                Text("· \(DirectionChoice.title(s.direction)) · \(model.scope.title)")
-                    .foregroundStyle(ink.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .captionHalo()
-            .help(ScopeText.line(model.scope))
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityLabel("\(SessionStatus.title(s.phase, demo: model.isDemo)), 방향 \(s.direction.label), 네트워크 범위 \(ScopeText.line(model.scope))")
-
-            Spacer(minLength: 4)
-
             HStack(spacing: 0) {
                 OverlayIconButton(symbol: "textformat.size.smaller", label: "자막 창 글자 작게 (⌥⌘−)") {
                     model.adjustOverlayScale(by: -1)
@@ -196,6 +177,7 @@ private struct OverlayControls: View {
             StartStopButton(placement: .floating)
         }
         .font(.system(size: 13))
+        .fixedSize()
     }
 }
 

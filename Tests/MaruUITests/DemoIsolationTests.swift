@@ -79,7 +79,7 @@ struct DemoIsolationTests {
     @Test("메모리 저장소는 UserDefaults.standard 를 읽거나 쓰지 않음")
     func volatileStore() {
         let keys = ["mode", "decision", "direction", "overlayScale", "overlayTransparency", "captionScale", "dictionary",
-                    "deviceUID", "localModel"]
+                    "deviceUID", "localModel", "overlayFrame"]
         let before = keys.map { UserDefaults.standard.object(forKey: $0).map { "\($0)" } }
         withVolatilePreferences([:]) {
             #expect(Preferences.store.isVolatile)
@@ -91,6 +91,8 @@ struct DemoIsolationTests {
             Preferences.captionScale = 1.3
             Preferences.deviceUID = "demo-device"
             Preferences.dictionary = DemoScript.dictionary
+            Preferences.overlayFrame = CGRect(x: 10, y: 20, width: 700, height: 300)
+            #expect(Preferences.overlayFrame == CGRect(x: 10, y: 20, width: 700, height: 300))
             #expect(Preferences.mode == .live)
             #expect(Preferences.decision)
             #expect(Preferences.direction == .koToEn)
@@ -131,6 +133,20 @@ struct DemoIsolationTests {
             #expect(AppModel(options: options).overlayTransparency == 0.85)
             Preferences.store.set(3.0, forKey: "overlayTransparency")
             #expect(AppModel(options: options).overlayTransparency == OverlayBackground.range.upperBound)
+        }
+    }
+
+    @Test("자막 창 배경 투명도: 고른 적 없으면 새 기본 80%, 예전 기본 70% 를 직접 고른 저장값은 그대로, '기본'은 80%")
+    func overlayTransparencyDefault() {
+        let options = LaunchOptions.parse(["Maru", "--ui-demo"])
+        withVolatilePreferences(Preferences.seed(for: options.demo!)) {
+            let model = AppModel(options: options)
+            #expect(model.overlayTransparency == 0.8)
+            #expect(Preferences.store.double(forKey: "overlayTransparency") == 0) // 읽기만 해서는 저장하지 않음
+            model.overlayTransparency = 0.7
+            #expect(AppModel(options: options).overlayTransparency == 0.7)
+            model.overlayTransparency = OverlayBackground.defaultTransparency
+            #expect(AppModel(options: options).overlayTransparency == 0.8)
         }
     }
 

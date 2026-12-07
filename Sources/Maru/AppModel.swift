@@ -103,11 +103,21 @@ enum Preferences {
         get { let v = d.double(forKey: "overlayScale"); return v == 0 ? 1 : v }
         set { d.set(newValue, forKey: "overlayScale") }
     }
-    /// 자막 창 배경 투명도 (0.3–0.9). 저장값이 없거나 범위 밖이면 기본값·범위 안으로 맞춥니다.
+    /// 자막 창 배경 투명도 (0.3–0.95). 저장값이 없으면 기본값(80%), 범위 밖이면 범위 안으로 맞춥니다.
+    /// 직접 고른 값은 기본값이 바뀌어도 그대로입니다 (예전 기본 70%를 고른 경우 포함).
     static var overlayTransparency: Double {
         get { OverlayBackground.stored(d.double(forKey: "overlayTransparency")) }
         set { d.set(newValue, forKey: "overlayTransparency") }
     }
+    /// 항상 위 자막 창 위치·크기 (`OverlayFrame`, 창 테두리만). 실제 앱은 설정 저장소, 데모는 메모리입니다.
+    /// `--demo-remember-frame` 데모만 검사용 별도 도메인에 두어 다시 실행해도 남습니다 (다른 설정은 여전히 메모리).
+    static var overlayFrame: CGRect? {
+        get { OverlayFrame.decode(frameStore.string(forKey: "overlayFrame")) }
+        set { frameStore.set(newValue.map(OverlayFrame.encode), forKey: "overlayFrame") }
+    }
+    private static let frameTestStore: PreferenceStore? =
+        LaunchOptions.current.demo?.rememberFrame == true ? .suite(OverlayFrame.testStoreName) : nil
+    private static var frameStore: PreferenceStore { frameTestStore ?? store }
     /// 메인 창 자막 글자 배율.
     static var captionScale: Double {
         get { let v = d.double(forKey: "captionScale"); return v == 0 ? 1 : v }

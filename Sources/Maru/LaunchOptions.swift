@@ -49,6 +49,7 @@ struct LaunchOptions: Equatable, Sendable {
         }
         if let s = value("--demo-size").flatMap(Self.size) { demo.mainSize = s }
         if let s = value("--demo-overlay-size").flatMap(Self.size) { demo.overlaySize = s }
+        if let s = value("--demo-overlay-resize").flatMap(Self.size) { demo.overlayResize = s }
         if let s = value("--demo-text-scale").flatMap(Double.init) { demo.captionScale = s }
         if let s = value("--demo-overlay-scale").flatMap(Double.init) { demo.overlayScale = s }
         if let t = value("--demo-overlay-transparency").flatMap(Double.init) { demo.overlayTransparency = t }
@@ -65,6 +66,7 @@ struct LaunchOptions: Equatable, Sendable {
         demo.openMenuPreview = args.contains("--demo-menu")
         demo.openSettings = args.contains("--demo-settings")
         demo.startScrolledUp = args.contains("--demo-scrolled-up")
+        demo.rememberFrame = args.contains("--demo-remember-frame")
         demo.error = value("--demo-error")
         demo.reduceTransparency = args.contains("--demo-reduce-transparency")
         demo.increaseContrast = args.contains("--demo-increase-contrast")
@@ -96,6 +98,9 @@ struct DemoOptions: Equatable, Sendable {
     var appearance: Appearance = .system
     var mainSize: CGSize?
     var overlaySize: CGSize?
+    /// 자막 창이 처음 보이면 이 프로세스 안에서 그 창 크기를 바꿉니다(왼쪽 위 고정, `--demo-overlay-resize=700x320`).
+    /// 사용자의 가장자리 크기 조절 대신입니다: 이 창은 접근성 크기 설정을 받지 않고 합성 끌기는 창 이동이 됩니다(실측).
+    var overlayResize: CGSize?
     var captionScale: Double?
     var overlayScale: Double?
     /// 자막 창 배경 투명도 시작 값 (`--demo-overlay-transparency=0.5`, 메모리에만).
@@ -119,6 +124,9 @@ struct DemoOptions: Equatable, Sendable {
     var openSettings = false
     /// 자막 목록을 맨 위로 올려 둔 채 시작 (따라가기 해제 검수용).
     var startScrolledUp = false
+    /// 자막 창 위치·크기를 검사용 별도 도메인(app.maru.Maru.uidemo.frame)에 저장·복원 (`--demo-remember-frame`).
+    /// 다시 실행해도 남는지 보는 검사용이고, 다른 설정은 여전히 메모리에만 둡니다. 없으면 위치·크기도 메모리에만.
+    var rememberFrame = false
     /// 오류 배너 표시 검수용 문구.
     var error: String?
     /// 이 데모 프로세스의 SwiftUI 환경에서만 "투명도 줄이기"를 켠 것처럼 그립니다 (시스템 설정은 바꾸지 않음).

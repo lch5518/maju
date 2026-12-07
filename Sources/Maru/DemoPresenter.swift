@@ -30,6 +30,7 @@ struct DemoPresenter: ViewModifier {
                     Self.showBackdrop()
                 }
             }
+            if let size = demo.overlayResize { Task { await Self.resizeOverlayWhenShown(size) } }
             if demo.openMenuPreview { Self.showMenuPreview(model: model) }
             if demo.openSettings { openSettings() }
             if demo.autoStart { model.toggle() }
@@ -48,6 +49,23 @@ struct DemoPresenter: ViewModifier {
         window.setContentSize(size)
         window.center()
         return false
+    }
+
+    /// `--demo-overlay-resize`: 자막 창이 (어떤 경로로든) 처음 보이면 실제 창의 크기를 한 번 바꿉니다(왼쪽 위 고정).
+    /// 창이 보내는 크기 변경 알림으로 위치·크기 저장(`OverlayFrameRecorder`)까지 그대로 거칩니다. 30초 안에 안 열리면 그만둡니다.
+    @MainActor
+    private static func resizeOverlayWhenShown(_ size: CGSize) async {
+        for _ in 0..<300 {
+            if let window = CaptionWindow.window, window.isVisible {
+                try? await Task.sleep(for: .milliseconds(500))
+                var frame = window.frame
+                frame.origin.y += frame.height - size.height
+                frame.size = size
+                window.setFrame(frame, display: true)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// 메뉴 막대 창과 같은 뷰(MenuBarView)를 일반 창에 띄웁니다. 데모에서는 메뉴 막대 아이콘을 넣지 않기 때문입니다.

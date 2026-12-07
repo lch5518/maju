@@ -315,8 +315,6 @@ struct ScrollFollow: Equatable {
 /// 따라가지 않는 동안에는 "최신 자막으로" 유리 버튼(⌘↓)이 내용 위에 뜹니다. 메인 창과 자막 창이 같이 씁니다.
 struct FollowingScrollView<Content: View>: View {
     var startAtTop = false
-    /// 내용이 짧을 때 아래에 붙일지 (자막 창). 메인 창은 위에서부터 채웁니다.
-    var shortContentAtBottom = false
     var showsReturnButton = true
     @ViewBuilder var content: Content
 
@@ -329,7 +327,8 @@ struct FollowingScrollView<Content: View>: View {
             content
         }
         .scrollPosition($position)
-        .defaultScrollAnchor(shortContentAtBottom ? .bottom : .top, for: .alignment)
+        // 짧은 내용은 위에서부터 채웁니다 (자막 창에서 아래에 붙이면 창을 키울수록 이전 번역 줄과 멀어졌음).
+        .defaultScrollAnchor(.top, for: .alignment)
         .onScrollGeometryChange(for: ScrollFollow.Metrics.self) { geo in
             ScrollFollow.Metrics(offset: geo.contentOffset.y, content: geo.contentSize.height,
                                  container: geo.containerSize.height)
