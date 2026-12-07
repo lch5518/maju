@@ -1,0 +1,185 @@
+실제 마루 pid(건드리지 않음): 50263  · 시작 때 맨 앞 앱 pid: 90218
+① 다른 프로세스가 ⌃⇧F18(검사용 기본값) 독점 → 처음 실행한 데모는 '등록하지 못함', 다른 조합으로 바꾸지 않음
+  PASS  점유 프로세스가 ⌃⇧F18 독점 등록 (status=0)
+  데모: [hotkey   0.261] 등록하지 못함: ⌃⇧F18 다른 앱이 이미 독점 등록함
+  PASS  데모: '등록하지 못함: ⌃⇧F18 다른 앱이 이미 독점 등록함'
+  PASS  데모: 다른 조합을 대신 등록하지 않음 ('등록:' 기록 없음)
+  PASS  ⌃⇧F19·⌃⇧F17 은 여전히 비어 있음 (데모가 몰래 차지하지 않음)
+  → settings-shortcut-unavailable.png
+  → menu-shortcut-unavailable.png
+AXPress "다시 확인" → 성공 · 동작: AXPress
+  PASS  점유를 풀고 '다시 확인' → ⌃⇧F18 등록
+  → settings-shortcut.png
+  → menu-shortcut.png
+② 다른 앱(검사용 앞 창)이 맨 앞인 채로 ⌃⇧F18 을 누른 채 keyDown 4번 더 → 시작 1회, 다시 → 정지
+  검사용 앞 창 pid 68972 가 맨 앞
+  PASS  누른 채 있기: 누름 → 시작 정확히 1회
+  PASS  누를 때 마루는 비활성, 맨 앞은 검사용 앞 창
+  PASS  놓음 이벤트를 받음
+  PASS  세션 starting → running
+  PASS  앞 창은 F18 키를 받지 않음 (단축키가 가져감)
+  PASS  누른 뒤에도 맨 앞은 검사용 앞 창
+  참고: 이벤트 탭이 본 F18 keyDown 5 개(자동 반복 4 개), keyUp 1 개 · 데모가 받은 누름 → 시작 1 개, 놓음 1 개
+  PASS  ⌃⇧F18 한 번: 누름 → 정지 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  ⌃⇧F18 한 번: 세션 idle
+  PASS  ⌃⇧F18 한 번: 누른 뒤에도 맨 앞은 검사용 앞 창
+③ 설정 기록기 (데모를 앞으로): ⌃⇧F19 로 바꿈 → 지금 조합 누름은 '그대로' → ⌘↩ 거절 → esc 취소
+맨 앞으로 → 성공
+AXPress "전역 단축키" → 성공 · 동작: AXPress
+  PASS  기록 시작
+  PASS  기록한 조합을 누른 채 있어도 통역은 바뀌지 않음 (누름 → 기록 없음)
+  PASS  기록기: '바꿈: ⌃⇧F18 → ⌃⇧F19 (새 조합 등록 뒤 이전 조합 해제)'
+probe keycode=79 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  이전 조합 ⌃⇧F18 은 해제됨 (다른 프로세스가 독점 등록 가능)
+  PASS  새 조합 ⌃⇧F19 는 데모가 쥐고 있음 (다른 프로세스는 등록 못 함)
+  → settings-shortcut-changed.png
+AXPress "전역 단축키" → 성공 · 동작: AXPress
+  PASS  기록 중 지금 조합(⌃⇧F19) 누름: '그대로', 통역은 바뀌지 않음
+AXPress "전역 단축키" → 성공 · 동작: AXPress
+  PASS  기록 중 ⌘↩: '마루 안 단축키와 같음'으로 거절, 메뉴의 통역 시작으로 가지 않음
+  → settings-shortcut-rejected.png
+  PASS  esc: '기록 취소 · ⌃⇧F19 계속 사용 중'
+AXPress "전역 단축키" → 성공 · 동작: AXPress
+  PASS  기록 중 ⇧⌘/(macOS '도움말 메뉴 보기'): 'macOS 키보드 단축키에서 사용 중'으로 거절
+④ 다른 앱이 독점한 ⌃⇧F17 을 기록하려 누름 → 그 앱만 받고 데모는 바꾸지 않음, esc 취소
+AXPress "전역 단축키" → 성공 · 동작: AXPress
+  PASS  점유 프로세스가 ⌃⇧F17 누름을 받음
+  PASS  데모는 바꾸지 않음 (그 키는 기록기까지 오지 않음)
+  PASS  esc 로 취소, ⌃⇧F19 계속 사용 중
+⑤ 다른 프로세스가 ⌃⇧F18 독점 중 '기본값으로' → 실패, 쓰던 ⌃⇧F19 는 그대로 동작
+AXPress "기본값으로 되돌리기" → 성공 · 동작: AXPress
+  PASS  기본값으로 실패: '바꾸지 않음: ⌃⇧F18 다른 앱이 이미 독점 등록함 · ⌃⇧F19 계속 사용 중'
+  → settings-shortcut-reset-failed.png
+  PASS  실패한 바꾸기 뒤 ⌃⇧F19: 누름 → 시작 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  실패한 바꾸기 뒤 ⌃⇧F19: 세션 running
+  PASS  실패한 바꾸기 뒤 ⌃⇧F19: 누른 뒤에도 맨 앞은 검사용 앞 창
+  PASS  ⌃⇧F19 다시: 누름 → 정지 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  ⌃⇧F19 다시: 세션 idle
+  PASS  ⌃⇧F19 다시: 누른 뒤에도 맨 앞은 검사용 앞 창
+⑥ 종료 → ⌃⇧F19 해제, 다시 실행 → 저장된 ⌃⇧F19 등록 (기본값으로 돌아가지 않음)
+종료 요청 보냄: app.maru.Maru.uidemo (68984)
+  PASS  종료 요청으로 데모가 끝남
+  PASS  종료하면서 '종료: 등록 해제'
+probe keycode=80 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  종료 뒤 ⌃⇧F19 비어 있음
+  PASS  다시 실행: '등록: ⌃⇧F19' (저장된 조합)
+⑦ 끄기 → 해제·저장, 다시 실행해도 꺼짐, 켜기 → 다시 등록
+AXPress "다른 앱에서도 단축키로 시작/정지" → 성공 · 동작: AXPress
+  PASS  끄면 '꺼짐: 등록 해제'
+probe keycode=80 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  끈 뒤 ⌃⇧F19 비어 있음
+종료 요청 보냄: app.maru.Maru.uidemo (69353)
+  PASS  종료
+  PASS  다시 실행: 꺼진 채 시작 (등록 없음)
+  → settings-shortcut-off.png
+AXPress "다른 앱에서도 단축키로 시작/정지" → 성공 · 동작: AXPress
+  PASS  다시 켜면 '등록: ⌃⇧F19'
+⑧ 점유를 풀고 '기본값으로' → ⌃⇧F18, 다른 앱이 앞일 때 시작/정지
+AXPress "기본값으로 되돌리기" → 성공 · 동작: AXPress
+  PASS  기본값으로: '바꿈: ⌃⇧F19 → ⌃⇧F18'
+probe keycode=80 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  ⌃⇧F19 해제됨
+  PASS  기본값 ⌃⇧F18: 누름 → 시작 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  기본값 ⌃⇧F18: 세션 running
+  PASS  기본값 ⌃⇧F18: 누른 뒤에도 맨 앞은 검사용 앞 창
+  PASS  ⌃⇧F18 다시: 누름 → 정지 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  ⌃⇧F18 다시: 세션 idle
+  PASS  ⌃⇧F18 다시: 누른 뒤에도 맨 앞은 검사용 앞 창
+⑨ 종료 → 해제
+종료 요청 보냄: app.maru.Maru.uidemo (69387)
+  PASS  종료
+  PASS  종료하면서 '종료: 등록 해제'
+probe keycode=79 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  종료 뒤 ⌃⇧F18 비어 있음
+⑩ 실제 기본 ⌃⇧↩: 지금 이 Mac 에서 독점 등록이 되는지 한 번 시도하고 곧바로 해제
+probe keycode=36 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  ⌃⇧↩ 독점 등록 가능 (곧바로 해제)
+⑪ 처음 실행한 데모가 실제 기본 ⌃⇧↩ 를 등록, 다른 앱이 앞일 때 시작/정지 (별도 저장소를 비우고)
+  PASS  처음 실행: '등록: ⌃⇧↩'
+  PASS  실제 기본 ⌃⇧↩: 누름 → 시작 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  실제 기본 ⌃⇧↩: 세션 running
+  PASS  실제 기본 ⌃⇧↩: 누른 뒤에도 맨 앞은 검사용 앞 창
+  PASS  ⌃⇧↩ 다시: 누름 → 정지 1회 (마루 비활성, 맨 앞은 검사용 앞 창)
+  PASS  ⌃⇧↩ 다시: 세션 idle
+  PASS  ⌃⇧↩ 다시: 누른 뒤에도 맨 앞은 검사용 앞 창
+  PASS  앞 창은 ⌃⇧↩ 를 받지 않음
+종료 요청 보냄: app.maru.Maru.uidemo (69499)
+  PASS  종료
+probe keycode=36 mods=4608 exclusive status=0 (곧바로 해제)
+  PASS  종료 뒤 ⌃⇧↩ 비어 있음
+  PASS  실제 마루 프로세스는 그대로 (50263 )
+  PASS  실제 마루 설정 도메인에 단축키 값이 생기지 않음
+데모 기록 demo-1.log:
+    [hotkey   0.039] 세션 idle
+    [hotkey   0.261] 등록하지 못함: ⌃⇧F18 다른 앱이 이미 독점 등록함
+    [hotkey   2.804] 등록: ⌃⇧F18
+    [hotkey   3.269] 누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey   3.296] 세션 running
+    [hotkey   3.816] 놓음
+    [hotkey   6.047] 누름 → 정지 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey   6.047] 놓음
+    [hotkey   6.062] 세션 idle
+    [hotkey   7.235] 기록 시작
+    [hotkey   7.417] 바꿈: ⌃⇧F18 → ⌃⇧F19 (새 조합 등록 뒤 이전 조합 해제)
+    [hotkey   8.686] 기록 시작
+    [hotkey   8.846] 기록 중 지금 단축키를 누름: 그대로 ⌃⇧F19
+    [hotkey   8.846] 놓음
+    [hotkey   8.996] 기록 시작
+    [hotkey   9.166] 바꾸지 않음: ⌘↩ 마루 안 단축키와 같음 (통역 시작/정지 ⌘↩)
+    [hotkey   9.984] 기록 취소 · ⌃⇧F19 계속 사용 중
+    [hotkey  10.136] 기록 시작
+    [hotkey  10.304] 바꾸지 않음: ⇧⌘/ macOS 키보드 단축키에서 사용 중 · ⌃⇧F19 계속 사용 중
+    [hotkey  11.300] 기록 취소 · ⌃⇧F19 계속 사용 중
+    [hotkey  12.037] 기록 시작
+    [hotkey  13.214] 기록 취소 · ⌃⇧F19 계속 사용 중
+    [hotkey  13.364] 바꾸지 않음: ⌃⇧F18 다른 앱이 이미 독점 등록함 · ⌃⇧F19 계속 사용 중
+    [hotkey  14.220] 누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey  14.220] 놓음
+    [hotkey  14.240] 세션 running
+    [hotkey  16.196] 누름 → 정지 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey  16.196] 놓음
+    [hotkey  16.214] 세션 idle
+    [hotkey  16.986] 종료: 등록 해제
+데모 기록 demo-2.log:
+    [hotkey   0.034] 세션 idle
+    [hotkey   0.242] 등록: ⌃⇧F19
+    [hotkey   1.545] 꺼짐: 등록 해제
+    [hotkey   1.609] 종료: 등록 해제
+데모 기록 demo-3.log:
+    [hotkey   0.031] 세션 idle
+    [hotkey   0.230] 꺼짐: 등록 해제
+    [hotkey   1.679] 등록: ⌃⇧F19
+    [hotkey   2.045] 바꿈: ⌃⇧F19 → ⌃⇧F18 (새 조합 등록 뒤 이전 조합 해제)
+    [hotkey   2.245] 누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey   2.245] 놓음
+    [hotkey   2.273] 세션 running
+    [hotkey   4.225] 누름 → 정지 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey   4.225] 놓음
+    [hotkey   4.247] 세션 stopping
+    [hotkey   4.269] 세션 idle
+    [hotkey   4.910] 종료: 등록 해제
+데모 기록 demo-4-real-default.log:
+    [hotkey   0.034] 세션 idle
+    [hotkey   0.263] 등록: ⌃⇧↩
+    [hotkey   1.678] 누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey   1.678] 놓음
+    [hotkey   1.706] 세션 running
+    [hotkey   3.659] 누름 → 정지 · 마루 활성=false · 맨 앞=hotkey-tool(68972)
+    [hotkey   3.659] 놓음
+    [hotkey   3.675] 세션 stopping
+    [hotkey   3.697] 세션 idle
+    [hotkey   4.473] 종료: 등록 해제
+앞 창 기록:
+    [  0.106] front pid=68972
+    [  0.141] front active
+    [  0.142] front keyDown code=1 repeat=false
+    [  0.235] front keyDown code=14 repeat=false
+    [  0.255] front keyUp code=1 repeat=false
+    [  0.321] front keyDown code=35 repeat=false
+    [  0.416] front keyUp code=14 repeat=false
+    [  0.416] front keyDown code=49 repeat=false
+    [  0.432] front keyUp code=35 repeat=false
+    [  0.551] front keyUp code=49 repeat=false
+    [  8.321] front resigned active (맨 앞=Maru UI Demo)
+    [ 15.130] front active
+결과: 통과 66 개 · 실패 0 개 · 건너뜀 0 개 · 기록 /tmp/maru-hotkey

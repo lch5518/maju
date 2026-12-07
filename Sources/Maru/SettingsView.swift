@@ -6,15 +6,17 @@ import SwiftUI
 
 /// 설정 탭. 데모는 `--demo-settings-tab=privacy` 처럼 시작 탭을 정할 수 있습니다(검수용).
 enum SettingsTab: String, Sendable {
-    case general, models, packs, gemini, dictionary, privacy
+    case general, shortcut, models, packs, gemini, dictionary, privacy
 }
 
 struct SettingsView: View {
-    @ViewState private var tab: SettingsTab = LaunchOptions.current.demo?.settingsTab ?? .general
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        TabView(selection: $tab) {
+        // 선택한 탭은 모델에 둡니다: 메뉴 막대 창의 "바꾸기…"가 단축키 탭을 바로 열 수 있도록.
+        TabView(selection: Bindable(model).settingsTab) {
             Tab("일반", systemImage: "gearshape", value: .general) { GeneralSettings() }
+            Tab("단축키", systemImage: "keyboard", value: .shortcut) { ShortcutSettings() }
             Tab("로컬 모델", systemImage: "cpu", value: .models) { ModelSettings() }
             Tab("언어 팩", systemImage: "character.bubble", value: .packs) { PackSettings() }
             Tab("Gemini", systemImage: "key", value: .gemini) { KeySettings() }
@@ -28,7 +30,7 @@ struct SettingsView: View {
 // MARK: - 일반
 
 /// 데모에서는 설정 화면의 설치·키 상태가 합성 값임을 밝힙니다 (데모일 때만).
-private struct DemoSettingsNote: View {
+struct DemoSettingsNote: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -355,7 +357,7 @@ private struct PrivacySettings: View {
                 Label("화자 구분이나 음성 출력(스피커 재생)을 하지 않습니다", systemImage: "speaker.slash")
             }
             Section("저장하는 것") {
-                Label("설정(처리 엔진, 방향, 마이크, 모델 선택, 자막 글자 크기)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
+                Label("설정(처리 엔진, 방향, 마이크, 모델 선택, 자막 글자 크기, 전역 단축키 조합과 켜기/끄기)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
                 Label("Gemini API 키 — 로그인 Keychain", systemImage: "key")
                 Label("Whisper 모델 파일 — ~/Library/Application Support/Maru/Models", systemImage: "cpu")
             }

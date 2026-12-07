@@ -20,6 +20,12 @@ final class PreferenceStore {
         PreferenceStore(defaults: nil, memory: seed)
     }
 
+    /// 이름을 붙인 별도 사용자 기본값 도메인 (실제 앱 도메인과 섞이지 않음). 열 수 없으면 메모리 전용.
+    static func suite(_ name: String) -> PreferenceStore {
+        guard let defaults = UserDefaults(suiteName: name) else { return .volatile() }
+        return PreferenceStore(defaults: defaults)
+    }
+
     private init(defaults: UserDefaults?, memory: [String: Any] = [:]) {
         self.defaults = defaults
         self.memory = memory
@@ -144,6 +150,8 @@ final class AppModel {
     /// 실제 마이크. 데모에서는 만들지 않습니다.
     let capture: MicrophoneCapture?
     let session: InterpreterSession
+    /// 다른 앱을 쓰는 중에도 시작/정지하는 전역 단축키(기본 ⌃⇧↩). 등록은 AppDelegate 가 앱 시작 때 한 번 합니다.
+    let shortcut: GlobalShortcut
 
     var devices: [AudioInputDevice] = []
     var defaultDevice: AudioInputDevice?
@@ -171,14 +179,19 @@ final class AppModel {
     }
     /// 항상 위 자막 창이 열려 있는지 (창이 직접 알려 줌).
     var overlayOpen = false
+    /// 설정 창에서 보이는 탭 (메뉴 막대 창의 "바꾸기…"가 단축키 탭을 바로 열 수 있도록 모델에 둠).
+    var settingsTab: SettingsTab
     /// 실행 인자로 넣은 표본 자막. 남아 있는 동안 "실제 인식 아님" 띠를 보여 줍니다.
     private(set) var sampleCaptionIDs: Set<UUID> = []
 
     @ObservationIgnored private var deviceMonitor: AudioDeviceMonitor?
     @ObservationIgnored private var installTasks: [LocalModel: Task<Void, Never>] = [:]
+    /// 전역 단축키로 시작한 시작/정지 작업 (끝나기 전의 누름은 무시).
+    @ObservationIgnored private var shortcutTask: Task<Void, Never>?
 
     init(options: LaunchOptions = .current) {
         self.options = options
+        settingsTab = options.demo?.settingsTab ?? .general
         let gate = self.gate
         let deps: InterpreterSession.Dependencies
         if let demo = options.demo {
@@ -206,6 +219,17 @@ final class AppModel {
                                          direction: Preferences.direction,
                                          deviceUID: Preferences.deviceUID)
         }
+        // 격리 데모는 전역 단축키를 등록하지 않습니다. `--demo-hotkey-test` 만 검사 전용 키(F16–F19)를
+        // 별도 저장소(app.maru.Maru.uidemo.hotkey)와 함께 씁니다 (실제 기본 ⌃⇧↩ 와 겹치지 않음).
+        if let demo = options.demo {
+            shortcut = demo.hotKeyTest
+                ? GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared,
+                                 configuration: demo.hotKeyRealDefault ? .hotKeyTestRealDefault : .hotKeyTest,
+                                 store: .suite(GlobalShortcut.testStoreName))
+                : GlobalShortcut(registrar: nil)
+        } else {
+            shortcut = GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared)
+        }
         session.setDictionary(dictionary)
         if Preferences.decision && hasKey { session.setDecisionEnabled(true) }
         capture?.onEvent = { [weak self] message in self?.session.report(status: message) }
@@ -228,6 +252,8 @@ final class AppModel {
             }
         }
         demoError = options.demo?.error
+        shortcut.onPress = { [weak self] in self?.toggleFromShortcut() }
+        if options.demo?.hotKeyTest == true { startHotKeyTestLog() }
         prewarmIfLocal()
     }
 
@@ -262,6 +288,82 @@ final class AppModel {
     var isRunning: Bool { session.isRunning }
 
     func toggle() { Task { await session.toggle() } }
+
+    enum ShortcutAction: Equatable {
+        case start, stop
+        /// 시작 중·정지 중에는 누름을 무시합니다 (큐에 쌓아 뒤집히지 않도록).
+        case ignoredTransition
+        /// 앞 누름의 시작/정지가 아직 끝나지 않음.
+        case ignoredPending
+    }
+
+    /// 전역 단축키를 새로 누를 때: 대기 → 시작, 통역 중 → 정지. 전환 중이거나 앞 누름이 끝나지 않았으면 무시합니다.
+    /// 앱을 활성화하거나 창을 열지 않습니다.
+    @discardableResult
+    func toggleFromShortcut() -> ShortcutAction {
+        let action = Self.shortcutAction(phase: session.phase, busy: shortcutTask != nil)
+        switch action {
+        case .ignoredPending:
+            shortcut.log?("누름: 앞 시작/정지가 끝나지 않아 무시")
+            return action
+        case .ignoredTransition:
+            shortcut.log?("누름: 전환 중(\(session.phase))이라 무시")
+            return action
+        case .start, .stop:
+            break
+        }
+        shortcut.log?("누름 → \(action == .start ? "시작" : "정지") · " + Self.focusDescription())
+        shortcutTask = Task { [weak self] in
+            guard let self else { return }
+            if action == .start { await session.start() } else { await session.stop() }
+            shortcutTask = nil
+        }
+        return action
+    }
+
+    /// 전역 단축키 누름의 동작: 안정된 상태(대기·통역 중)에서만 시작/정지합니다.
+    static func shortcutAction(phase: InterpreterSession.Phase, busy: Bool) -> ShortcutAction {
+        if busy { return .ignoredPending }
+        switch phase {
+        case .idle: return .start
+        case .running: return .stop
+        case .starting, .stopping: return .ignoredTransition
+        }
+    }
+
+    /// 단축키 처리 중인지 (테스트용).
+    var shortcutBusy: Bool { shortcutTask != nil }
+
+    /// 검사 기록용: 이 앱이 활성인지와 맨 앞 앱.
+    private static func focusDescription() -> String {
+        let front = NSWorkspace.shared.frontmostApplication
+        return "마루 활성=\(NSApp?.isActive ?? false) · 맨 앞=\(front?.localizedName ?? "?")(\(front?.processIdentifier ?? -1))"
+    }
+
+    /// `--demo-hotkey-test`: 단축키 기록과 세션 단계 변화를 표준 출력으로 남깁니다 (scripts/hotkey-check.sh 가 읽음).
+    private func startHotKeyTestLog() {
+        let start = ContinuousClock.now
+        let stamp = { () -> String in
+            let t = (ContinuousClock.now - start).components
+            return String(format: "%7.3f", Double(t.seconds) + Double(t.attoseconds) / 1e18)
+        }
+        shortcut.log = { line in
+            print("[hotkey \(stamp())] \(line)")
+            fflush(stdout)
+        }
+        Task { @MainActor [weak self] in
+            var last: InterpreterSession.Phase?
+            while !Task.isCancelled {
+                guard let self else { return }
+                let phase = self.session.phase
+                if phase != last {
+                    self.shortcut.log?("세션 \(phase)")
+                    last = phase
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+    }
 
     func setMode(_ mode: ProcessingMode) {
         Preferences.mode = mode

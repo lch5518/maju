@@ -47,9 +47,9 @@ struct StartStopButton: View {
             }
         }
         .disabled(phase == .stopping)
-        .help("연속 통역 시작/정지 (⌘↩)")
+        .help(ShortcutText.help(model.shortcut.status))
         .accessibilityLabel(running ? "통역 정지" : "통역 시작")
-        .accessibilityHint("단축키 Command-Return")
+        .accessibilityHint(ShortcutText.accessibilityHint(model.shortcut.status))
     }
 
     private func label(phase: InterpreterSession.Phase, running: Bool) -> some View {

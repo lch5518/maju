@@ -40,10 +40,23 @@ enum SelfCheck {
             lines.append("마이크 권한: \(perm)")
             lines.append("Gemini 키 (Keychain 항목 존재): \(KeychainItem.geminiKey.exists ? "예" : "아니오")")
             for s in NetworkScope.allCases { lines.append("범위 \(s.badge) \(s.title): \(s.detail)") }
+            // 전역 단축키는 등록하지 않고 저장된 선택과 macOS 키보드 단축키만 비교합니다 (실행 중인 마루의 단축키를 건드리지 않음).
+            lines.append(await MainActor.run { shortcutLine() })
             print(lines.joined(separator: "\n"))
             exit(0)
         }
         dispatchMain()
+    }
+
+    @MainActor
+    static func shortcutLine() -> String {
+        let config = GlobalShortcut.Configuration.app
+        let combo = GlobalShortcut.savedCombo(in: Preferences.store, configuration: config)
+        let off = Preferences.store.bool(forKey: GlobalShortcut.Keys.off)
+        let conflict = SystemShortcuts.conflicts(combo, in: SystemShortcuts.current())
+        return "전역 단축키 (등록 검사 안 함): \(combo.symbols)\(combo == config.defaultCombo ? " (기본)" : "") · "
+            + (off ? "꺼짐" : "켜짐") + " · " + (conflict ? "macOS 키보드 단축키와 겹침" : "macOS 키보드 단축키와 겹치지 않음")
+            + " · 표시 자판 \(KeyboardLayout.asciiLayoutID ?? "알 수 없음")"
     }
 
     static func describe(_ s: LanguageAvailability.Status) -> String {

@@ -50,12 +50,14 @@ case "dump":
     for w in windows { walk(w, 0) }
 case "press":
     let target = CommandLine.arguments[3]
-    func find(_ e: AXUIElement) -> AXUIElement? {
+    // 깊이 제한: 화면이 잠긴 동안 창 목록이 앱 자신을 돌려줘 끝없이 내려가는 것을 실측했습니다 (이때는 찾지 못함으로 끝냄).
+    func find(_ e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
         if label(e) == target { return e }
-        for c in children(e) { if let f = find(c) { return f } }
+        guard depth < 40 else { return nil }
+        for c in children(e) { if let f = find(c, depth + 1) { return f } }
         return nil
     }
-    guard let el = windows.lazy.compactMap(find).first else {
+    guard let el = windows.lazy.compactMap({ find($0) }).first else {
         FileHandle.standardError.write(Data("찾지 못함: \(target)\n".utf8)); exit(1)
     }
     var actions: CFArray?

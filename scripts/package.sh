@@ -125,7 +125,7 @@ if ! env -i HOME="$HOME" PATH=/usr/bin:/bin "$APP/Contents/MacOS/Maru" --self-ch
   sed -n 1,20p "$DIST/.selfcheck.out" >&2
   exit 3
 fi
-grep -E '^(번들|로컬 모델|언어 팩 \[고품질\])' "$DIST/.selfcheck.out" | sed 's/^/    /'
+grep -E '^(번들|로컬 모델|언어 팩 \[고품질\]|전역 단축키)' "$DIST/.selfcheck.out" | sed 's/^/    /'
 rm -f "$DIST/.selfcheck.out"
 
 HASH="$(shasum -a 256 "$APP/Contents/MacOS/Maru" | cut -d' ' -f1)"
