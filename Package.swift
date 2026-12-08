@@ -40,6 +40,15 @@ let package = Package(
                 .product(name: "LocalKit", package: "LocalKit"),
             ]
         ),
+        // 진행형 번역 근거 하네스 (제품이 아님, 앱 번들에 들어가지 않음):
+        // `swift run -c release maru-translation-bench local|short|live|edge …` — docs/PROGRESSIVE.md 참고.
+        .executableTarget(
+            name: "maru-translation-bench",
+            dependencies: [
+                "MaruCore", "MaruEngines",
+                .product(name: "LocalKit", package: "LocalKit"),
+            ]
+        ),
         .testTarget(name: "MaruCoreTests", dependencies: ["MaruCore"]),
         // 화면 표현 규칙과 격리 데모(--ui-demo)의 테스트. 실제 마이크·네트워크·Keychain 을 쓰지 않습니다.
         .testTarget(name: "MaruUITests", dependencies: ["Maru", "MaruCore"]),

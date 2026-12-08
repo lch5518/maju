@@ -213,8 +213,10 @@ macOS 27 디자인 체계(UI Kit, HIG, Liquid Glass)에 맞춰 모든 창이 같
 ## 7. 자막 동작
 
 - 엔진이 보낸 UUID 하나가 자막 한 줄입니다. 중간 결과는 같은 줄을 갱신하고, 최종 결과로 확정합니다. 최종 뒤에 늦게 온 중간 결과는 무시합니다. 원문이 빈 최종 결과는 아직 최종이 아닌 그 줄을 철회합니다.
-- 번역은 원문 버전(revision)으로 관리합니다. 자막당 번역은 한 번에 하나만 돌리고, 그동안 원문이 바뀌면 끝난 뒤 최신 버전으로 다시 번역합니다. 최종 자막에는 최종 원문 버전의 번역만 씁니다.
+- **진행형 번역(인식 중인 줄)**: 길게 이어 말해도 같은 줄(같은 UUID)에서 번역이 계속 앞으로 갑니다. 앞의 절·문장이 두 가설 동안 그대로면(숫자·부정·날짜가 든 절은 세 가설) 그 절은 한 번만 번역해 다시 쓰고, 바뀌는 꼬리만 바로 앞 절을 문맥으로 붙여 다시 번역합니다(조합할 때 겹치지 않음). 문장부호가 없어도 길어지면 but/so·-는데/-지만 같은 절 경계에서, 그것도 없으면 아주 긴 꼬리에 한해 안정된 낱말 경계에서 미리보기용으로만 나눕니다. ASR이 앞 절을 고치거나 언어가 바뀌면 그 부분의 미리보기를 버리고 다시 번역합니다. 번역이 느려도 이전 문장을 그대로 두어 비거나 깜빡이지 않습니다. 꼬리 끝의 "-지"·조동사·숫자 낱말은 다음 낱말이 올 때까지 미리보기에서 뺍니다(늦은 부정, 흔들리는 15/50). 자세한 규칙과 측정: [docs/PROGRESSIVE.md](docs/PROGRESSIVE.md).
+- **최종은 언제나 발화 전체를 다시 번역**합니다. 최종 원문이 마지막 가설과 같아도 미리보기(초안)를 그대로 두지 않고 전체를 한 번에 번역해 바꿉니다(그동안은 미리보기를 보이며 "번역 갱신 중"). 번역은 원문 버전(revision)으로 관리하고 자막당 번역은 한 번에 하나만 돌립니다. 최종 자막에는 최종 원문 버전의 번역만 씁니다.
 - Live 번역이 비어 있거나 늦게 오면 최종 자막만 로컬 번역으로 보완합니다. 이후 Live 번역이 오면 그것을 씁니다.
+- **Live 미리보기**: 인식 중인 Live 줄에 원문은 있는데 쓸모 있는 Live 번역 진행이 2초 동안 없으면, 이 Mac의 Apple 번역으로 같은 진행형 방식의 미리보기를 보입니다. 마감은 마지막 번역 진행 뒤 원문이 처음 앞선 때부터 세며, 원문이 자주 오거나 같은 Live 번역이 되풀이되어도 미뤄지지 않습니다(비어 있지 않지만 오래된 누적 Live 번역도 진행으로 보지 않음). 실제로 새 Live 번역이 오면 Live가 이기고(미리보기와 섞지 않음), 그 전에 요청한 로컬 결과는 버립니다. 최종 Live 번역·교정은 늦은 로컬 결과로 덮이지 않습니다. 같은 Live 번역이 다시 와도 그 번역 뒤로 원문이 뜻있게 앞섰으면(오래된 조각) 최종을 그 조각으로 되돌리지 않고 원문 전체를 로컬 보완 번역합니다. 숫자 문장부호(1.5/15, −15/15)는 뜻으로 비교합니다. 미리보기는 네트워크 요청을 하나도 더하지 않습니다(Gemini 오디오·Google 요청·Decision 없음). 언어 팩이 없으면 미리보기만 조용히 끄고 Live는 그대로 둡니다. 서버가 입력 전사도 번역도 보내지 않으면 미리보기를 만들 수 없습니다.
 - 자막 언어는 엔진이 그 발화에 대해 보고한 en/ko를 따릅니다. 방향을 바꾼 직후에 늦게 도착한 이전 발화도 원래 언어대로 번역합니다.
 
 ## 8. 개인정보
@@ -235,7 +237,7 @@ Package.swift (루트, macOS 26)
 └─ Sources/Maru           ── SwiftUI 앱: 메인 창, 항상 위 자막 창, 메뉴 막대, 설정, 전역 단축키(Carbon 독점 등록·기록기), --self-check, 격리 화면 데모(--ui-demo)
 
 마이크 ─▶ MicrophoneCapture ─(AsyncStream, 순서 보존)─▶ 단일 펌프 ─▶ 현재 엔진(Local 또는 Live).push
-엔진 콜백 ─(AsyncStream)─▶ @MainActor 세션 ─▶ CaptionStore ─▶ TranslationScheduler (로컬 번역)
+엔진 콜백 ─(AsyncStream)─▶ @MainActor 세션 ─▶ CaptionStore ─▶ TranslationScheduler (로컬 번역: 진행형 미리보기·최종 전체 번역·Live 미리보기 마감)
                                               └▶ CorrectionCoordinator ─▶ GeminiDecider ─▶ 재번역 ─▶ 원자 적용
 ```
 
@@ -243,8 +245,8 @@ Package.swift (루트, macOS 26)
 
 ```sh
 scripts/test.sh                                   # 전체 (CLT 환경에서 Swift Testing 매크로 플러그인 자동 지정)
-scripts/test.sh --filter MaruCoreTests            # 코어 74개
-scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모·전역 단축키 113개
+scripts/test.sh --filter MaruCoreTests            # 코어 118개 (진행형 번역 44개 포함)
+scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모·전역 단축키 114개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
 MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper(설치된 경우)
 MARU_DEMO_FROM=dist/Maru.app scripts/hotkey-check.sh /tmp/maru-hotkey   # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 키, 아래)
@@ -252,7 +254,7 @@ MARU_DEMO_FROM=dist/Maru.app scripts/shortcut-captions-check.sh /tmp/maru-captio
 MARU_DEMO_FROM=dist/Maru.app scripts/overlay-drag-check.sh /tmp/maru-overlay        # 자막 창 끌기 영역·배경 투명도·위치와 크기 기억·머리 줄 (데모 pid 에만, 아래)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
-`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MARU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 단축키로 시작할 때 자막 창을 여는 빌드에서는 화면 100개(새 테스트 5개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 자막 창 위치·크기 기억과 머리 줄 하나로 낮춘 빌드에서는 화면 113개(위치·크기 9개, 투명도 기본값 1개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MARU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 단축키로 시작할 때 자막 창을 여는 빌드에서는 화면 100개(새 테스트 5개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 자막 창 위치·크기 기억과 머리 줄 하나로 낮춘 빌드에서는 화면 113개(위치·크기 9개, 투명도 기본값 1개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 진행형 번역을 넣은 빌드에서는 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 114개, 통합 19개(실제 Whisper 3개 포함), 코어 118개가 모두 통과했습니다.
 
 `scripts/hotkey-check.sh`는 실제 macOS에서 전역 단축키를 검사합니다(결과: [docs/ui/hotkey-check.log](docs/ui/hotkey-check.log)).
 - 격리 데모(`--demo-hotkey-test`, 합성 엔진·합성 입력, 마이크·오디오·대화 내용·Keychain 없음)는 검사 전용 키 ⌃⇧F16–F19만 등록합니다(처음 기본값 ⌃⇧F18). 단축키 설정은 별도 저장소 `app.maru.Maru.uidemo.hotkey`에만 쓰고 시작과 끝에 지웁니다. 실제 마루가 열려 있으면 검사를 시작하지 않습니다. 테스트 도중 실제 마루가 열리면 이후 전역 키 입력도 차단합니다.
@@ -277,6 +279,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | `FourModeWireTests` (5, 직렬 + 스위트 간 단일 잠금) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
 | `MaruUITests` (113) | **전역 단축키(52)**: 검토 뒤 보완(11) — 보통 키 + fn(지구본) 거절·기능 키/방향 키의 fn 은 받음(AppKit `NSEvent` 표시 변환 포함), 범위 밖·특수·수정 키 코드 거절과 저장값의 기본값 대체(자체 점검 줄 포함), 실제 자판 경로에서 깨진 키 코드 표기가 멈추지 않음, ⌃↩ 기록·저장·다시 실행·macOS 단축키 겹침. 그 밖에 기본 ⌃⇧↩와 규칙(맨 키·⇧/⌥ 글자·수정 키 하나·⌘↩ 등 마루 안 단축키·표준 단축키 거절), macOS 단축키 비교(fn 처리), 누름 경계(누른 채 반복 무시, 놓기를 잃어도 2초 뒤 회복), 표기(자판 글자, 특수 키 기호, 설치된 프랑스어·독일어·한글 자판 자료로 바꿔 본 글자, 현재 ASCII 자판), 처음 실행 등록, 이전 빌드 설정 무시, 깨진 저장값, 기본 조합 점유 → 대체 없음, 새 조합 먼저 등록 뒤 이전 해제, 실패한 바꾸기는 쓰던 조합 유지, 다시 실행·끄기 저장, 기본값 되돌리기, 늦은 이벤트 무시, 기록기(취소·거절 후 계속·기록 중 누름은 통역 안 바꿈·기록한 키 누른 채 반복 무시), 종료 해제, 검사용 데모 설정, 문구, 합성 세션 시작/정지와 ⌘↩ 경로. 맑은 유리 자막 글자의 불투명도와 흰 배경에서의 대비. 표본 지우기는 표본 줄만 지우고 그 사이 들어온 실제 자막은 남김. 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김, 말한 쪽 이름). ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위 전송 설명이 서로 다름. 방향 이름(좁은 창 이름 포함)과 단축키, 시작/정지 이름이 모든 창에서 같음. 검수 인자(`--demo-activate`, `--demo-reduce-transparency`)는 `--ui-demo` 없이는 무시. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
 | `CaptureTests` (4) | 실제 AVAudioEngine에서 합성 버퍼를 오프라인으로 렌더링해 오디오 큐의 앱 캡처 콜백과 첫 100 ms 조각 수신을 검증합니다. 스테레오 → 16 kHz 모노, 16비트 다운믹스, CoreAudio 입력 장치의 UID와 경로도 확인합니다. |
+| 진행형 번역 (`ProgressiveDraftTests` 17, `ProgressiveLocalTests`·`ProgressiveLiveTests`·`ProgressiveSessionTests`·`StaleNativeFinalTests` 27, `ProgressiveWireTests` 5) | 절 확정·무효화·겹침 없는 조합, 원문이 같은 최종도 전체 번역, 빈칸·되돌림 없음, 지우기·정지·최종 뒤 늦은 결과, Live 2초 마감(수동 시계), 반복·오래된 Live 번역, 새 Live 번역 우선, 오래된 Live 조각 최종 → 전체 보완, 숫자 문장부호, 언어 팩 없음, **실제 GeminiBridge 소켓에서 네 범위 요청 수 그대로**. 자세히: [docs/PROGRESSIVE.md](docs/PROGRESSIVE.md) §3.5 |
 | `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MARU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역 |
 
 ## 11. 패키징과 서명
@@ -308,6 +311,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | Whisper large-v3-turbo 인식 → 자막 → 번역 | **실제 (합성 음성)** | `RealLocalTests` (`MARU_REAL_LOCAL=1`), AVSpeechSynthesizer 음성을 메모리에서만 사용 |
 | 한국어 인식 → 사전 → Decision(GeminiBridge 실제 코드) → 원자 교정 | **실제 클라이언트 + 모의 서버** | Decision 응답은 루프백 모의 서버 |
 | 네 범위 요청 수, 즉시 제한, 응답 대기 중 끄기 | **실제 GeminiBridge 네트워크 코드 + 모의 서버** | `FourModeWireTests` (소켓에서 계수) |
+| 진행형 번역 (긴 발화를 같은 줄에서 앞으로, 최종 전체 번역) | **실제 (합성 음성, 실제 시간)** + Live는 **시뮬레이션 시간표·루프백 서버** | 제품 세션 경로에 Whisper turbo + Apple 번역으로 45 s 영어·39 s 한국어를 실제 시간으로 넣어 이전 커밋과 비교했습니다([docs/PROGRESSIVE.md](docs/PROGRESSIVE.md)). Live 미리보기는 실제 GeminiBridge 클라이언트와 루프백 모의 서버, 수동 시계 테스트로 확인했고 실제 Google Live로는 확인하지 않았습니다. |
 | 세션 로직 전반 (펜싱, 버전, 재시작, 실패 처리) | **시뮬레이션** (주입한 가짜 엔진과 가짜 선) | `MaruCoreTests` |
 | 실제 Google Gemini 4 Live / Decision 1 서비스 | **실제 (합성 음성, 1회)** | 2026-12-06. 소유자가 자기 키로 확인하고 사용을 승인한 앱 Keychain 항목으로 실제 GeminiBridge 코드를 공식 엔드포인트에 연결했습니다. 기존 `RealAPITests`는 2/2 통과했습니다. 실서비스 검수 도구(`Packages/GeminiBridge/scripts/live-qa.sh`)로 자동 모드 세션 하나에 영어 질문 → 한국어 답 → 영어 부정 명령을 합성 음성으로 보냈고, 22개 검사가 모두 통과했습니다(확정 원문, 번역, 방향, 질문, 오전 한정, 부정, 15). Decision은 세 경우를 확인했습니다. (1) 올바른 철자 단서 문장을 함께 넣은 두 문장 컨텍스트에서 WordDecision 클라이언트가 Novara→Novera 교체를 채택했습니다. 앱은 후보가 든 한 문장만 보내므로 이것은 화면 자동 교정 전체 흐름의 증명이 아닙니다. (2) 한 문장짜리 도시 이름 Novara는 원시 응답 그대로 유지되었습니다. (3) 후보가 없으면 요청을 보내지 않았습니다. 실제 마이크·사람 목소리, 재연결, 세션 도중 방향 변경은 실서비스에서 확인하지 않았습니다. 자세한 기록: [docs/GEMINI-LIVE-QA.md](docs/GEMINI-LIVE-QA.md) |
 | 전역 단축키 (⌃⇧↩, 설정 기록기) | **실제 OS 등록·키 전달 + 검사 전용 키 + 합성 세션** | 검토 보완 `452cd96`을 패키지한 릴리스 바이너리(`dist/Maru.app` 실행 파일 SHA-256 `92ceb665e8bd6dc8…`, 빌드 67)로 `MARU_HOTKEY_REAL_DEFAULT=1 MARU_DEMO_FROM=dist/Maru.app scripts/hotkey-check.sh`를 돌려 64개 항목을 통과했습니다(실패 0, 건너뜀 2, [docs/ui/hotkey-check.log](docs/ui/hotkey-check.log)). 건너뛴 2개는 이때 실행 중이던 실제 마루(이 기능이 든 빌드 67)가 ⌃⇧↩를 쥐고 있었기 때문입니다. 검사는 ⌃⇧↩로 키를 보내지 않았고, 처음 실행한 데모가 "등록하지 못함: ⌃⇧↩ 다른 앱이 이미 독점 등록함"으로 빼앗지 않는 것만 확인했습니다. 실제 기본 ⌃⇧↩로 처음 실행 등록과 다른 앱이 앞일 때 시작/정지하는 단계는 `3251cbd` 바이너리에서 통과했습니다(66개, 그때는 ⌃⇧↩가 비어 있었음). 검토 보완으로 더한 실제 확인: 깨진 저장값(keyCode 70000)으로 실행한 `--self-check`가 멈추지 않고 ⌃⇧↩로 돌아감(`3251cbd`는 종료 코드 133 SIGTRAP), 기록 중 fn⌃⇧J 거절과 fn이 붙은 ⌃⇧F19 받음, 실제 ⌃↩ 누름이 수정 키 규칙은 통과하고 이 Mac의 macOS 단축키 겹침으로 거절됨. **실제로 한 것**: Carbon 독점 등록·해제, 다른 프로세스의 실제 독점 등록과 충돌(처음 실행 때 "등록하지 못함"과 대체 없음, 기본값 되돌리기 실패 때 쓰던 조합 유지), 다른 앱이 맨 앞인 채 macOS가 전달한 누름·놓음(누른 채 keyDown 5개 중 자동 반복 4개 → 시작 1회, 마루 비활성 유지, 앞 창은 키를 받지 않음), 설정 기록기로 바꾸기·esc 취소·⌘↩ 거절·기록 중 지금 조합·켜진 macOS 단축키(⇧⌘/) 거절, 종료하고 다시 실행해 바꾼 조합·끈 상태 복원, 실제 기본 ⌃⇧↩로 처음 실행 등록과 다른 앱이 앞일 때 시작/정지(선택 단계). 한글 2벌식 입력 소스가 켜진 채로 했습니다. **시뮬레이션**: 통역 세션은 합성 엔진(마이크·오디오 없음), 키 입력은 System Events(fn 은 System Events 로 누를 수 없어 데모 프로세스에만 넣은 키 이벤트), 조합은 ⌃⇧↩ 단계 말고는 검사 전용 F16–F19, 기록기를 여는 동작은 접근성 누르기. **확인하지 않은 것**: 실제 키보드로 누르기와 하드웨어 자동 반복, 실제 마이크·엔진으로 시작, 실제 사용자 앱(`app.maru.Maru`) 프로세스에서의 등록(실행 중인 사용자 마루를 종료하지 않으려고 같은 실행 파일을 다른 번들 식별자의 격리 데모로 실행), VoiceOver로 실제로 읽어 보기, 키 재배치 도구·독점하지 않은 다른 앱 등록과의 실제 충돌. |
@@ -320,6 +324,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 
 - 처리 엔진은 한 번에 하나입니다(로컬 *또는* Live). 두 엔진은 같은 마이크 스트림을 같은 순서와 형식으로 받는 인터페이스를 씁니다.
 - 자막 창의 "항상 위"는 SwiftUI `windowLevel(.floating)`을 씁니다. 전체 화면 앱 위에 보이는지는 macOS 설정에 따라 다릅니다.
+- 진행형 미리보기는 초안입니다. 절 단위 번역이라 최종(발화 전체 번역)에서 문장이 다시 쓰일 수 있고, 짧은 발화의 최종 번역은 언제나 다시 번역하므로 이전보다 0.1–0.35 s 늦게 확정됩니다. Live 미리보기는 서버가 말하는 도중 입력 전사를 보낼 때만 가능합니다. 자세한 한계: [docs/PROGRESSIVE.md](docs/PROGRESSIVE.md) §5.
 - 교정 결정은 사전에 등록한 후보만 다룹니다. 사전에 없는 오인식은 고치지 않습니다.
 - 이 Mac에서는 macOS 기본 키보드 단축키 목록(`CopySymbolicHotKeys`)에 ⌃↩가 켜져 있어 ⌃↩를 고르면 거절됩니다. 쓰려면 시스템 설정 › 키보드 › 키보드 단축키에서 그 항목을 끄세요(마루가 대신 끄지 않음).
 - 전역 단축키는 마루가 실행 중일 때만 동작합니다(로그인 항목으로 등록하지 않음). 보안 입력 중(암호 칸 등)에는 macOS가 전달하지 않습니다. 겹침은 macOS 키보드 단축키와 다른 앱의 *독점* 등록만 알 수 있습니다. 다른 앱 안의 단축키, 독점하지 않은 전역 등록, 키 재배치 도구의 조합과 겹치면 두 앱이 함께 반응할 수 있습니다. 그럴 때는 설정 › 단축키에서 조합을 바꾸거나 끄세요. 다른 앱이 나중에 조합을 놓아도 저절로 다시 등록하지 않습니다(**다시 확인**). macOS나 다른 앱이 먼저 가로채는 조합은 기록기에 오지 않아 고를 수 없습니다. 마루 안·표준 단축키 거절 목록은 미국 배열의 키 위치 기준입니다.
