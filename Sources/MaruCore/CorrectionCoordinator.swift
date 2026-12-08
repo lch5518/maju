@@ -118,9 +118,13 @@ public final class CorrectionCoordinator {
 
             // 3) 재번역 중에 꺼졌거나 원문이 바뀌었으면 버림. 아니면 원자적으로 적용.
             guard self.isCurrent(gen, id) else { return }
+            // 교정 전 번역: 그사이 이 원문 버전의 권위 번역이 끝났으면 그것 (미리보기 초안이 아니라).
+            let current = self.store.caption(id)
+            let before = current.flatMap { $0.revision == revision && $0.isTranslationCurrent ? $0.translation : nil }
+                ?? translationBefore
             let records = applied.corrections.map {
                 CorrectionRecord(id: $0.id, original: $0.original, replacement: $0.replacement,
-                                 occurrences: $0.occurrences, translationBefore: translationBefore,
+                                 occurrences: $0.occurrences, translationBefore: before,
                                  translationAfter: translated)
             }
             self.finishJob(id, gen: gen) { me in

@@ -114,18 +114,24 @@ enum WireScript {
 
 @MainActor
 final class WireHarness {
-    let liveServer = MockLiveServer(script: WireScript.live)
+    let liveServer: MockLiveServer
     let decisionServer = MockDecisionServer()
     let gate = NetworkGate()
     let audio = TaggedAudio()
     var localEngines: [ScriptedLocalEngine] = []
     fileprivate(set) var session: InterpreterSession!
 
+    init(liveServer: MockLiveServer = MockLiveServer(script: WireScript.live)) {
+        self.liveServer = liveServer
+    }
+
     /// 모의 서버를 띄우고, 전역 잠금 안에서 엔드포인트를 루프백으로 돌린 뒤 본문을 실행합니다.
     static func run(scope: NetworkScope, translator: TextTranslator = PrefixTranslator(),
+                    liveServer: MockLiveServer = MockLiveServer(script: WireScript.live),
+                    timing: TranslationScheduler.Timing = .standard,
                     configure: (WireHarness) -> Void = { _ in },
                     _ body: (WireHarness) async throws -> Void) async throws {
-        let h = WireHarness()
+        let h = WireHarness(liveServer: liveServer)
         configure(h)
         let live = try await h.liveServer.start()
         let rest = try await h.decisionServer.start()
@@ -134,13 +140,13 @@ final class WireHarness {
             h.decisionServer.stop()
         }
         try await Endpoints.exclusive(live: live, rest: rest) {
-            h.makeSession(scope: scope, translator: translator)
+            h.makeSession(scope: scope, translator: translator, timing: timing)
             try await body(h)
             if h.session.isRunning { await h.session.stop() }
         }
     }
 
-    private func makeSession(scope: NetworkScope, translator: TextTranslator) {
+    private func makeSession(scope: NetworkScope, translator: TextTranslator, timing: TranslationScheduler.Timing) {
         let gate = self.gate
         let deps = InterpreterSession.Dependencies(
             makeEngine: { [weak self] mode in
@@ -156,7 +162,8 @@ final class WireHarness {
             translator: translator,
             makeDecider: { GeminiDecider(key: WireScript.dummyKey, gate: gate) },
             audio: audio,
-            gate: gate)
+            gate: gate,
+            translationTiming: timing)
         session = InterpreterSession(dependencies: deps, mode: scope.mode)
         session.setDictionary(WireScript.dictionary)
         if scope.decision { session.setDecisionEnabled(true) }

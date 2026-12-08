@@ -65,6 +65,27 @@ struct CaptionPresentationTests {
         #expect(!p.translation.contains("안녕"))
     }
 
+    @Test("진행형 미리보기: 인식 중에는 미리보기 문장, 원문이 같은 최종은 전체 번역 전까지 미리보기 + '번역 갱신 중' (빈칸 없음)")
+    func progressivePreview() {
+        let store = CaptionStore()
+        let id = UUID()
+        let text = "Good morning everyone. Thanks for joining."
+        store.apply(.init(id: id, source: text, language: "en", isFinal: false), engine: .local, fixedLanguage: nil)
+        #expect(store.applyPreview(id: id, text: "좋은 아침입니다. 참석해 주셔서 감사합니다.", nativeSequence: 0))
+        var p = CaptionPresentation(store.caption(id)!)
+        #expect(p.stage == .listening && p.translation == "좋은 아침입니다. 참석해 주셔서 감사합니다." && !p.isPlaceholder)
+        store.apply(.init(id: id, source: text, language: "en", isFinal: true), engine: .local, fixedLanguage: nil)
+        p = CaptionPresentation(store.caption(id)!)
+        #expect(p.stage == .translating)
+        #expect(p.stateLabel == "번역 갱신 중")
+        #expect(p.translation == "좋은 아침입니다. 참석해 주셔서 감사합니다." && !p.isPlaceholder)
+        #expect(!store.applyPreview(id: id, text: "늦은 미리보기", nativeSequence: 0))
+        store.applyTranslation(id: id, revision: store.caption(id)!.revision, text: "여러분 좋은 아침입니다. 참석해 주셔서 감사합니다.")
+        p = CaptionPresentation(store.caption(id)!)
+        #expect(p.stage == .final && p.stateLabel == nil)
+        #expect(p.translation == "여러분 좋은 아침입니다. 참석해 주셔서 감사합니다.")
+    }
+
     @Test("표본 자막: 교정 1건이 버튼 수와 VoiceOver 문장에 나타남")
     func corrected() {
         let store = CaptionStore()

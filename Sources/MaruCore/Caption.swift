@@ -62,6 +62,20 @@ public enum CorrectionState: Sendable, Equatable {
     case kept
 }
 
+/// 지금 보이는 번역이 어디서 왔는지.
+public enum TranslationOrigin: Sendable, Equatable {
+    /// 아직 번역 없음.
+    case none
+    /// 이 Mac 의 진행형 미리보기(초안). 인식 중인 줄에만 쓰며 최종 번역이 아닙니다 (`translatedRevision` 을 올리지 않음).
+    case preview
+    /// 이 Mac 에서 그 원문 버전 전체를 번역한 결과 (최종 원문의 권위 번역 포함).
+    case local
+    /// Gemini Live 가 보낸 번역.
+    case native
+    /// 교정 뒤 이 Mac 에서 다시 번역한 결과.
+    case correction
+}
+
 public enum TranslationStatus: Sendable, Equatable {
     case pending
     case done
@@ -81,12 +95,17 @@ public struct Caption: Identifiable, Sendable, Equatable {
     /// 현재 표시 중인 번역이 해당하는 원문 버전 (0 = 아직 없음).
     public internal(set) var translatedRevision: Int
     public internal(set) var translationStatus: TranslationStatus
+    /// 지금 보이는 `translation` 의 출처. 미리보기는 `translatedRevision` 과 무관하게 보이기만 합니다.
+    public internal(set) var translationOrigin: TranslationOrigin = .none
     public internal(set) var segments: [SourceSegment]
     public internal(set) var corrections: [CorrectionRecord]
     public internal(set) var correctionState: CorrectionState
 
     public var targetLanguage: String { Lang.target(for: sourceLanguage) }
+    /// 지금 원문 버전에 대한 권위 번역(로컬 전체 번역, Live 번역, 교정)이 있는지. 미리보기는 해당하지 않습니다.
     public var isTranslationCurrent: Bool { translatedRevision == revision }
+    /// 보이는 번역이 진행형 미리보기(초안)인지.
+    public var isPreview: Bool { translationOrigin == .preview }
 
     public func correction(_ id: UUID) -> CorrectionRecord? {
         corrections.first { $0.id == id }

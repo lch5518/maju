@@ -53,14 +53,36 @@ struct LiveScriptLine: Sendable {
     let translation: String
 }
 
+/// 임의의 서버 메시지: n 번째 오디오 프레임을 받으면 그대로 보냄 (진행형 입력 전사, 늦은·반복 번역 재현).
+struct LiveTimelineEvent: Sendable {
+    let afterAudioFrames: Int
+    let messages: [String]
+
+    static func input(_ text: String, at frame: Int, offset: Double? = nil) -> LiveTimelineEvent {
+        var t: [String: Any] = ["text": text]
+        if let offset { t["startOffset"] = "\(offset)s"; t["endOffset"] = "\(offset + 2.5)s" }
+        return LiveTimelineEvent(afterAudioFrames: frame, messages: [MockLiveServer.json(["serverContent": ["inputTranscription": t]])])
+    }
+
+    static func output(_ text: String, at frame: Int, complete: Bool = false) -> LiveTimelineEvent {
+        var messages = [MockLiveServer.json(["serverContent": ["outputTranscription": ["text": text]]])]
+        if complete { messages.append(MockLiveServer.json(["serverContent": ["turnComplete": true]])) }
+        return LiveTimelineEvent(afterAudioFrames: frame, messages: messages)
+    }
+}
+
 final class MockLiveServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "maru.tests.live")
     private let state = Mutex<(frames: [LiveFrameRecord], connections: Int, headers: [[String: String]], paths: [String], audio: Int, sentLines: Int)>(([], 0, [], [], 0, 0))
     private var listener: NWListener?
     private var conns: [NWConnection] = []
     let script: [LiveScriptLine]
+    let timeline: [LiveTimelineEvent]
 
-    init(script: [LiveScriptLine]) { self.script = script }
+    init(script: [LiveScriptLine], timeline: [LiveTimelineEvent] = []) {
+        self.script = script
+        self.timeline = timeline
+    }
 
     var frames: [LiveFrameRecord] { state.withLock { $0.frames } }
     var connections: Int { state.withLock { $0.connections } }
@@ -136,6 +158,11 @@ final class MockLiveServer: @unchecked Sendable {
             return (s.audio, s.sentLines)
         }
         if kind == .setup { send(#"{"setupComplete":{}}"#, on: c) }
+        if kind == .audio {
+            for event in timeline where event.afterAudioFrames == audioCount {
+                for m in event.messages { send(m, on: c) }
+            }
+        }
         guard kind == .audio, linesSent < script.count, audioCount >= script[linesSent].afterAudioFrames else { return }
         let line = script[linesSent]
         state.withLock { $0.sentLines += 1 }

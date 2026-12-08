@@ -71,7 +71,8 @@ private extension CaptionStore {
         if let translation, let c = caption(id) { applyTranslation(id: id, revision: c.revision, text: translation) }
     }
 
-    func live(_ id: UUID, _ source: String, _ translation: String, _ language: String, final: Bool) {
+    @discardableResult
+    func live(_ id: UUID, _ source: String, _ translation: String, _ language: String, final: Bool) -> ApplyResult {
         apply(.init(id: id, source: source, translation: translation, language: language, isFinal: final),
               engine: .live, fixedLanguage: nil)
     }
@@ -315,7 +316,14 @@ struct OverlayCaptionsTests {
         #expect(store.shown.previous?.id == a)
         #expect(store.shown.active.map(\.id) == [b])
         // 드물게 최종 뒤 늦은 입력으로 같은 차례를 다시 보냄: 새 차례가 아님.
-        store.live(a, "Good morning, thanks for coming.", "좋은 아침입니다. 감사합니다.", "en", final: true)
+        // 같은 Live 번역은 늘어난 원문을 덮지 않으므로(오래된 조각) 원문 전체 로컬 보완을 기다리는 동안 크게 남고,
+        // 보완이 끝나면 다시 작은 줄로 올라감.
+        let late = store.live(a, "Good morning, thanks for coming.", "좋은 아침입니다. 감사합니다.", "en", final: true)
+        #expect(late.needsTranslation)
+        #expect(store.caption(a)?.translation == "좋은 아침입니다. 감사합니다.")
+        #expect(store.shown.previous == nil)
+        #expect(store.shown.active.map(\.id) == [a, b])
+        store.applyTranslation(id: a, revision: store.caption(a)!.revision, text: "좋은 아침입니다. 와 주셔서 감사합니다.")
         #expect(store.shown.previous?.id == a)
         #expect(store.shown.previous?.hasFinishedTranslation == true)
         #expect(store.shown.active.map(\.id) == [b])

@@ -109,3 +109,82 @@ final class SelectiveTranslator: TextTranslator {
         return "[\(to)] \(text)"
     }
 }
+
+/// 수동 시계: `advance` 로만 시간이 갑니다. 기다리는 작업은 취소되면 CancellationError 로 끝납니다.
+final class ManualClock: Sendable {
+    private struct Sleeper { let id: Int; let until: Double; let c: CheckedContinuation<Void, Error> }
+    private let state = Mutex<(now: Double, next: Int, sleepers: [Sleeper])>((100, 0, []))
+
+    var now: Double { state.withLock { $0.now } }
+    var waiting: Int { state.withLock { $0.sleepers.count } }
+
+    func sleep(until deadline: Double) async throws {
+        let id = state.withLock { s -> Int in s.next += 1; return s.next }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+                let resumeNow = state.withLock { s -> Bool in
+                    if deadline <= s.now + 1e-9 { return true }
+                    s.sleepers.append(Sleeper(id: id, until: deadline, c: c))
+                    return false
+                }
+                if resumeNow { c.resume() }
+            }
+        } onCancel: {
+            let s = state.withLock { st -> Sleeper? in
+                guard let i = st.sleepers.firstIndex(where: { $0.id == id }) else { return nil }
+                return st.sleepers.remove(at: i)
+            }
+            s?.c.resume(throwing: CancellationError())
+        }
+    }
+
+    func advance(_ seconds: Double) {
+        let due = state.withLock { s -> [Sleeper] in
+            s.now += seconds
+            let due = s.sleepers.filter { $0.until <= s.now + 1e-9 }
+            s.sleepers.removeAll { $0.until <= s.now + 1e-9 }
+            return due
+        }
+        for s in due { s.c.resume() }
+    }
+
+    func timing(delay: Double = 2) -> TranslationScheduler.Timing {
+        TranslationScheduler.Timing(livePreviewDelay: delay, now: { self.now }, sleepUntil: { try await self.sleep(until: $0) })
+    }
+}
+
+/// 언어 팩이 없는 Apple 번역처럼 실패.
+struct PackMissing: Error, CustomStringConvertible {
+    var description: String { "translationNotInstalled" }
+}
+
+/// 원문별 응답을 조절하는 번역기: 기록, 선택적 대기(문), 언어 팩 없음 흉내.
+final class ControlledTranslator: TextTranslator {
+    let calls = Mutex<[(text: String, from: String, to: String)]>([])
+    let gates = Mutex<[String: Latch]>([:])
+    let missingPairs: Set<String>
+    let holdAll: Latch?
+
+    init(missingPairs: Set<String> = [], holdAll: Latch? = nil) {
+        self.missingPairs = missingPairs
+        self.holdAll = holdAll
+    }
+
+    var texts: [String] { calls.withLock { $0.map(\.text) } }
+    var count: Int { calls.withLock { $0.count } }
+
+    func hold(_ text: String) -> Latch {
+        let l = Latch()
+        gates.withLock { $0[text] = l }
+        return l
+    }
+
+    func translate(_ text: String, from: String, to: String) async throws -> String {
+        calls.withLock { $0.append((text, from, to)) }
+        if let holdAll { await holdAll.wait() }
+        if let l = gates.withLock({ $0[text] }) { await l.wait() }
+        try Task.checkCancellation()
+        if missingPairs.contains("\(from)>\(to)") { throw PackMissing() }
+        return "[\(to)] \(text)"
+    }
+}

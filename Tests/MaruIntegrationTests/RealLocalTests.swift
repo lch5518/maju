@@ -170,6 +170,40 @@ struct RealLocalTests {
         #expect(!gate.allowsAudio && !gate.allowsText)
     }
 
+    @Test("실제 Whisper(turbo) + Apple 번역: 긴 영어 발화의 진행형 미리보기 → 한 줄, 최종은 원문 전체 번역",
+          .enabled(if: RealEnv.local && RealEnv.translatorInstalled), .timeLimit(.minutes(3)))
+    func realProgressiveEnglish() async throws {
+        var samples = try await Speech.synthesize(
+            "Good morning everyone, thanks for joining the planning call. First, the review moved to Thursday. " +
+            "Second, please do not ship the fifteen prototype units until the review is done. " +
+            "After that we only need fifty, and Daniel will update the build.", language: "en-US")
+        samples += [Float](repeating: 0, count: 16_000 * 2)
+        let feed = SpeechFeed(samples: samples)
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { _ in LocalEngineAdapter(model: .turbo) }, translator: MacTranslatorAdapter(),
+            makeDecider: { nil }, audio: feed, gate: NetworkGate())
+        let session = InterpreterSession(dependencies: deps, mode: .local)
+        var previews: [String] = []
+        await session.start()
+        #expect(session.phase == .running, "\(session.errorMessage ?? "")")
+        #expect(await eventually(.seconds(150)) {
+            if let c = session.store.captions.last, c.isPreview, previews.last != c.translation { previews.append(c.translation) }
+            return session.store.captions.contains { $0.isFinal && $0.isTranslationCurrent }
+        })
+        await session.stop()
+        let caps = session.store.captions
+        #expect(caps.count == 1, "\(caps.map(\.source))")
+        let c = try #require(caps.first)
+        #expect(previews.count >= 2)
+        #expect(c.translationOrigin == .local && !c.isPreview)
+        let direct = try await MacTranslator.translate(c.source, from: c.sourceLanguage, to: c.targetLanguage)
+        #expect(c.translation == direct)
+        #expect(session.translations.stats.fullCalls == 1)
+        if ProcessInfo.processInfo.environment["MARU_TEST_VERBOSE"] == "1" {
+            print("[real-progressive] 미리보기 \(previews.count)번, 최종: \(c.source) → \(c.translation)")
+        }
+    }
+
     @Test("실제 Whisper(turbo) 한국어 + 사전 교정(모의 Decision) + 실제 재번역",
           .enabled(if: RealEnv.local), .timeLimit(.minutes(3)))
     func realWhisperKoreanWithCorrection() async throws {

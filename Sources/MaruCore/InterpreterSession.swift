@@ -45,17 +45,21 @@ public final class InterpreterSession {
         public var makeDecider: @MainActor () -> WordDeciding?
         public var audio: AudioInput
         public var gate: NetworkGate
+        /// 진행형 번역의 시간 원천 (Live 미리보기 마감 2초). 테스트는 수동 시계를 넣습니다.
+        public var translationTiming: TranslationScheduler.Timing
 
         public init(makeEngine: @escaping @MainActor (ProcessingMode) throws -> SpeechEngine,
                     translator: TextTranslator,
                     makeDecider: @escaping @MainActor () -> WordDeciding?,
                     audio: AudioInput,
-                    gate: NetworkGate) {
+                    gate: NetworkGate,
+                    translationTiming: TranslationScheduler.Timing = .standard) {
             self.makeEngine = makeEngine
             self.translator = translator
             self.makeDecider = makeDecider
             self.audio = audio
             self.gate = gate
+            self.translationTiming = translationTiming
         }
     }
 
@@ -103,7 +107,8 @@ public final class InterpreterSession {
         let store = CaptionStore(limit: captionLimit)
         self.store = store
         self.corrections = CorrectionCoordinator(store: store, translator: dependencies.translator)
-        self.translations = TranslationScheduler(store: store, translator: dependencies.translator)
+        self.translations = TranslationScheduler(store: store, translator: dependencies.translator,
+                                                 timing: dependencies.translationTiming)
         dependencies.gate.set(audio: false, text: false)
         if decisionEnabled { setDecisionEnabled(true) }
     }
@@ -299,6 +304,7 @@ public final class InterpreterSession {
         continuation = nil
         await events?.value                // 남은 이벤트를 순서대로 처리
         events = nil
+        translations.stopPreviews()        // 최종 줄의 권위 번역은 계속, 미리보기·마감만 멈춤
     }
 
     private func teardown() async {
@@ -366,7 +372,7 @@ public final class InterpreterSession {
         case .update(let u):
             let result = store.apply(u, engine: engineMode, fixedLanguage: direction.sourceLanguage)
             guard result.outcome != .ignored else { return }
-            if result.needsTranslation { translations.request(u.id) }
+            translations.handle(u.id, result)
             if let c = store.caption(u.id), c.isFinal, result.becameFinal || result.sourceChanged {
                 corrections.finalized(u.id)
             }
