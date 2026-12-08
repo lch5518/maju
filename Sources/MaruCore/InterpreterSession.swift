@@ -96,6 +96,8 @@ public final class InterpreterSession {
     @ObservationIgnored private var lastOp: Task<Void, Never>?
     @ObservationIgnored private var pumpID = 0
     @ObservationIgnored private var stopRequests = 0
+    /// 진행 중인 시작 작업과 그 처리 모드 (로컬 모델을 불러오는 동안 정지하면 이 작업만 취소합니다).
+    @ObservationIgnored private var startOp: (task: Task<Void, Never>, mode: ProcessingMode)?
 
     public init(dependencies: Dependencies, mode: ProcessingMode = .local, decisionEnabled: Bool = false,
                 direction: Direction = .auto, deviceUID: String? = nil, captionLimit: Int = 200) {
@@ -125,19 +127,23 @@ public final class InterpreterSession {
     public func start() async -> Bool {
         let stops = stopRequests
         var started = false
-        await serialized { [self] in
+        await serialized(start: mode) { [self] in
             guard phase == .idle else { return }
             phase = .starting
             errorMessage = nil
             status = nil
             do {
                 try await startEngine()
+                try Task.checkCancellation()
                 let stream = try await deps.audio.start(deviceUID: deviceUID)
                 startPump(stream)
                 phase = .running
                 started = true
             } catch {
-                errorMessage = Self.describe(error)
+                // 정지를 눌러 취소한 시작(모델 불러오는 중)은 오류가 아닙니다.
+                if !(error is CancellationError && stops != stopRequests) {
+                    errorMessage = Self.describe(error)
+                }
                 await teardown()
             }
         }
@@ -149,6 +155,9 @@ public final class InterpreterSession {
         // 즉시: 오디오 전송 중단.
         slot.set(nil)
         deps.gate.setAudio(false)
+        // 로컬 모델을 불러오는 중이면 기다리지 않고 시작을 취소합니다 (불러오기는 뒤에서 끝나 다음 시작에 쓰임).
+        // Gemini Live 의 연결 시작은 이전처럼 끝날 때까지 기다린 뒤 정지합니다.
+        if phase == .starting, let op = startOp, op.mode == .local { op.task.cancel() }
         await serialized { [self] in
             guard phase != .idle else { return }
             await teardown()
@@ -250,14 +259,16 @@ public final class InterpreterSession {
 
     // MARK: - 내부
 
-    private func serialized(_ op: @escaping @MainActor () async -> Void) async {
+    private func serialized(start mode: ProcessingMode? = nil, _ op: @escaping @MainActor () async -> Void) async {
         let previous = lastOp
         let task = Task { @MainActor in
             await previous?.value
             await op()
         }
         lastOp = task
+        if let mode { startOp = (task, mode) }
         await task.value
+        if let mode, startOp?.task == task, startOp?.mode == mode { startOp = nil }
     }
 
     private func startEngine() async throws {

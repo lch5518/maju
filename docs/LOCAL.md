@@ -1,5 +1,7 @@
 # Maru 로컬 엔진 — LocalKit
 
+> Cohere Transcribe 2.0 Nano·2B(Core ML, FluidAudio) 선택형 모델의 설치·인식 경로·측정은 [COHERE.md](COHERE.md)에 있습니다. 이 문서는 Whisper(whisper.cpp) 모델을 다룹니다.
+
 Maru의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국어 음성을 받아쓰고, macOS 내장 Apple Translation으로 EN↔KO 번역합니다. 인식과 번역은 네트워크 없이 동작하며, 네트워크는 모델을 처음 설치할 때만 씁니다.
 
 - 패키지: `Packages/LocalKit` (product/module `LocalKit`, swift-tools-version 6.2, macOS 26+)

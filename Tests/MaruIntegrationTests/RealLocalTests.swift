@@ -10,12 +10,20 @@ import Testing
 // 실제 구성 요소 테스트
 // - MacTranslator(Apple 번역, 기기 내): 언어 팩이 설치되어 있으면 실행
 // - LocalRecognizer(Whisper large-v3-turbo, Metal): MARU_REAL_LOCAL=1 이고 모델이 설치되어 있으면 실행
+// - LocalRecognizer(Cohere Transcribe 2.0 Nano / 2B, Core ML): MARU_REAL_LOCAL=1 이고 그 모델이 설치되어 있으면 실행
 //   음성은 AVSpeechSynthesizer 로 메모리에서만 합성합니다 (파일을 만들지 않음).
 
 enum RealEnv {
     static var local: Bool {
         ProcessInfo.processInfo.environment["MARU_REAL_LOCAL"] == "1" && LocalModels.installed(.turbo)
     }
+
+    /// 실제 Cohere: MARU_REAL_LOCAL=1 이고 그 모델이 설치되어 있으면.
+    static func cohere(_ m: LocalModel) -> Bool {
+        ProcessInfo.processInfo.environment["MARU_REAL_LOCAL"] == "1" && LocalModels.installed(m)
+    }
+    static var anyCohere: Bool { cohere(.cohereNano) || cohere(.cohere2B) }
+    static var cohereModels: [LocalModel] { [.cohereNano, .cohere2B].filter(cohere) }
 
     static var translatorInstalled: Bool {
         let box = Mutex(false)
@@ -168,6 +176,40 @@ struct RealLocalTests {
         #expect(finals.allSatisfy { $0.sourceLanguage == "en" })
         #expect(finals.contains { Lang.containsHangul($0.translation) })
         #expect(!gate.allowsAudio && !gate.allowsText)
+    }
+
+    @Test("실제 Cohere (Nano/2B) + Apple 번역, 자동 방향: 영어 질문·한국어 단독 '네'·영어 'Yes' → 줄마다 올바른 언어와 번역",
+          .enabled(if: RealEnv.anyCohere && RealEnv.translatorInstalled), .timeLimit(.minutes(5)),
+          arguments: RealEnv.cohereModels)
+    func realCohereConversation(model: LocalModel) async throws {
+        var samples: [Float] = []
+        for (text, lang) in [("Can we move the demo to Thursday, March fifteenth?", "en-US"), ("네.", "ko-KR"), ("Yes.", "en-US")] {
+            samples += try await Speech.synthesize(text, language: lang)
+            samples += [Float](repeating: 0, count: 16_000 * 2)
+        }
+        let feed = SpeechFeed(samples: samples)
+        let gate = NetworkGate()
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { _ in LocalEngineAdapter(model: model) }, translator: MacTranslatorAdapter(),
+            makeDecider: { nil }, audio: feed, gate: gate)
+        let session = InterpreterSession(dependencies: deps, mode: .local)
+        await session.start()
+        #expect(session.phase == .running, "\(session.errorMessage ?? "")")
+        #expect(await eventually(.seconds(180)) {
+            session.store.captions.filter { $0.isFinal && $0.isTranslationCurrent }.count >= 3
+        })
+        await session.stop()
+        let finals = session.store.captions.filter(\.isFinal)
+        if ProcessInfo.processInfo.environment["MARU_TEST_VERBOSE"] == "1" {
+            print("[real-cohere \(model.rawValue)] \(finals.map { "\($0.sourceLanguage): \($0.source) → \($0.translation)" })")
+        }
+        #expect(finals.count == 3, "\(finals.map(\.source))")
+        guard finals.count == 3 else { return }
+        #expect(finals[0].sourceLanguage == "en" && finals[0].source.contains("Thursday") && finals[0].translation.contains("목요일"))
+        #expect(finals[1].sourceLanguage == "ko" && finals[1].source.contains("네"), "\(finals[1].source)")
+        #expect(finals[1].translation.lowercased().contains("yes"))
+        #expect(finals[2].sourceLanguage == "en" && finals[2].source.lowercased().contains("yes"))
+        #expect(!gate.allowsAudio && !gate.allowsText)   // ① 완전 로컬: 아무것도 전송하지 않음
     }
 
     @Test("실제 Whisper(turbo) + Apple 번역: 긴 영어 발화의 진행형 미리보기 → 한 줄, 최종은 원문 전체 번역",

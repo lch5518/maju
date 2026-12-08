@@ -8,8 +8,10 @@ import Synchronization
 // 진행형 번역 근거 하네스. 제품 경로(InterpreterSession → CaptionStore → TranslationScheduler)를 그대로 쓰고,
 // 화면에 보인 번역 칸을 5 ms 마다 기록해 지표를 냅니다. 공개 API 만 써서 이전 커밋(1dd02f6)에도 같은 파일로 빌드됩니다.
 //
-//   local <samples-dir> [passes]   긴 영어 45 s / 한국어 39 s 를 실시간 속도로 (Whisper turbo + Apple 번역)
+//   local <samples-dir> [passes]   긴 영어 45 s / 한국어 39 s 를 실시간 속도로 (선택한 로컬 모델 + Apple 번역)
 //   short <samples-dir>            짧은 대화 표본 9개, 자동·고정 방향
+//   checks <samples-dir>           조용한 입력, 모델 전환, 설치되지 않은 모델 (선택한 로컬 모델)
+//   --model turbo|q5|cohere-2.0-nano|cohere-2.0   로컬 인식 모델 (기본 turbo, 이전 결과와 같은 조건)
 //   live                           Live 모의 엔진 (서버 사건 시간표) + 실제 Apple 번역: 늦은·멈춘·반복·없는 Live 번역
 //   edge                           통제된 가설 순서 (늦은 부정, 15/50, 날짜, 절 경계 교정) + 실제 Apple 번역
 //
@@ -17,6 +19,19 @@ import Synchronization
 // 아무것도 재생하거나 녹음하지 않고, 대화 내용을 파일로 남기지 않습니다 (출력은 합성 표본의 지표와 문장뿐).
 
 func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
+
+/// 이번 실행의 로컬 인식 모델 (`--model`).
+nonisolated(unsafe) var benchModel: LocalModel = .turbo
+
+/// 이 프로세스의 메모리 (phys_footprint, 현재·최대) MB.
+func footprintMB() -> (now: Double, peak: Double) {
+    var info = rusage_info_v4()
+    let rc = withUnsafeMutablePointer(to: &info) { p in
+        p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+    }
+    guard rc == 0 else { return (0, 0) }
+    return (Double(info.ri_phys_footprint) / 1e6, Double(info.ri_lifetime_max_phys_footprint) / 1e6)
+}
 func ms(_ s: Double?) -> String { s.map { String(format: "%.0f", $0 * 1000) } ?? "—" }
 
 // MARK: - 표본
@@ -27,6 +42,14 @@ struct SampleText: Sendable {
     let text: String
     /// 최종 번역에 있어야 할 핵심어 (하나라도).
     let terms: [[String]]
+    /// 원문(전사)과 번역을 따로 보는 항목: 이름 · 원문에 있어야 할 표기들 · 번역에 있어야 할 표기들 (하나라도).
+    var checks: [Check] = []
+}
+
+struct Check: Sendable {
+    let label: String
+    let source: [String]
+    let target: [String]
 }
 
 enum Texts {
@@ -39,7 +62,24 @@ enum Texts {
         If it is slower, we will compare it with the cloud engine on the same samples. \
         The budget for this quarter is twelve thousand dollars, and the deadline is the end of April. \
         Thank you, thank you all for the quick updates, and let's meet again next Monday at nine thirty.
-        """, terms: [["3월 15일"], ["목요일"], ["15"], ["50"], ["마세요", "않"], ["4월"], ["월요일"]])
+        """, terms: [["3월 15일"], ["목요일"], ["15"], ["50"], ["마세요", "않"], ["4월"], ["월요일"]], checks: [
+            Check(label: "date 3/15", source: ["march 15", "march fifteenth"], target: ["3월 15일"]),
+            Check(label: "Thursday", source: ["thursday"], target: ["목요일"]),
+            Check(label: "10 a.m.", source: ["10 a.m", "ten a.m", "10 am", "10am", "10:00"], target: ["오전 10시", "오전 열 시"]),
+            Check(label: "15 units", source: ["15", "fifteen"], target: ["15", "열다섯"]),
+            Check(label: "50", source: ["50", "fifty"], target: ["50", "쉰", "오십"]),
+            Check(label: "negation (do not ship)", source: ["do not ship", "don't ship"], target: ["마세요", "않", "말"]),
+            Check(label: "not ready", source: ["not ready"], target: ["않았", "안 됐", "안됐", "아직"]),
+            // Apple 번역은 이름을 라틴 글자 그대로 두기도 함 ("Daniel이").
+            Check(label: "Daniel", source: ["daniel"], target: ["다니엘", "daniel"]),
+            Check(label: "Yuna", source: ["yuna"], target: ["유나", "yuna"]),
+            Check(label: "Min-jun", source: ["min-jun", "minjun", "min jun"], target: ["민준", "minjun", "min-jun"]),
+            Check(label: "Orion", source: ["orion"], target: ["오리온", "orion"]),
+            Check(label: "$12,000", source: ["12,000", "12000", "twelve thousand"], target: ["12,000", "1만 2천", "만 2천", "1만 2,000", "12000"]),
+            Check(label: "April", source: ["april"], target: ["4월"]),
+            Check(label: "Monday", source: ["monday"], target: ["월요일"]),
+            Check(label: "tail (9:30)", source: ["9:30", "9.30", "9 30", "nine thirty", "930"], target: ["9시 30분", "9:30", "아홉 시 반", "9시 반"]),
+        ])
     static let longKorean = SampleText(id: "ko-long", language: "ko", text: """
         안녕하세요, 마루 기획 회의에 참석해 주셔서 감사합니다. 먼저 오리온 검토는 3월 15일 목요일 오전 10시로 옮겼습니다. \
         검토가 끝나기 전에는 시제품 열다섯 개를 보내지 마세요. 검토 후에는 쉰 개만 필요합니다. \
@@ -47,7 +87,22 @@ enum Texts {
         유나는 로컬 터보 모델로 한국어 자막을 시험하고 민준은 번역 품질을 확인할 예정입니다. \
         지연 시간이 1초 미만이면 로컬 엔진을 기본값으로 유지하겠습니다. \
         이번 분기 예산은 만 이천 달러이고 마감은 4월 말입니다. 네, 네, 모두 감사합니다.
-        """, terms: [["march 15"], ["thursday"], ["15", "fifteen"], ["50", "fifty"], ["don't", "do not", "not"], ["april"]])
+        """, terms: [["march 15"], ["thursday"], ["15", "fifteen"], ["50", "fifty"], ["don't", "do not", "not"], ["april"]], checks: [
+            Check(label: "date 3/15", source: ["3월 15일"], target: ["march 15"]),
+            Check(label: "Thursday", source: ["목요일"], target: ["thursday"]),
+            Check(label: "10 a.m.", source: ["오전 10시", "오전 열 시"], target: ["10 a.m", "10 am", "10:00", "ten a.m"]),
+            Check(label: "15 units", source: ["15", "열다섯"], target: ["15", "fifteen"]),
+            Check(label: "50 (쉰)", source: ["50", "쉰"], target: ["50", "fifty"]),
+            Check(label: "negation (보내지 마세요)", source: ["마세요"], target: ["don't", "do not", "not to"]),
+            Check(label: "not ready", source: ["않았", "안 됐"], target: ["not ready", "isn't ready", "wasn't ready", "not yet"]),
+            Check(label: "Daniel", source: ["다니엘"], target: ["daniel"]),
+            Check(label: "Yuna", source: ["유나"], target: ["yuna"]),
+            Check(label: "Min-jun", source: ["민준"], target: ["minjun", "min-jun", "min jun"]),
+            Check(label: "Orion", source: ["오리온"], target: ["orion"]),
+            Check(label: "$12,000", source: ["만 이천", "12,000", "1만 2천", "만 2천", "12000"], target: ["12,000", "12000", "twelve thousand"]),
+            Check(label: "April", source: ["4월", "사월"], target: ["april"]),
+            Check(label: "tail (모두 감사합니다)", source: ["모두 감사합니다"], target: ["thank you all", "thank you, everyone", "thanks, everyone", "thank you everyone", "thanks everyone"]),
+        ])
     static let short: [SampleText] = [
         SampleText(id: "en-question", language: "en", text: "Hi Yuna, can we move the Maru demo to Thursday, March fifteenth at 10 a.m.?", terms: [["목요일"], ["3월"], ["15일"]]),
         SampleText(id: "ko-yes", language: "ko", text: "네.", terms: [["yes"]]),
@@ -225,6 +280,22 @@ struct Metrics: Codable {
     var missingTerms: [String] = []
     var sourceErrorRate: Double?
     var previewSimilarity: Double?
+    // 모델 비교 (Cohere 추가)
+    var model = ""
+    var loadSeconds: Double?
+    var warmupSeconds: Double?
+    var firstUsefulSource: Double?
+    var medianGap: Double?
+    var missingSourceChecks: [String] = []
+    var missingTargetChecks: [String] = []
+    var partialDecodes = 0
+    var windowDecodes = 0
+    var droppedWindows = 0
+    var otherLanguageDecodes = 0
+    var languageRechecks = 0
+    var maxDecodeSeconds = 0.0
+    var footprintMB = 0.0
+    var peakFootprintMB = 0.0
 }
 
 func levenshtein(_ a: [Character], _ b: [Character]) -> Int {
@@ -281,6 +352,10 @@ func measure(_ frames: [Tape.Frame], onset: Double, end: Double, sample: SampleT
     let mine = frames.filter { $0.t >= onset - 0.5 }
     m.rows = Set(mine.map(\.id)).count
     m.firstSource = mine.first { !$0.source.isEmpty }.map { $0.t - onset }
+    // 쓸모 있는 첫 원문: 글자가 든 낱말 2개 이상.
+    m.firstUsefulSource = mine.first { f in
+        f.source.split(separator: " ").filter { $0.unicodeScalars.contains { CharacterSet.letters.contains($0) } }.count >= 2
+    }.map { $0.t - onset }
     // 번역 칸이 실제로 바뀐 순간 (문장부호만 바뀐 것 제외, 줄 구분 없이 화면 기준)
     var changes: [Double] = []
     var lastCore: [String: String] = [:]
@@ -301,6 +376,7 @@ func measure(_ frames: [Tape.Frame], onset: Double, end: Double, sample: SampleT
     gaps.append(end - prev)
     m.gapAtEnd = end - prev
     m.maxGapDuringSpeech = gaps.max()
+    if !gaps.isEmpty { let s = gaps.sorted(); m.medianGap = s[s.count / 2] }
     if let first = during.first {
         var g: [Double] = []
         var p = first
@@ -316,6 +392,9 @@ func measure(_ frames: [Tape.Frame], onset: Double, end: Double, sample: SampleT
     m.finalTranslation = finals.map(\.translation).joined(separator: " ")
     if let lastPreview = mine.last(where: { !$0.isFinal && !$0.translation.isEmpty }) { m.previewAtEnd = lastPreview.translation }
     m.missingTerms = missing(m.finalTranslation, sample.terms)
+    let src = m.finalSource.lowercased(), tgt = m.finalTranslation.lowercased()
+    m.missingSourceChecks = sample.checks.filter { c in !c.source.contains { src.contains($0.lowercased()) } }.map(\.label)
+    m.missingTargetChecks = sample.checks.filter { c in !c.target.contains { tgt.contains($0.lowercased()) } }.map(\.label)
     m.sourceErrorRate = errorRate(sample.text, m.finalSource, language: sample.language)
     if !m.previewAtEnd.isEmpty { m.previewSimilarity = similarity(m.previewAtEnd, m.finalTranslation) }
     return m
@@ -324,6 +403,15 @@ func measure(_ frames: [Tape.Frame], onset: Double, end: Double, sample: SampleT
 func row(_ m: Metrics) -> String {
     "| \(m.build) | \(m.mode) | \(m.sample) | \(m.pass) | \(m.rows) | \(ms(m.firstSource)) | \(ms(m.firstTarget)) | \(m.targetChangesDuringSpeech) | \(ms(m.maxGapDuringSpeech)) | \(ms(m.maxGapAfterFirstTarget)) | \(ms(m.gapAtEnd)) | \(ms(m.finalAfterEnd)) | \(ms(m.authoritativeAfterEnd)) | \(m.blanks) | \(m.translatorCalls) / \(m.translatorChars) | \(m.finalMatchesDirect.map { $0 ? "yes" : "NO" } ?? "—") | \(m.previewSimilarity.map { String(format: "%.2f", $0) } ?? "—") | \(m.missingTerms.isEmpty ? "—" : m.missingTerms.joined(separator: ",")) |"
 }
+
+/// 모델 비교 표 (Cohere 추가 후): 불러오기·첫 원문·번역 지연·멈춤·간격·끝→최종, 원문/번역 항목 누락, 버린 창, 메모리.
+func modelRow(_ m: Metrics) -> String {
+    let checks = m.missingSourceChecks.isEmpty ? "—" : m.missingSourceChecks.joined(separator: ", ")
+    let tchecks = m.missingTargetChecks.isEmpty ? "—" : m.missingTargetChecks.joined(separator: ", ")
+    return "| \(m.model) | \(m.sample) | \(m.pass) | \(m.rows) | \(ms(m.firstSource)) | \(ms(m.firstUsefulSource)) | \(ms(m.firstTarget)) | \(ms(m.maxGapDuringSpeech)) | \(ms(m.maxGapAfterFirstTarget)) | \(ms(m.medianGap)) | \(m.targetChangesDuringSpeech) | \(ms(m.finalAfterEnd)) | \(ms(m.authoritativeAfterEnd)) | \(m.blanks) | \(m.droppedWindows) | \(m.partialDecodes)/\(m.windowDecodes) | \(m.languageRechecks) | \(String(format: "%.2f", m.maxDecodeSeconds)) | \(m.sourceErrorRate.map { String(format: "%.3f", $0) } ?? "—") | \(checks) | \(tchecks) | \(m.finalMatchesDirect.map { $0 ? "yes" : "NO" } ?? "—") | \(String(format: "%.0f", m.peakFootprintMB)) |"
+}
+
+let modelHeader = "| model | sample | pass | rows | first src | first useful src | first target | max freeze (incl. onset) | max freeze after 1st target | median update | target changes | end→final src | end→final full tr | blanks | dropped windows | partial/window decodes | EN/KO rechecks | longest decode s | source WER/CER | source misses | translation misses | final = direct | peak MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 
 let header = "| build | mode | sample | pass | rows | first src | first target | target changes in speech | max gap in speech | max gap after 1st target | gap at end | end→final | end→authoritative | blanks | calls / chars | final = direct full | preview≈final | missing terms |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 
@@ -340,8 +428,9 @@ func runLocal(sample: SampleText, url: URL, pass: Int, direction: Direction, bui
     let feed = PacedFeed(script: script, seed: 7 &+ UInt64(pass))
     let translator = CountingTranslator(MacTranslatorAdapter())
     let gate = NetworkGate()
+    let adapter = LocalEngineAdapter(model: benchModel)
     let deps = InterpreterSession.Dependencies(
-        makeEngine: { _ in LocalEngineAdapter(model: .turbo) }, translator: translator, makeDecider: { nil },
+        makeEngine: { _ in adapter }, translator: translator, makeDecider: { nil },
         audio: feed, gate: gate)
     let session = InterpreterSession(dependencies: deps, mode: .local, direction: direction)
     let tape = Tape()
@@ -363,6 +452,15 @@ func runLocal(sample: SampleText, url: URL, pass: Int, direction: Direction, bui
     m.build = build
     m.pass = pass
     m.mode = "local " + (direction == .auto ? "auto" : "fixed")
+    m.model = benchModel.rawValue
+    let d = await adapter.diagnostics()
+    m.partialDecodes = d.partialDecodes
+    m.windowDecodes = d.windowDecodes
+    m.droppedWindows = d.droppedWindows
+    m.otherLanguageDecodes = d.otherLanguageDecodes
+    m.languageRechecks = d.languageRechecks
+    m.maxDecodeSeconds = d.maxDecodeSeconds
+    (m.footprintMB, m.peakFootprintMB) = footprintMB()
     let calls = translator.calls.withLock { $0 }
     m.translatorCalls = calls.count
     m.translatorChars = calls.reduce(0) { $0 + $1.chars }
@@ -377,25 +475,29 @@ func runLocal(sample: SampleText, url: URL, pass: Int, direction: Direction, bui
 
 @MainActor
 func local(dir: URL, passes: Int, build: String, out: URL?) async throws {
-    let t0 = now()
-    try await warmUp()
-    print(String(format: "turbo loaded in %.1f s", now() - t0))
+    let load = try await warmUp()
     var all: [Metrics] = []
     var tapes: [String: [Tape.Frame]] = [:]
     for pass in 1...passes {
         for (sample, file) in [(Texts.longEnglish, "en-long.wav"), (Texts.longKorean, "ko-long.wav")] {
-            let (m, frames) = try await runLocal(sample: sample, url: dir.appendingPathComponent(file), pass: pass,
+            var (m, frames) = try await runLocal(sample: sample, url: dir.appendingPathComponent(file), pass: pass,
                                                  direction: .auto, build: build)
+            m.loadSeconds = load.load
+            m.warmupSeconds = load.warmup
             all.append(m)
             tapes["\(sample.id)#\(pass)"] = frames
-            print(header.split(separator: "\n").first!)
-            print(row(m))
-            print("   final: \(m.finalSource.prefix(160))…")
-            print("   tr   : \(m.finalTranslation.prefix(160))…")
+            print(modelHeader.split(separator: "\n").first!)
+            print(modelRow(m))
+            print("   final: \(m.finalSource)")
+            print("   tr   : \(m.finalTranslation)")
         }
     }
     print("\n" + header)
     for m in all { print(row(m)) }
+    print(String(format: "\nmodel %@: load %.2f s + warm-up decode %.2f s (before the sessions; not in the latencies) · %@",
+                 benchModel.rawValue, load.load, load.warmup, load.device))
+    print("\n" + modelHeader)
+    for m in all { print(modelRow(m)) }
     if let out {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try enc.encode(["metrics": all.map { AnyCodableMetrics($0) }]).write(to: out)
@@ -407,10 +509,16 @@ func local(dir: URL, passes: Int, build: String, out: URL?) async throws {
 struct AnyCodableMetrics: Codable { let m: Metrics; init(_ m: Metrics) { self.m = m } }
 
 /// 모델을 프로세스 캐시에 미리 올립니다 (세션 시작 지연이 지표에 섞이지 않게).
-func warmUp() async throws {
-    let r = LocalRecognizer()
-    try await r.start(model: .turbo, language: nil) { _ in }
-    await r.stop()
+/// 불러오기(Core ML·whisper.cpp)와 Cohere 의 첫 예열 디코드를 따로 잽니다.
+@discardableResult
+func warmUp() async throws -> (load: Double, warmup: Double, wall: Double, device: String) {
+    let t0 = now()
+    try await LocalModels.prewarm(benchModel)
+    let wall = now() - t0
+    let info = await LocalModels.residentEngine()
+    print(String(format: "%@ ready in %.2f s (load %.2f s, warm-up decode %.2f s) · %@", benchModel.rawValue, wall,
+                 info?.loadSeconds ?? 0, info?.warmupSeconds ?? 0, info?.device ?? "?"))
+    return (info?.loadSeconds ?? wall, info?.warmupSeconds ?? 0, wall, info?.device ?? "?")
 }
 
 // MARK: - 짧은 발화 (자동·고정)
@@ -425,15 +533,91 @@ func short(dir: URL, build: String, out: URL?) async throws {
             let (m, _) = try await runLocal(sample: sample, url: dir.appendingPathComponent("\(sample.id).wav"), pass: 1,
                                             direction: fixed, build: build)
             all.append(m)
-            print(row(m), "|", m.finalTranslation)
+            print(row(m), "|", m.finalSource, "→", m.finalTranslation)
         }
     }
     print("\n" + header)
     for m in all { print(row(m)) }
+    print("\nmodel \(benchModel.rawValue) — sample | direction | final source → final translation | EN/KO rechecks")
+    for m in all { print("| \(m.sample) | \(m.mode) | \(m.finalSource) → \(m.finalTranslation) | \(m.languageRechecks) |") }
     if let out {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try enc.encode(all.map { AnyCodableMetrics($0) }).write(to: out)
     }
+}
+
+// MARK: - 보고서: 저장한 JSON 에서 원문/번역 항목을 다시 판정 (측정을 다시 하지 않음)
+
+func report(_ files: [URL]) throws {
+    var all: [Metrics] = []
+    for f in files {
+        let data = try Data(contentsOf: f)
+        if let wrapped = try? JSONDecoder().decode([String: [AnyCodableMetrics]].self, from: data), let ms = wrapped["metrics"] {
+            all += ms.map(\.m)
+        } else {
+            all += try JSONDecoder().decode([AnyCodableMetrics].self, from: data).map(\.m)
+        }
+    }
+    let samples = [Texts.longEnglish, Texts.longKorean] + Texts.short
+    for i in all.indices {
+        guard let sample = samples.first(where: { $0.id == all[i].sample }) else { continue }
+        let src = all[i].finalSource.lowercased(), tgt = all[i].finalTranslation.lowercased()
+        all[i].missingSourceChecks = sample.checks.filter { c in !c.source.contains { src.contains($0.lowercased()) } }.map(\.label)
+        all[i].missingTargetChecks = sample.checks.filter { c in !c.target.contains { tgt.contains($0.lowercased()) } }.map(\.label)
+        all[i].missingTerms = missing(all[i].finalTranslation, sample.terms)
+    }
+    print(modelHeader)
+    for m in all { print(modelRow(m)) }
+}
+
+// MARK: - 점검: 조용한 입력, 모델 전환, 설치되지 않은 모델
+
+@MainActor
+func checks(dir: URL) async throws {
+    // 0) 설치되지 않은 모델: 시작이 오류로 끝나고 아무것도 받지 않음 (설치는 사용자가 누를 때만).
+    if !LocalModels.installed(benchModel) {
+        print("absent model: installed=false in \(LocalModels.directory.path)")
+        let s = InterpreterSession(dependencies: .init(makeEngine: { _ in LocalEngineAdapter(model: benchModel) }, translator: MacTranslatorAdapter(),
+                                                       makeDecider: { nil }, audio: PacedFeed(script: [], seed: 1), gate: NetworkGate()), mode: .local)
+        let ok = await s.start()
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: LocalModels.directory.path)) ?? []
+        print("  start → \(ok), phase \(s.phase), error: \(s.errorMessage ?? "none"), files in models dir: \(left)")
+        return
+    }
+    // 1) 조용한 입력: 방 잡음(−62 dBFS)만 20 s → 자막 0.
+    try await warmUp()
+    let quiet = PacedFeed(script: [], seed: 99)
+    let adapter = LocalEngineAdapter(model: benchModel)
+    let session = InterpreterSession(dependencies: .init(makeEngine: { _ in adapter }, translator: MacTranslatorAdapter(),
+                                                         makeDecider: { nil }, audio: quiet, gate: NetworkGate()), mode: .local)
+    await session.start()
+    try? await Task.sleep(nanoseconds: 20_000_000_000)
+    await session.stop()
+    let d = await adapter.diagnostics()
+    print("quiet 20 s [\(benchModel.rawValue)]: rows \(session.store.captions.count), partial decodes \(d.partialDecodes), window decodes \(d.windowDecodes), discarded \(d.discardedUtterances)")
+
+    // 2) 모델 전환: 같은 세션 객체로 이 모델 → 다른 모델 → 이 모델, 매번 짧은 발화 하나. 캐시에는 한 모델만.
+    let other: LocalModel = benchModel == .cohereNano ? .cohere2B : .cohereNano
+    var current = benchModel
+    let feedScript = try Audio.read(dir.appendingPathComponent("ko-yes.wav"))
+    for step in [benchModel, other, benchModel] where LocalModels.installed(step) {
+        current = step
+        let t0 = now()
+        let model = current
+        let s = InterpreterSession(dependencies: .init(makeEngine: { _ in LocalEngineAdapter(model: model) }, translator: MacTranslatorAdapter(),
+                                                       makeDecider: { nil }, audio: PacedFeed(script: [Float](repeating: 0, count: 8_000) + feedScript, seed: 5),
+                                                       gate: NetworkGate()), mode: .local)
+        await s.start()
+        let started = now() - t0
+        try? await Task.sleep(nanoseconds: 3_500_000_000)
+        await s.stop()
+        let resident = await LocalModels.residentEngine()
+        let fp = footprintMB()
+        print(String(format: "switch → %@: start %.2f s, captions %@, cached %@, footprint %.0f MB (peak %.0f MB)", model.rawValue, started,
+                     s.store.captions.map { "\($0.sourceLanguage):\($0.source)" }.description, resident?.model.rawValue ?? "none", fp.now, fp.peak))
+    }
+
+    print("absent model check: run with MARU_MODELS_DIR=<empty dir>")
 }
 
 // MARK: - Live 모의 (서버 사건 시간표 → RecognitionUpdate, 실제 Apple 번역)
@@ -668,6 +852,13 @@ func main() async {
     let args = Array(CommandLine.arguments.dropFirst())
     let build = ProcessInfo.processInfo.environment["MARU_BENCH_BUILD"] ?? "after"
     let outArg = args.firstIndex(of: "--out").map { URL(fileURLWithPath: args[$0 + 1]) }
+    if let i = args.firstIndex(of: "--model") {
+        guard i + 1 < args.count, let m = LocalModel(rawValue: args[i + 1]) else {
+            print("unknown --model; one of \(LocalModel.allCases.map(\.rawValue))")
+            exit(2)
+        }
+        benchModel = m
+    }
     do {
         switch args.first {
         case "local":
@@ -678,8 +869,12 @@ func main() async {
             try await live(build: build, dir: args.count > 1 && !args[1].hasPrefix("--") ? URL(fileURLWithPath: args[1]) : nil, out: outArg)
         case "edge":
             try await edge(build: build)
+        case "checks":
+            try await checks(dir: URL(fileURLWithPath: args[1]))
+        case "report":
+            try report(args.dropFirst().filter { $0.hasSuffix(".json") }.map { URL(fileURLWithPath: $0) })
         default:
-            print("usage: maru-translation-bench local <samples-dir> [passes] | short <samples-dir> | live [samples-dir] | edge  [--out file.json]")
+            print("usage: maru-translation-bench local <samples-dir> [passes] | short <samples-dir> | checks <samples-dir> | live [samples-dir] | edge  [--out file.json] [--model turbo|q5|cohere-2.0-nano|cohere-2.0]")
             exit(2)
         }
     } catch {

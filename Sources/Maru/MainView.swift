@@ -215,6 +215,7 @@ struct NoticeRow<Action: View>: View {
 /// 시작 전에 필요한 준비 (모델·키·언어 팩·마이크 권한) — 실제 상태 기준.
 struct BlockerRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
     let blocker: AppModel.Blocker
 
     var body: some View {
@@ -234,7 +235,7 @@ struct BlockerRow: View {
 
     private var message: String {
         switch blocker {
-        case .model(let m): "로컬 모델이 필요합니다: \(LocalModelInfo(m).title)"
+        case .model(let m): "로컬 음성 인식 모델이 필요합니다: \(LocalModelInfo(m).title) (내려받기 \(LocalModelInfo(m).downloadSize), 한 번만)"
         case .key: "이 범위는 Gemini API 키가 필요합니다. 완전 로컬은 키 없이 동작합니다."
         case .packs: "Apple 번역 언어 팩(영어·한국어)을 내려받아야 이 Mac에서 번역할 수 있습니다."
         case .microphone: "마이크 권한이 꺼져 있습니다."
@@ -244,7 +245,15 @@ struct BlockerRow: View {
     @ViewBuilder
     private var action: some View {
         switch blocker {
-        case .model(let m): ModelInstallButton(model: m)
+        case .model(let m):
+            HStack(spacing: 6) {
+                ModelInstallButton(model: m)
+                Button("다른 모델…") {
+                    model.settingsTab = .models
+                    openSettings()
+                }
+                .help("설정 › 로컬 모델에서 Whisper·Cohere 모델을 비교해 고릅니다")
+            }
         case .key: SettingsLink { Text("키 입력…") }
         case .packs: PackDownloadButton()
         case .microphone: Button("시스템 설정 열기") { model.openMicrophoneSettings() }
@@ -252,7 +261,7 @@ struct BlockerRow: View {
     }
 }
 
-/// 로컬 모델 설치 버튼 (실제 설치 상태 표시).
+/// 로컬 모델 설치 버튼 (실제 설치 상태 표시): 내려받기·진행률·취소·이어받기·다시 시도.
 struct ModelInstallButton: View {
     @Environment(AppModel.self) private var model
     let model_: LocalModel
@@ -260,23 +269,46 @@ struct ModelInstallButton: View {
     init(model: LocalModel) { self.model_ = model }
 
     var body: some View {
+        let info = LocalModelInfo(model_)
         switch model.modelStates[model_] ?? .unknown {
         case .installed:
             Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
-        case .installing:
+                .help("이 Mac에 있어 인터넷 없이 인식합니다")
+                .accessibilityLabel("\(info.title) 설치됨, 인터넷 없이 사용 가능")
+        case .installing(let p):
             HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("내려받는 중…").foregroundStyle(Theme.textSecondary)
+                if let p, p.totalBytes > 0 {
+                    ProgressView(value: p.fraction)
+                        .frame(width: 110)
+                        .accessibilityLabel("\(info.title) 내려받는 중")
+                        .accessibilityValue("\(Int(p.fraction * 100))퍼센트")
+                    Text(p.phase == .finishing ? "마무리 중…" : p.phase == .checking ? "받은 부분 확인 중…"
+                         : "\(LocalModelInfo.size(p.completedBytes)) / \(LocalModelInfo.size(p.totalBytes))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.textSecondary)
+                } else {
+                    ProgressView().controlSize(.small)
+                    Text("내려받기 준비 중…").foregroundStyle(Theme.textSecondary)
+                }
+                Button("취소") { model.cancelInstall(model_) }
+                    .help("받은 부분은 남겨 두고 다음에 이어서 받습니다")
             }
         case .failed(let message):
             HStack(spacing: 6) {
                 Text("실패: \(message)").foregroundStyle(Theme.danger).lineLimit(1).help(message)
-                Button("다시 시도") { model.install(model_) }
+                Button(resumeTitle) { model.install(model_) }
             }
         case .missing, .unknown:
-            Button("내려받기") { model.install(model_) }
+            Button(resumeTitle) { model.install(model_) }
                 .disabled(model.isDemo)
+                .help("\(info.title): 고정된 파일을 Hugging Face에서 받아 SHA-256을 확인합니다. 설치 뒤에는 인터넷 없이 동작합니다.")
         }
+    }
+
+    private var resumeTitle: String {
+        let done = model.resumableBytes[model_] ?? 0
+        if done > 0 { return "이어서 받기 (\(LocalModelInfo.size(done)) 받음)" }
+        return "내려받기 (\(LocalModelInfo(model_).downloadSize))"
     }
 }
 

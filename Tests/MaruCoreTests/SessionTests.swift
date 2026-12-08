@@ -515,3 +515,88 @@ struct SessionRestrictionTests {
         #expect(!h.gate.allowsAudio)
     }
 }
+
+// MARK: - 느린 모델 불러오기 중 정지 (Cohere 2B 첫 로드 등)
+
+/// 시작이 오래 걸리는 엔진: 취소될 때까지(또는 `release` 까지) `start` 에서 기다립니다.
+final class SlowStartEngine: SpeechEngine {
+    let mode: ProcessingMode
+    let started = Counter()
+    let cancelled = Counter()
+    let stops = Counter()
+    private let gate = Mutex<CheckedContinuation<Void, Never>?>(nil)
+
+    init(mode: ProcessingMode) { self.mode = mode }
+
+    func start(language: String?, onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
+               onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
+        started.increment()
+        onStatus(EngineStatus("모델 불러오는 중…"))
+        if mode == .local {
+            // 로컬 모델 불러오기처럼: 호출자가 취소되면 기다림을 멈춤.
+            do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch {
+                cancelled.increment()
+                throw CancellationError()
+            }
+        } else {
+            // Live 연결처럼: 취소와 무관하게 끝까지 진행.
+            await withCheckedContinuation { c in gate.withLock { $0 = c } }
+        }
+    }
+
+    func release() { gate.withLock { $0 }?.resume() }
+    func push(_ samples: [Float]) async {}
+    func setLanguage(_ language: String?) async {}
+    func stop() async { stops.increment() }
+}
+
+@Suite("세션: 모델 불러오는 중 정지")
+@MainActor
+struct SlowStartTests {
+    @Test("로컬 모델을 불러오는 중 정지하면 기다리지 않고 취소, 오류 표시 없음, 바로 다시 시작 가능")
+    func stopCancelsLocalLoad() async throws {
+        var engines: [SlowStartEngine] = []
+        let audio = FakeAudio()
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { mode in let e = SlowStartEngine(mode: mode); engines.append(e); return e },
+            translator: FakeTranslator(), makeDecider: { nil }, audio: audio, gate: NetworkGate())
+        let session = InterpreterSession(dependencies: deps, mode: .local)
+        let start = Task { await session.start() }
+        #expect(await eventually { session.phase == .starting && engines.first?.started.count == 1 })
+        let t0 = Date()
+        await session.stop()
+        #expect(Date().timeIntervalSince(t0) < 2)
+        #expect(await start.value == false)
+        #expect(session.phase == .idle)
+        #expect(session.errorMessage == nil)
+        #expect(engines.first?.cancelled.count == 1)
+        #expect(audio.starts.isEmpty)   // 마이크는 열지 않음
+        // 다시 시작하면 새 엔진으로 시작 단계에 들어감.
+        let again = Task { await session.start() }
+        #expect(await eventually { engines.count == 2 && session.phase == .starting })
+        await session.stop()
+        _ = await again.value
+        #expect(session.phase == .idle)
+    }
+
+    @Test("Gemini Live 연결 중 정지는 이전처럼 연결이 끝난 뒤 정지 (취소하지 않음)")
+    func stopDoesNotCancelLiveStart() async throws {
+        var engines: [SlowStartEngine] = []
+        let gate = NetworkGate()
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { mode in let e = SlowStartEngine(mode: mode); engines.append(e); return e },
+            translator: FakeTranslator(), makeDecider: { nil }, audio: FakeAudio(), gate: gate)
+        let session = InterpreterSession(dependencies: deps, mode: .live)
+        let start = Task { await session.start() }
+        #expect(await eventually { engines.first?.started.count == 1 })
+        let stop = Task { await session.stop() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(session.phase == .starting)
+        #expect(!gate.allowsAudio)            // 정지를 누른 즉시 오디오 전송은 막힘 (이전과 같음)
+        engines.first?.release()
+        await stop.value
+        _ = await start.value
+        #expect(session.phase == .idle)
+        #expect(engines.first?.cancelled.count == 0)
+    }
+}

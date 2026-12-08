@@ -141,10 +141,10 @@ struct TranslationCorrectionTests {
 @Suite("Model catalog")
 struct ModelCatalogTests {
     @Test func pinnedSpecs() {
-        let t = ModelCatalog.spec(.turbo), q = ModelCatalog.spec(.q5)
-        #expect(t.fileName == "ggml-large-v3-turbo.bin" && t.size == 1_624_555_275)
+        let t = ModelCatalog.spec(.turbo).files[0], q = ModelCatalog.spec(.q5).files[0]
+        #expect(t.path == "ggml-large-v3-turbo.bin" && t.size == 1_624_555_275)
         #expect(t.sha256 == "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69")
-        #expect(q.fileName == "ggml-large-v3-turbo-q5_0.bin" && q.size == 574_041_195)
+        #expect(q.path == "ggml-large-v3-turbo-q5_0.bin" && q.size == 574_041_195)
         #expect(q.sha256 == "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2")
         #expect(t.url.absoluteString.contains("/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/"))
         #expect(LocalModel.default == .turbo)
@@ -154,6 +154,8 @@ struct ModelCatalogTests {
         guard ProcessInfo.processInfo.environment["MARU_MODELS_DIR"] == nil else { return }
         #expect(LocalModels.directory.path.hasSuffix("Library/Application Support/Maru/Models"))
         #expect(LocalModels.path(.turbo).lastPathComponent == "ggml-large-v3-turbo.bin")
+        #expect(LocalModels.path(.cohereNano).lastPathComponent == "cohere-transcribe-2.0-nano-coreml-q8-574e8aa")
+        #expect(LocalModels.path(.cohere2B).lastPathComponent == "cohere-transcribe-2.0-coreml-f16-7768a33")
     }
 
     @Test func streamingDigest() throws {

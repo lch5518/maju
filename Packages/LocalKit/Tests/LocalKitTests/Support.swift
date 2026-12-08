@@ -83,14 +83,15 @@ final class FakeTranscriber: SpeechTranscriber, @unchecked Sendable {
         self.output = output
     }
 
-    func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> WhisperResult? {
+    func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
         calls.withLock { $0.append(Call(seconds: Double(samples.count) / 16000, language: language, partial: partial)) }
         if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1e9)) }
         if abort?.isSet == true { return nil }
         let words = WordAudio.decode(samples, vocabulary: vocabulary)
         let text = output?(words) ?? words.joined(separator: " ")
-        return WhisperResult(text: text, language: language ?? self.language, noSpeechProb: 0.01,
-                             meanTokenProb: 0.9, decodeSeconds: delay, detectSeconds: 0)
+        return TranscriptResult(text: text, language: language ?? self.language,
+                                whisper: WhisperScores(noSpeechProb: 0.01, meanTokenProb: 0.9),
+                                decodeSeconds: delay, detectSeconds: 0)
     }
 }
 

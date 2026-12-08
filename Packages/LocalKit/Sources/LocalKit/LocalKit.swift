@@ -1,16 +1,62 @@
 import Foundation
 
-/// The two locally supported whisper.cpp GGML models.
+/// The locally supported speech-recognition models.
 ///
-/// `turbo` (whisper large-v3-turbo, F16) is the default. `q5` is the 5-bit quantized
-/// variant of the same model. LocalKit never substitutes one for the other: if the
+/// `turbo` (whisper large-v3-turbo, F16) is the default and `q5` its 5-bit quantization, both run by
+/// whisper.cpp on the Metal GPU. `cohereNano` (Cohere Transcribe 2.0 Nano, 450M parameters, INT8
+/// encoder + FP16 decoder) and `cohere2B` (Cohere Transcribe 2.0, 2B parameters, FP16) run on Core ML
+/// through FluidAudio's `CoherePipeline`. LocalKit never substitutes one model for another: if the
 /// requested model is missing or fails to load, `LocalRecognizer.start` throws.
+///
+/// The raw values are persisted by the app ("turbo"/"q5" are the values earlier builds saved).
 public enum LocalModel: String, CaseIterable, Sendable {
     case turbo
     case q5
+    case cohereNano = "cohere-2.0-nano"
+    case cohere2B = "cohere-2.0"
 
     /// The default model for live captions.
     public static let `default`: LocalModel = .turbo
+
+    public enum Family: String, Sendable { case whisper, cohere }
+
+    public var family: Family {
+        switch self {
+        case .turbo, .q5: .whisper
+        case .cohereNano, .cohere2B: .cohere
+        }
+    }
+
+    /// Bytes downloaded by `LocalModels.install` (exact sum of the pinned files).
+    public var downloadBytes: Int64 { ModelCatalog.spec(self).totalBytes }
+}
+
+/// Progress of `LocalModels.install`, delivered off the main thread (throttled to ~4 per second).
+public struct InstallProgress: Sendable, Equatable {
+    public enum Phase: Sendable, Equatable {
+        /// Checking files already on disk (only when there is a partial or unrecorded download).
+        case checking
+        case downloading
+        /// All files verified; moving them into place.
+        case finishing
+    }
+    public var phase: Phase
+    /// Verified + received bytes of this install (files already verified on disk count as done).
+    public var completedBytes: Int64
+    public var totalBytes: Int64
+    /// Files finished / total files.
+    public var completedFiles: Int
+    public var totalFiles: Int
+
+    public init(phase: Phase, completedBytes: Int64, totalBytes: Int64, completedFiles: Int, totalFiles: Int) {
+        self.phase = phase
+        self.completedBytes = completedBytes
+        self.totalBytes = totalBytes
+        self.completedFiles = completedFiles
+        self.totalFiles = totalFiles
+    }
+
+    public var fraction: Double { totalBytes > 0 ? min(1, Double(completedBytes) / Double(totalBytes)) : 0 }
 }
 
 /// One caption update from `LocalRecognizer`.
@@ -41,6 +87,7 @@ public enum LocalKitError: Error, LocalizedError, Sendable, Equatable {
     case downloadFailed(LocalModel, String)
     case digestMismatch(LocalModel, expected: String, actual: String)
     case sizeMismatch(LocalModel, expected: Int64, actual: Int64)
+    case insufficientDiskSpace(LocalModel, needed: Int64, available: Int64)
     case translationNotInstalled(from: String, to: String)
     case unsupportedLanguage(String)
 
@@ -58,6 +105,9 @@ public enum LocalKitError: Error, LocalizedError, Sendable, Equatable {
             return "모델(\(m.rawValue)) SHA-256 불일치 (기대 \(e), 실제 \(a))"
         case .sizeMismatch(let m, let e, let a):
             return "모델(\(m.rawValue)) 크기 불일치 (기대 \(e), 실제 \(a))"
+        case .insufficientDiskSpace(let m, let need, let have):
+            let f = ByteCountFormatter()
+            return "모델(\(m.rawValue))을 내려받을 디스크 공간이 부족합니다 (필요 \(f.string(fromByteCount: need)), 남은 공간 \(f.string(fromByteCount: have)))"
         case .translationNotInstalled(let f, let t):
             return "Apple 번역 언어팩(\(f)→\(t))이 설치되어 있지 않습니다."
         case .unsupportedLanguage(let l):

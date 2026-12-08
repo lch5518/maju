@@ -3,7 +3,9 @@ import LocalKit
 import Synchronization
 
 /// Evidence harness for docs/LOCAL.md. Commands:
-///   install                      adopt/download + SHA-256 verify both models in Maru/Models
+///   install [model …]            product installer: download/adopt + SHA-256 verify into Maru/Models
+///                                (no argument: the two Whisper models, as before)
+///   recheck <model> <dir> [ids]  Cohere EN/KO recheck on sample WAVs (both transcripts + token probabilities)
 ///   samples <dir>                synthesize the shared EN/KO samples (say → 16 kHz WAV, no playback)
 ///   stream <model> <dir> [out]   real-time paced streaming through LocalRecognizer + MacTranslator
 ///   long <model> <dir>           continuous ~60 s EN and KO (sliding windows/overlap de-dup)
@@ -21,7 +23,8 @@ struct Bench {
         }
         do {
             switch cmd {
-            case "install": try await install()
+            case "install": try await install(Array(args.dropFirst()).compactMap(LocalModel.init(rawValue:)))
+            case "recheck": try await recheck(model: model(args, 1), dir: url(args, 2), ids: Array(args.dropFirst(3)))
             case "samples": try samples(dir: url(args, 1))
             case "stream": try await stream(model: model(args, 1), dir: url(args, 2), out: args.count > 3 ? URL(fileURLWithPath: args[3]) : nil)
             case "long": try await long(model: model(args, 1), dir: url(args, 2))
@@ -47,15 +50,42 @@ struct Bench {
 
     // MARK: install
 
-    static func install() async throws {
+    static func install(_ requested: [LocalModel]) async throws {
         print("models dir:", LocalModels.directory.path)
-        for m in LocalModel.allCases {
+        for m in requested.isEmpty ? [.turbo, .q5] : requested {
             let t0 = now()
-            print("\(m.rawValue): installed before = \(LocalModels.installed(m))")
-            try await LocalModels.install(m)
+            print("\(m.rawValue): installed before = \(LocalModels.installed(m)) · download \(m.downloadBytes) bytes · resumable \(LocalModels.resumableBytes(m)) bytes")
+            let last = Mutex<Double>(0)
+            try await LocalModels.install(m) { p in
+                let t = now()
+                let due = last.withLock { l -> Bool in if t - l >= 10 || p.phase != .downloading { l = t; return true }; return false }
+                if due {
+                    print(String(format: "  %@ %.1f%% %lld/%lld bytes, files %d/%d, %.0f s", "\(p.phase)", p.fraction * 100,
+                                 p.completedBytes, p.totalBytes, p.completedFiles, p.totalFiles, t - t0))
+                }
+            }
             print("\(m.rawValue): installed after = \(LocalModels.installed(m)) (\(String(format: "%.1f", now() - t0)) s)")
             print("  path:", LocalModels.path(m).path)
             print("  record:", LocalBench.verificationRecord(m)?.replacingOccurrences(of: "\n", with: " ") ?? "none")
+        }
+    }
+
+    // MARK: recheck
+
+    static func recheck(model: LocalModel, dir: URL, ids: [String]) async throws {
+        let info = try await LocalBench.load(model)
+        print(String(format: "%@ load %.2f s, warm-up %.2f s · %@", model.rawValue, info.loadSeconds, info.warmupSeconds, info.device))
+        let names = ids.isEmpty ? ["ko-yes", "en-yes"] : ids
+        for id in names {
+            let audio = try Samples.read(dir.appendingPathComponent("\(id).wav"))
+            for mode in [nil, "en", "ko"] as [String?] {
+                let t0 = now()
+                let r = try await LocalBench.transcribe(model, samples: audio, language: mode)
+                print(String(format: "%@ %@ %.3f s: ", id, mode ?? "auto", now() - t0) + "\(r.map { "[\($0.language)] \($0.text)" } ?? "nil")")
+            }
+            let t0 = now()
+            let d = try await LocalBench.cohereRecheck(model, samples: audio)
+            print(String(format: "%@ recheck %.3f s\n", id, now() - t0) + d)
         }
     }
 

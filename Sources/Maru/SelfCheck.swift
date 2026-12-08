@@ -24,8 +24,13 @@ enum SelfCheck {
             lines.append("언어 팩 [SDK 기본 전략] 영→한: \(describe(await a.status(from: en, to: ko)))")
             lines.append("MacTranslator.installed 영→한: \(await MacTranslator.installed(from: "en", to: "ko")) · 한→영: \(await MacTranslator.installed(from: "ko", to: "en"))")
             for m in LocalModel.allCases {
-                lines.append("로컬 모델 \(LocalModelInfo(m).title): \(LocalModels.installed(m) ? "설치됨" : "미설치")")
+                let info = LocalModelInfo(m)
+                let resumable = LocalModels.installed(m) ? 0 : LocalModels.resumableBytes(m)
+                lines.append("로컬 모델 \(info.title) [\(info.runtime)]: \(LocalModels.installed(m) ? "설치됨" : "미설치")"
+                    + " · 내려받기 \(info.downloadSize)" + (resumable > 0 ? " · 이어받을 부분 \(LocalModelInfo.size(resumable))" : "")
+                    + (m == Preferences.storedLocalModel ? " · 선택됨" : ""))
             }
+            lines.append("Cohere 런타임: FluidAudio 0.18.6 CoherePipeline (Core ML, 모델 파일은 로컬 경로에서만 읽음)")
             let devices = AudioDeviceCatalog.inputDevices()
             let def = AudioDeviceCatalog.defaultInputDevice()
             lines.append("기본 입력: \(def.map { "\($0.name) (\($0.routeDescription))" } ?? "없음")")

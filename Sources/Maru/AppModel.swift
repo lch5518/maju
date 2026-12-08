@@ -82,6 +82,10 @@ enum Preferences {
         get { Direction(rawValue: d.string(forKey: "direction") ?? "") ?? .auto }
         set { d.set(newValue.rawValue, forKey: "direction") }
     }
+    /// 자체 점검용 (메인 액터 밖에서 읽기만): 저장된 모델 선택.
+    nonisolated static var storedLocalModel: LocalModel {
+        LocalModel(rawValue: UserDefaults.standard.string(forKey: "localModel") ?? "") ?? LocalModelInfo.default
+    }
     static var localModel: LocalModel {
         get { LocalModel(rawValue: d.string(forKey: "localModel") ?? "") ?? LocalModelInfo.default }
         set { d.set(newValue.rawValue, forKey: "localModel") }
@@ -126,7 +130,9 @@ enum Preferences {
 }
 
 enum ModelState: Equatable {
-    case unknown, missing, installing, installed
+    case unknown, missing, installed
+    /// 내려받는 중 (진행률은 첫 보고 전까지 nil).
+    case installing(InstallProgress?)
     case failed(String)
 }
 
@@ -179,6 +185,8 @@ final class AppModel {
         }
     }
     var modelStates: [LocalModel: ModelState] = [:]
+    /// 끝나지 않은 이전 내려받기에서 이어 쓸 수 있는 바이트 (다시 받을 때 처음부터 받지 않음).
+    var resumableBytes: [LocalModel: Int64] = [:]
     var packEnKo: PackState = .checking
     var packKoEn: PackState = .checking
     var dictionary: [DictionaryEntry] = Preferences.dictionary {
@@ -316,7 +324,9 @@ final class AppModel {
     /// 새 실행 파일의 첫 로드는 Metal 셰이더 컴파일로 수 초가 걸리므로 시작 버튼 지연을 가립니다.
     /// 실패해도 무시합니다 — 실제 시작 때 같은 오류가 다시 보고됩니다.
     func prewarmIfLocal() {
-        guard !isDemo, session.mode == .local, LocalModels.installed(localModel) else { return }
+        // 통역 중에는 미리 올리지 않습니다: 실행 중인 엔진이 이전 모델을 쥐고 있어 두 모델이 함께 메모리에 오르기 때문
+        // (선택한 모델은 다음 시작부터 쓰임).
+        guard !isDemo, session.mode == .local, !session.isRunning, LocalModels.installed(localModel) else { return }
         let model = localModel
         Task.detached(priority: .utility) { try? await LocalModels.prewarm(model) }
     }
@@ -584,24 +594,48 @@ final class AppModel {
             }
             return
         }
-        for m in LocalModel.allCases where modelStates[m] != .installing {
-            modelStates[m] = LocalModels.installed(m) ? .installed : .missing
+        for m in LocalModel.allCases where installTasks[m] == nil {
+            let installed = LocalModels.installed(m)
+            if !installed, case .failed = modelStates[m] {
+                // 실패 표시는 다시 시도할 때까지 둡니다.
+            } else {
+                modelStates[m] = installed ? .installed : .missing
+            }
+            resumableBytes[m] = installed ? 0 : LocalModels.resumableBytes(m)
         }
     }
 
+    /// 모델 설치: 고정된 파일을 HTTPS 로 받으며 SHA-256 을 확인하고, 모두 확인되면 한 번에 제자리로 옮깁니다.
+    /// 이미 설치된 모델은 네트워크를 쓰지 않습니다. 다른 모델이나 선택한 모델 설정은 바꾸지 않습니다.
     func install(_ model: LocalModel) {
         guard !isDemo, installTasks[model] == nil else { return }
-        modelStates[model] = .installing
+        modelStates[model] = .installing(nil)
         installTasks[model] = Task { [weak self] in
             do {
-                try await LocalModels.install(model)
+                try await LocalModels.install(model) { p in
+                    // 진행 보고는 백그라운드에서 초당 4번 정도: 순서를 지켜 메인 스레드로 넘깁니다.
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            guard let self, self.installTasks[model] != nil else { return }
+                            self.modelStates[model] = .installing(p)
+                        }
+                    }
+                }
                 self?.modelStates[model] = LocalModels.installed(model) ? .installed : .failed("설치를 확인하지 못했습니다")
                 if model == self?.localModel { self?.prewarmIfLocal() }
+            } catch is CancellationError {
+                self?.modelStates[model] = .missing
             } catch {
                 self?.modelStates[model] = .failed(error.localizedDescription)
             }
             self?.installTasks[model] = nil
+            self?.resumableBytes[model] = LocalModels.installed(model) ? 0 : LocalModels.resumableBytes(model)
         }
+    }
+
+    /// 내려받기 취소. 받은 파일·부분은 남겨 두어 다시 받을 때 이어서 받습니다.
+    func cancelInstall(_ model: LocalModel) {
+        installTasks[model]?.cancel()
     }
 
     static var modelsDirectory: URL {

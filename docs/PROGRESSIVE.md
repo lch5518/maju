@@ -94,6 +94,7 @@ swift build -c release --product maru-translation-bench
 .build/release/maru-translation-bench short /tmp/maru-samples                                  # 짧은 발화, 자동·고정
 .build/release/maru-translation-bench live /tmp/maru-samples                                   # Live 모의 시간표
 .build/release/maru-translation-bench edge                                                     # 통제된 가설
+# 로컬 인식 모델 선택 (기본 turbo): --model q5|cohere-2.0-nano|cohere-2.0 — 모델 비교는 docs/COHERE.md
 # 이전: git archive 1dd02f6 | tar -x -C /tmp/before; Sources/maru-translation-bench 를 복사하고 Package.swift 에
 #   .executableTarget(name: "maru-translation-bench", dependencies: ["MaruCore", "MaruEngines", .product(name: "LocalKit", package: "LocalKit")])
 #   를 더한 뒤 같은 명령 (MARU_BENCH_BUILD=before 로 표에 표시)

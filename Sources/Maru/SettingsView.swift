@@ -190,16 +190,24 @@ private struct ModelSettings: View {
                             Text(info.detail).font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         .tag(m)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .pickerStyle(.radioGroup)
-                ForEach(LocalModel.allCases, id: \.self) { m in
-                    LabeledContent(LocalModelInfo(m).title) { ModelInstallButton(model: m) }
-                }
             } header: {
-                Text("Whisper 모델 (로컬 인식)")
+                Text("음성 인식 모델 (이 Mac에서 처리)")
             } footer: {
-                Text("선택한 모델은 다음 시작부터 사용됩니다. 실행 중이면 정지 후 다시 시작하세요.")
+                Text("선택한 모델은 다음 시작부터 사용됩니다. 실행 중이면 정지 후 다시 시작하세요. Cohere 모델은 14개 언어를 알아듣지만 마루는 영어·한국어만 자막으로 보입니다. 2B는 매개변수 수이며 내려받는 파일은 4.26 GB입니다.")
+            }
+            Section("설치") {
+                ForEach(LocalModel.allCases, id: \.self) { m in
+                    LabeledContent {
+                        ModelInstallButton(model: m)
+                    } label: {
+                        Text(LocalModelInfo(m).title)
+                        Text(LocalModelInfo(m).runtime)
+                    }
+                }
             }
             Section("저장 위치") {
                 LabeledContent("모델 폴더") {
@@ -209,7 +217,7 @@ private struct ModelSettings: View {
                 }
                 Button("Finder에서 보기") { model.revealModels() }
                     .disabled(model.isDemo)
-                Text("모델 파일은 처음 한 번만 내려받으며, 이후 인식은 모두 이 Mac에서 이뤄집니다. 성능 측정 결과는 docs/LOCAL.md 를 참고하세요.")
+                Text("모델 파일은 처음 한 번만 고정된 판에서 내려받고 SHA-256으로 확인합니다. 설치한 뒤의 인식은 모두 이 Mac에서 이뤄지며 인터넷이 필요 없습니다. 측정 결과는 docs/LOCAL.md 와 docs/COHERE.md 를 참고하세요.")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -405,7 +413,7 @@ private struct PrivacySettings: View {
             Section("저장하는 것") {
                 Label("설정(처리 엔진, 방향, 마이크, 모델 선택, 자막 글자 크기, 자막 창 배경 투명도, 전역 단축키 조합과 켜기/끄기)과 이름 사전 — 사용자 기본값", systemImage: "gearshape")
                 Label("Gemini API 키 — 로그인 Keychain", systemImage: "key")
-                Label("Whisper 모델 파일 — ~/Library/Application Support/Maru/Models", systemImage: "cpu")
+                Label("음성 인식 모델 파일(Whisper·Cohere) — ~/Library/Application Support/Maru/Models", systemImage: "cpu")
             }
         }
         .formStyle(.grouped)

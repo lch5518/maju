@@ -81,6 +81,11 @@ find "$BIN_DIR" -maxdepth 1 -name '*.bundle' -print0 | sort -z | while IFS= read
   ditto --norsrc "$b" "$APP/Contents/Resources/$(basename "$b")"
 done
 
+# 제3자 고지와 라이선스 원문 (FluidAudio Apache-2.0, fastcluster BSD-2, whisper.cpp MIT)
+install -m 0644 THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
+mkdir -p "$APP/Contents/Resources/licenses"
+for f in licenses/*.txt; do install -m 0644 "$f" "$APP/Contents/Resources/licenses/$(basename "$f")"; done
+
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" scripts/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -125,7 +130,7 @@ if ! env -i HOME="$HOME" PATH=/usr/bin:/bin "$APP/Contents/MacOS/Maru" --self-ch
   sed -n 1,20p "$DIST/.selfcheck.out" >&2
   exit 3
 fi
-grep -E '^(번들|로컬 모델|언어 팩 \[고품질\]|전역 단축키)' "$DIST/.selfcheck.out" | sed 's/^/    /'
+grep -E '^(번들|로컬 모델|Cohere 런타임|언어 팩 \[고품질\]|전역 단축키)' "$DIST/.selfcheck.out" | sed 's/^/    /'
 rm -f "$DIST/.selfcheck.out"
 
 HASH="$(shasum -a 256 "$APP/Contents/MacOS/Maru" | cut -d' ' -f1)"

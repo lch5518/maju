@@ -1,6 +1,6 @@
 import Foundation
 
-/// Text post-processing for whisper output: cleanup, hallucination filtering,
+/// Text post-processing for recognizer output (Whisper and Cohere): cleanup, hallucination filtering,
 /// sliding-window overlap de-duplication and runaway-loop trimming.
 enum TextMerge {
     // MARK: Cleanup
@@ -40,15 +40,30 @@ enum TextMerge {
         String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
-    /// True if `text` should be dropped as a non-speech hallucination.
+    /// True if `text` should be dropped as a non-speech hallucination (Whisper: text + its own scores).
     static func isHallucination(_ text: String, noSpeechProb: Float, meanTokenProb: Float, voicedSeconds: Double) -> Bool {
+        if isTextHallucination(text) { return true }
         let k = key(text)
-        if k.isEmpty { return true }
-        if creditPhrases.contains(where: { k.hasPrefix($0) || (k.contains($0) && k.count < $0.count + 12) }) { return true }
         // Whisper is confident there is no speech and the decode itself is unsure.
         if noSpeechProb > 0.6 && meanTokenProb < 0.6 { return true }
         if weakPhrases.contains(k) && noSpeechProb > 0.35 && voicedSeconds < 0.6 { return true }
         return false
+    }
+
+    /// Engine-neutral rules: nothing left after cleanup, or a broadcast-credit phrase making up the
+    /// utterance. These need no model scores.
+    static func isTextHallucination(_ text: String) -> Bool {
+        let k = key(text)
+        if k.isEmpty { return true }
+        return creditPhrases.contains(where: { k.hasPrefix($0) || (k.contains($0) && k.count < $0.count + 12) })
+    }
+
+    /// Whisper results get every rule; results without Whisper scores (Cohere) only the text rules —
+    /// no score is assumed for them.
+    static func isHallucination(_ text: String, scores: WhisperScores?, voicedSeconds: Double) -> Bool {
+        guard let scores else { return isTextHallucination(text) }
+        return isHallucination(text, noSpeechProb: scores.noSpeechProb, meanTokenProb: scores.meanTokenProb,
+                               voicedSeconds: voicedSeconds)
     }
 
     // MARK: Overlap de-duplication

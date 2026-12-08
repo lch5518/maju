@@ -81,7 +81,7 @@ public enum Direction: String, CaseIterable, Codable, Sendable, Identifiable {
 
 /// 음성 처리 엔진. 교정(Decision) 토글과는 독립적으로 선택합니다.
 public enum ProcessingMode: String, CaseIterable, Codable, Sendable, Identifiable {
-    /// 이 Mac 에서 Whisper 로 인식하고 Apple 번역으로 번역 (키 불필요).
+    /// 이 Mac 에서 로컬 음성 인식 모델(Whisper 또는 Cohere Transcribe)로 인식하고 Apple 번역으로 번역 (키 불필요).
     case local
     /// 음성을 Gemini Live 로 보내 인식과 번역을 함께 받음 (키 필요).
     case live

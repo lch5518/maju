@@ -3,36 +3,6 @@ import Metal
 import Synchronization
 import whisper
 
-/// Result of one whisper.cpp decode.
-struct WhisperResult: Sendable, Equatable {
-    var text: String
-    var language: String
-    /// Highest per-segment no-speech probability reported by whisper.cpp.
-    var noSpeechProb: Float
-    /// Mean probability of the emitted text tokens (0...1).
-    var meanTokenProb: Float
-    var decodeSeconds: Double
-    var detectSeconds: Double
-    /// 1 for a fixed language; EN/KO detection share otherwise (0 when both languages were decoded).
-    var languageConfidence: Float = 1
-    var dualDecoded = false
-}
-
-/// Abstraction over the recognizer back end so the streaming logic is testable without a model.
-protocol SpeechTranscriber: AnyObject, Sendable {
-    /// - Parameters:
-    ///   - language: "en"/"ko" to force, nil to detect (restricted to EN/KO).
-    ///   - partial: partial decodes are greedy without temperature fallback and abortable.
-    func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> WhisperResult?
-}
-
-/// Cooperative cancellation for an in-flight whisper.cpp decode (checked by ggml between graph computes).
-final class AbortFlag: Sendable {
-    private let flag = Atomic<Bool>(false)
-    func set() { flag.store(true, ordering: .relaxed) }
-    var isSet: Bool { flag.load(ordering: .relaxed) }
-}
-
 /// Captures whisper.cpp/ggml log output (silenced unless `MARU_WHISPER_LOG=1`).
 enum WhisperLog {
     static let lines = Mutex<[String]>([])
@@ -55,12 +25,13 @@ enum WhisperLog {
 
 /// A loaded whisper.cpp context. All C calls run on one private serial queue
 /// (whisper contexts are not thread safe), keeping blocking work off Swift's cooperative pool.
-final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
+final class WhisperEngine: LoadedEngine, @unchecked Sendable {
     let model: LocalModel
     let loadSeconds: Double
     /// Lines from whisper.cpp's load log proving which backend/device is used.
     let backendLog: [String]
     let deviceName: String
+    var warmupSeconds: Double { 0 }
 
     private let ctx: OpaquePointer
     private let queue = DispatchQueue(label: "app.maru.localkit.whisper", qos: .userInitiated)
@@ -136,8 +107,8 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
     static var version: String { String(cString: whisper_version()) }
     static var systemInfo: String { String(cString: whisper_print_system_info()) }
 
-    func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> WhisperResult? {
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<WhisperResult?, Error>) in
+    func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<TranscriptResult?, Error>) in
             queue.async {
                 cont.resume(returning: self.runBlocking(samples, language: language, partial: partial, abort: abort))
             }
@@ -158,12 +129,12 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
         return (ko > en ? "ko" : "en", en, ko)
     }
 
-    private func runBlocking(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) -> WhisperResult? {
+    private func runBlocking(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) -> TranscriptResult? {
         guard !samples.isEmpty, !freed, !shuttingDown.isSet else { return nil }
         if abort?.isSet == true { return nil }
         if let fixed = LanguageCode.normalize(language) {
             return decodeBlocking(samples, language: fixed, partial: partial, abort: abort).map {
-                var r = $0; r.languageConfidence = 1; return r
+                var r = $0; r.whisper?.languageConfidence = 1; r.detectionTrusted = true; return r
             }
         }
         // EN/KO detection (one encoder pass + one decoder step), restricted to the two languages.
@@ -177,7 +148,11 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
         // so they never hold the GPU long enough to delay the final.
         if let detection, strong || partial {
             return decodeBlocking(samples, language: detection.code, partial: partial, abort: abort).map {
-                var r = $0; r.detectSeconds = detectSeconds; r.languageConfidence = strong ? confidence : 0; return r
+                var r = $0
+                r.detectSeconds = detectSeconds
+                r.whisper?.languageConfidence = strong ? confidence : 0
+                r.detectionTrusted = strong
+                return r
             }
         }
         // Low-confidence detection (typical for isolated short replies such as "네", where whisper's
@@ -186,11 +161,12 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
               let en1 = decodeBlocking(samples, language: "en", partial: partial, abort: abort) else { return nil }
         var best = Self.score(ko1) >= Self.score(en1) ? ko1 : en1
         if ProcessInfo.processInfo.environment["MARU_LANG_DEBUG"] == "1" {
-            FileHandle.standardError.write(Data("dual ko=\(ko1.text)|p=\(ko1.meanTokenProb)|ns=\(ko1.noSpeechProb)|s=\(Self.score(ko1)) en=\(en1.text)|p=\(en1.meanTokenProb)|ns=\(en1.noSpeechProb)|s=\(Self.score(en1))\n".utf8))
+            FileHandle.standardError.write(Data("dual ko=\(ko1.text)|s=\(Self.score(ko1)) en=\(en1.text)|s=\(Self.score(en1))\n".utf8))
         }
         best.detectSeconds = detectSeconds
         best.decodeSeconds = ko1.decodeSeconds + en1.decodeSeconds
-        best.languageConfidence = 0
+        best.whisper?.languageConfidence = 0
+        best.detectionTrusted = false
         best.dualDecoded = true
         return best
     }
@@ -205,17 +181,17 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
     /// (a KO decode of English audio tends to come out as transliterated Hangul and vice versa)
     /// and when the whole transcript is a lone letter/digit ("D", "0") — what the wrong-language
     /// decode of a one-syllable reply such as "네" typically produces.
-    static func score(_ r: WhisperResult) -> Float {
+    static func score(_ r: TranscriptResult) -> Float {
         let text = TextMerge.clean(r.text)
-        if text.isEmpty { return -1 }
+        guard !text.isEmpty, let scores = r.whisper else { return -1 }
         let hangul = TextMerge.hangulRatio(text)
         let content = text.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
         let scriptOK = r.language == "ko" ? hangul >= 0.5 : (hangul < 0.2 && content.contains { CharacterSet.letters.contains($0) })
         let lone: Float = r.language == "en" && content.count <= 1 ? 0.4 : 1
-        return r.meanTokenProb * (scriptOK ? 1 : 0.5) * lone * (1 - 0.5 * r.noSpeechProb)
+        return scores.meanTokenProb * (scriptOK ? 1 : 0.5) * lone * (1 - 0.5 * scores.noSpeechProb)
     }
 
-    private func decodeBlocking(_ samples: [Float], language code: String, partial: Bool, abort: AbortFlag?) -> WhisperResult? {
+    private func decodeBlocking(_ samples: [Float], language code: String, partial: Bool, abort: AbortFlag?) -> TranscriptResult? {
         var p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
         p.n_threads = threads
         p.translate = false            // transcription only, never Whisper's built-in translation
@@ -279,11 +255,10 @@ final class WhisperEngine: SpeechTranscriber, @unchecked Sendable {
                 probCount += 1
             }
         }
-        return WhisperResult(
+        return TranscriptResult(
             text: text,
             language: code,
-            noSpeechProb: noSpeech,
-            meanTokenProb: probCount > 0 ? probSum / Float(probCount) : 0,
+            whisper: WhisperScores(noSpeechProb: noSpeech, meanTokenProb: probCount > 0 ? probSum / Float(probCount) : 0),
             decodeSeconds: decodeSeconds,
             detectSeconds: 0)
     }
@@ -327,38 +302,4 @@ enum EngineLifetime {
         }
         for engine in engines { engine.shutdownBlocking() }
     }
-}
-
-/// Process-wide cache holding at most one loaded model, so stop/start is warm.
-/// Switching models frees the previous context first (never two large models resident).
-actor EngineCache {
-    static let shared = EngineCache()
-    private var engine: WhisperEngine?
-    private var loading: (model: LocalModel, task: Task<WhisperEngine, Error>)?
-
-    /// Concurrent requests for the same model share one load (e.g. prewarm racing start).
-    func engine(for model: LocalModel) async throws -> WhisperEngine {
-        if let engine, engine.model == model { return engine }
-        if let loading {
-            if loading.model == model { return try await loading.task.value }
-            _ = try? await loading.task.value          // let the other load finish before switching
-            if let engine, engine.model == model { return engine }
-        }
-        engine = nil                                    // never keep two large models resident
-        let task = Task.detached(priority: .userInitiated) { try WhisperEngine.load(model) }
-        loading = (model, task)
-        do {
-            let loaded = try await task.value
-            if loading?.model == model { loading = nil }
-            engine = loaded
-            return loaded
-        } catch {
-            if loading?.model == model { loading = nil }
-            throw error
-        }
-    }
-
-    func cached(_ model: LocalModel) -> WhisperEngine? { engine?.model == model ? engine : nil }
-
-    func unload() { engine = nil }
 }

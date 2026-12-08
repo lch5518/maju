@@ -1,14 +1,17 @@
 import Foundation
 
-/// Offline streaming speech recognizer: whisper.cpp large-v3-turbo (or its q5_0
-/// quantization) on the Metal GPU, fed by pushed 16 kHz mono Float32 microphone audio.
+/// Offline streaming speech recognizer fed by pushed 16 kHz mono Float32 microphone audio. The back end
+/// is whisper.cpp large-v3-turbo (or its q5_0 quantization) on the Metal GPU, or Cohere Transcribe 2.0 /
+/// 2.0 Nano on Core ML; the segmentation, partial/final contract and backlog bounds are the same.
 ///
 /// Caption contract (what the UI sees):
 /// - Each uninterrupted utterance has ONE stable `id`. Partials (`isFinal == false`) carry the
 ///   cumulative text so far and replace the previous row for that id; exactly one final
 ///   (`isFinal == true`) follows when the VAD endpoint (800 ms of silence) is reached or on `stop()`.
 /// - A final with an empty `source` retracts the partial row (the audio was not speech).
-/// - `language` is "en"/"ko", the transcription language. Whisper never translates.
+/// - `language` is "en"/"ko", the transcription language. The recognizer never translates. A Cohere
+///   automatic transcript in another language is not shown (partials) or is re-decoded as EN/KO (finals,
+///   see `CohereEngine`).
 ///
 /// Internals:
 /// - Energy VAD (adaptive noise floor, 400 ms pre-roll, conservative 800 ms endpoint).
@@ -46,6 +49,13 @@ public actor LocalRecognizer {
         package var dualLanguageDecodes = 0
         package var lastDecodeSeconds = 0.0
         package var lastDetectSeconds = 0.0
+        /// Cohere: automatic transcripts in neither English nor Korean (partials skipped + finals rechecked).
+        package var otherLanguageDecodes = 0
+        /// Cohere: finals re-decoded with EN and KO fixed, and how many of those were dropped (neither plausible).
+        package var languageRechecks = 0
+        package var rejectedRechecks = 0
+        /// Longest single decode (seconds), partial or final.
+        package var maxDecodeSeconds = 0.0
     }
 
     private enum Job {
@@ -190,6 +200,31 @@ public actor LocalRecognizer {
     package var noiseFloorDB: Float { segmenter?.noiseFloorDB ?? -90 }
     package var currentStats: Stats { stats }
 
+    /// Counters of the current (or last) session — no text, for diagnostics and benchmarks.
+    public struct Diagnostics: Sendable, Equatable {
+        public let partialDecodes: Int
+        public let windowDecodes: Int
+        public let abortedPartials: Int
+        /// Window decodes dropped by the backlog bound (their audio was never transcribed).
+        public let droppedWindows: Int
+        public let discardedUtterances: Int
+        public let suppressedHallucinations: Int
+        public let otherLanguageDecodes: Int
+        public let languageRechecks: Int
+        public let rejectedRechecks: Int
+        public let dualLanguageDecodes: Int
+        public let maxDecodeSeconds: Double
+    }
+
+    public var diagnostics: Diagnostics {
+        Diagnostics(partialDecodes: stats.partialDecodes, windowDecodes: stats.windowDecodes,
+                    abortedPartials: stats.abortedPartials, droppedWindows: stats.droppedWindows,
+                    discardedUtterances: stats.discardedUtterances, suppressedHallucinations: stats.suppressedHallucinations,
+                    otherLanguageDecodes: stats.otherLanguageDecodes, languageRechecks: stats.languageRechecks,
+                    rejectedRechecks: stats.rejectedRechecks, dualLanguageDecodes: stats.dualLanguageDecodes,
+                    maxDecodeSeconds: stats.maxDecodeSeconds)
+    }
+
     // MARK: - Event handling
 
     private func handle(_ events: [SegmenterEvent]) {
@@ -287,12 +322,19 @@ public actor LocalRecognizer {
         fixedLanguage ?? detected[window]
     }
 
-    private func remember(_ result: WhisperResult, window: UUID, seconds: Double) {
+    private func remember(_ result: TranscriptResult, window: UUID, seconds: Double, partial: Bool) {
         stats.lastDecodeSeconds = result.decodeSeconds
         stats.lastDetectSeconds = result.detectSeconds
+        stats.maxDecodeSeconds = max(stats.maxDecodeSeconds, result.decodeSeconds + result.detectSeconds)
         if result.dualDecoded { stats.dualLanguageDecodes += 1 }
-        if fixedLanguage == nil, detected[window] == nil,
-           result.languageConfidence >= WhisperEngine.strongRatio, seconds >= config.minDetectionSeconds {
+        if result.otherLanguage {
+            stats.otherLanguageDecodes += 1
+            if !partial {
+                stats.languageRechecks += 1
+                if TextMerge.clean(result.text).isEmpty { stats.rejectedRechecks += 1 }
+            }
+        }
+        if fixedLanguage == nil, detected[window] == nil, result.detectionTrusted, seconds >= config.minDetectionSeconds {
             detected[window] = result.language
         }
     }
@@ -307,10 +349,10 @@ public actor LocalRecognizer {
         inflightPartialAbort = nil
         stats.partialDecodes += 1
         guard let result, !abort.isSet else { stats.abortedPartials += 1; return }
-        remember(result, window: job.window, seconds: seconds)
+        remember(result, window: job.window, seconds: seconds, partial: true)
         guard job.session == session, !finalized.contains(job.window), var state = externals[ext] else { return }
         var text = TextMerge.trimLoops(TextMerge.clean(result.text))
-        if TextMerge.isHallucination(text, noSpeechProb: result.noSpeechProb, meanTokenProb: result.meanTokenProb, voicedSeconds: seconds) {
+        if TextMerge.isHallucination(text, scores: result.whisper, voicedSeconds: seconds) {
             return
         }
         text = dedupe(text, continuationOf: job.continuationOf, overlapSamples: job.overlapSamples, windowSeconds: seconds, language: result.language)
@@ -331,10 +373,10 @@ public actor LocalRecognizer {
         var text = ""
         var language = externals[ext]?.language ?? fixedLanguage ?? "en"
         if let result {
-            remember(result, window: u.id, seconds: seconds)
+            remember(result, window: u.id, seconds: seconds, partial: false)
             language = result.language
             text = TextMerge.trimLoops(TextMerge.clean(result.text))
-            if TextMerge.isHallucination(text, noSpeechProb: result.noSpeechProb, meanTokenProb: result.meanTokenProb, voicedSeconds: u.voicedSeconds) {
+            if TextMerge.isHallucination(text, scores: result.whisper, voicedSeconds: u.voicedSeconds) {
                 if !text.isEmpty { stats.suppressedHallucinations += 1 }
                 text = ""
             }

@@ -7,6 +7,7 @@ package enum LocalBench {
         package let loadSeconds: Double
         package let device: String
         package let backendLog: [String]
+        package let warmupSeconds: Double
     }
 
     package static var whisperVersion: String { WhisperEngine.version }
@@ -15,7 +16,8 @@ package enum LocalBench {
     /// Loads (or reuses) the engine and reports how it was loaded.
     package static func load(_ model: LocalModel) async throws -> EngineInfo {
         let e = try await EngineCache.shared.engine(for: model)
-        return EngineInfo(model: model.rawValue, loadSeconds: e.loadSeconds, device: e.deviceName, backendLog: e.backendLog)
+        return EngineInfo(model: model.rawValue, loadSeconds: e.loadSeconds, device: e.deviceName, backendLog: e.backendLog,
+                          warmupSeconds: e.warmupSeconds)
     }
 
     package static func unload() async { await EngineCache.shared.unload() }
@@ -29,9 +31,15 @@ package enum LocalBench {
         return (r.text, r.language, r.decodeSeconds, r.detectSeconds)
     }
 
+    /// Cohere only: the EN/KO recheck on `samples` (both transcripts and the model's token probabilities).
+    package static func cohereRecheck(_ model: LocalModel, samples: [Float]) async throws -> String {
+        guard let e = try await EngineCache.shared.engine(for: model) as? CohereEngine else { return "not a Cohere model" }
+        return try await e.recheckDescription(samples)
+    }
+
     package static func sha256(_ url: URL) throws -> String { try LocalModels.sha256(of: url) }
     package static func verificationRecord(_ model: LocalModel) -> String? {
         (try? String(contentsOf: LocalModels.recordURL(model), encoding: .utf8))
     }
-    package static func pinnedURL(_ model: LocalModel) -> URL { ModelCatalog.spec(model).url }
+    package static func pinnedURLs(_ model: LocalModel) -> [URL] { ModelCatalog.spec(model).files.map(\.url) }
 }
