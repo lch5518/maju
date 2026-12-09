@@ -72,6 +72,7 @@ struct MaruApp: App {
 
         Settings {
             SettingsView()
+                .background(SettingsWindowReader())
                 .demoAccessibility()
                 .environment(model)
         }

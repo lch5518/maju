@@ -250,11 +250,15 @@ struct BlockerRow: View {
                 ModelInstallButton(model: m)
                 Button("다른 모델…") {
                     model.settingsTab = .models
-                    openSettings()
+                    SettingsWindow.show(using: openSettings)
                 }
                 .help("설정 › 로컬 모델에서 Whisper·Cohere 모델을 비교해 고릅니다")
             }
-        case .key: SettingsLink { Text("키 입력…") }
+        case .key:
+            Button("키 입력…") {
+                model.settingsTab = .gemini
+                SettingsWindow.show(using: openSettings)
+            }
         case .packs: PackDownloadButton()
         case .microphone: Button("시스템 설정 열기") { model.openMicrophoneSettings() }
         }

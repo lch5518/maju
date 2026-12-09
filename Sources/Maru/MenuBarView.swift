@@ -22,8 +22,7 @@ struct MenuBarView: View {
             if let line = ShortcutText.menuLine(model.shortcut.status) {
                 GlobalShortcutLine(line: line, status: model.shortcut.status) {
                     model.settingsTab = .shortcut
-                    openSettings()
-                    NSApp.activate()
+                    SettingsWindow.show(using: openSettings)
                 }
             }
             DirectionPicker(stretch: true)
@@ -62,10 +61,9 @@ struct MenuBarView: View {
                 PanelAction(model.overlayOpen ? "자막 창 닫기" : "자막 창 보기", shortcut: "⇧⌘K") {
                     if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
                 }
-                SettingsLink {
-                    PanelActionLabel(title: "설정…", shortcut: "⌘,")
+                PanelAction("설정…", shortcut: "⌘,") {
+                    SettingsWindow.show(using: openSettings)
                 }
-                .buttonStyle(PanelActionStyle())
                 PanelAction("마루 종료", shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }

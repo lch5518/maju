@@ -247,6 +247,7 @@ struct MicrophoneOptions: View {
 /// 메뉴 막대의 "통역" 메뉴와 같은 이름을 씁니다.
 struct InterpreterOptionsMenu: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Menu {
@@ -271,7 +272,7 @@ struct InterpreterOptionsMenu: View {
                 .disabled(model.isDemo)
             }
             Section {
-                SettingsLink { Text("설정…") }
+                Button("설정…") { SettingsWindow.show(using: openSettings) }
             }
         } label: {
             Label("통역 옵션", systemImage: "slider.horizontal.3")
