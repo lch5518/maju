@@ -228,6 +228,62 @@ struct InstallTests {
         #expect(LocalModels.installed(spec, in: root))
     }
 
+    /// Regression: the last waiter cancels, and a caller retries at once — while the cancelled job is still
+    /// winding down. The retry must not join the dying job (it used to fail with CancellationError); it gets a
+    /// fresh job that starts only after the old writer stopped, and resumes from the kept partial bytes.
+    @Test func immediateRetryAfterLastWaiterCancelsStartsFreshAfterOldWriterStops() async throws {
+        let server = try LoopbackFileServer(files: InstallFixture.files)
+        server.pace.withLock { $0 = 32_000 }
+        let root = InstallFixture.tempRoot()
+        let spec = InstallFixture.spec(server)
+        // The cancelled job takes 0.4 s more to end, holding the cancel → retry window open deterministically.
+        let hooks = Installer.TestHooks(windDown: 0.4)
+        let installer = Installer(allowInsecureLoopback: true, testHooks: hooks)
+        let progress = ProgressLog()
+        let first = Task { try await installer.install(spec, in: root) { progress.record($0) } }
+        while (progress.all.last?.completedBytes ?? 0) < 300_000 { try await Task.sleep(nanoseconds: 20_000_000) }
+        first.cancel()
+        await #expect(throws: CancellationError.self) { try await first.value }
+        #expect(!(await installer.isIdle))            // the cancelled writer is still winding down
+        // Retry right away, from two callers (they share one fresh job); no waiting for idle.
+        server.pace.withLock { $0 = 0 }
+        let retryProgress = ProgressLog()
+        async let a: Void = installer.install(spec, in: root) { retryProgress.record($0) }
+        async let b: Void = installer.install(spec, in: root, progress: nil)
+        _ = try await (a, b)
+        #expect(LocalModels.installed(spec, in: root))
+        #expect(hooks.peakWriters == 1)   // never two writers in the staging directory
+        // Partial bytes were kept: the interrupted file resumed with a Range; verified files were not fetched again.
+        let ranges = server.requests.withLock { $0.filter { $0.path == "enc/weights/weight.bin" }.map(\.range) }
+        #expect(ranges.count == 2 && ranges[0] == nil && (ranges[1] ?? 0) > 0, "\(ranges)")
+        #expect(server.count("enc/model.mil") == 1)
+        #expect(server.count("dec/weights/weight.bin") == 1 && server.count("vocab.json") == 1)
+        #expect((retryProgress.all.first?.completedBytes ?? 0) > 20_000)   // retry starts from the kept bytes
+        #expect(await installer.isIdle)
+    }
+
+    /// A retry that comes before the cancelled caller's abandonment is processed simply keeps the running job.
+    @Test func retryWhileAnotherCallerStillWaitsKeepsTheSameJob() async throws {
+        let server = try LoopbackFileServer(files: InstallFixture.files)
+        server.pace.withLock { $0 = 64_000 }
+        let root = InstallFixture.tempRoot()
+        let spec = InstallFixture.spec(server)
+        let hooks = Installer.TestHooks(windDown: 0.4)
+        let installer = Installer(allowInsecureLoopback: true, testHooks: hooks)
+        let keeper = Task { try await installer.install(spec, in: root, progress: nil) }
+        let leaver = Task { try await installer.install(spec, in: root, progress: nil) }
+        try await Task.sleep(nanoseconds: 150_000_000)
+        leaver.cancel()
+        await #expect(throws: CancellationError.self) { try await leaver.value }
+        let rejoin = Task { try await installer.install(spec, in: root, progress: nil) }
+        server.pace.withLock { $0 = 0 }
+        try await keeper.value
+        try await rejoin.value
+        #expect(LocalModels.installed(spec, in: root))
+        for f in spec.files { #expect(server.count(f.path) == 1, "\(f.path)") }   // one download, never restarted
+        #expect(hooks.peakWriters == 1)
+    }
+
     @Test func concurrentCallersShareOneDownload() async throws {
         let server = try LoopbackFileServer(files: InstallFixture.files)
         server.pace.withLock { $0 = 200_000 }

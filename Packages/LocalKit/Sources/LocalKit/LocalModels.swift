@@ -308,65 +308,112 @@ actor Installer {
         }
     }
 
-    private struct Waiter {
-        let continuation: CheckedContinuation<Void, Error>
+    /// The current job for one key and the callers waiting for *that* job. An entry whose last waiter
+    /// cancelled is `abandoned`: its task is cancelled but may still be winding down (closing its
+    /// transfer, keeping its partial bytes). Nobody joins an abandoned entry; a new caller gets a fresh
+    /// entry whose task first waits for the abandoned task to end, so two writers never share a
+    /// staging directory.
+    private final class Entry {
+        let id = UUID()
+        let job = Job()
+        var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+        var abandoned = false
     }
 
-    private var jobs: [String: Job] = [:]
-    private var waiters: [String: [UUID: Waiter]] = [:]
+    private var entries: [String: Entry] = [:]
     /// Tests serve files over plain HTTP from 127.0.0.1; the app only ever uses HTTPS.
     let allowInsecureLoopback: Bool
+    /// Tests only (nil in the app): observes writers and can stretch a cancelled job's wind-down.
+    let testHooks: TestHooks?
 
-    init(allowInsecureLoopback: Bool = false) {
+    /// Test-local probe for one installer instance; the shared production installer has none.
+    final class TestHooks: Sendable {
+        /// Extra time a cancelled job takes to end, holding the cancel → retry window open.
+        let windDown: Double
+        private let writers = Mutex<(active: Int, peak: Int)>((0, 0))
+
+        init(windDown: Double = 0) { self.windDown = windDown }
+
+        func entered() { writers.withLock { $0.active += 1; $0.peak = max($0.peak, $0.active) } }
+        func left() { writers.withLock { $0.active -= 1 } }
+        /// Most install bodies that ever ran at once on this installer.
+        var peakWriters: Int { writers.withLock { $0.peak } }
+    }
+
+    init(allowInsecureLoopback: Bool = false, testHooks: TestHooks? = nil) {
         self.allowInsecureLoopback = allowInsecureLoopback
+        self.testHooks = testHooks
     }
 
     func install(_ spec: ModelSpec, in root: URL, progress: (@Sendable (InstallProgress) -> Void)?) async throws {
         if LocalModels.installed(spec, in: root) { return }
         let key = Self.key(spec, root)
         let id = UUID()
-        let job: Job
-        if let running = jobs[key] {
-            job = running
+        let entry: Entry
+        if let current = entries[key], !current.abandoned {
+            entry = current                       // share the running download
         } else {
-            job = Job()
-            jobs[key] = job
-            let insecure = allowInsecureLoopback
+            entry = Entry()
+            let previous = entries[key]?.job.task.withLock { $0 }   // a cancelled writer still winding down
+            entries[key] = entry
+            let job = entry.job, insecure = allowInsecureLoopback, hooks = testHooks
             let task = Task.detached(priority: .utility) {
-                try await Self.perform(spec, in: root, job: job, allowInsecureLoopback: insecure)
+                _ = await previous?.result        // never two writers in one staging directory
+                try Task.checkCancellation()
+                hooks?.entered()
+                defer { hooks?.left() }
+                do {
+                    try await Self.perform(spec, in: root, job: job, allowInsecureLoopback: insecure)
+                } catch {
+                    if let hooks, hooks.windDown > 0, error is CancellationError { await Self.uncancellableSleep(hooks.windDown) }
+                    throw error
+                }
             }
-            job.task.withLock { $0 = task }
-            Task { await self.finish(key, job: job, result: await task.result) }
+            entry.job.task.withLock { $0 = task }
+            let entryID = entry.id
+            Task { await self.finish(key, entryID: entryID, result: await task.result) }
         }
-        if let progress { job.observers.withLock { $0[id] = progress } }
+        if let progress { entry.job.observers.withLock { $0[id] = progress } }
+        let entryID = entry.id
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-                waiters[key, default: [:]][id] = Waiter(continuation: c)
+                entry.waiters[id] = c
             }
         } onCancel: {
-            Task { await self.abandon(key, id: id) }
+            Task { await self.abandon(key, entryID: entryID, id: id) }
         }
     }
 
-    var isIdle: Bool { jobs.isEmpty }
+    /// No job is running or winding down.
+    var isIdle: Bool { entries.isEmpty }
 
     private static func key(_ spec: ModelSpec, _ root: URL) -> String {
         "\(root.standardizedFileURL.path)#\(spec.model.rawValue)#\(spec.revision)"
     }
 
-    private func finish(_ key: String, job: Job, result: Result<Void, Error>) {
-        guard jobs[key] === job else { return }
-        jobs[key] = nil
-        for (_, w) in waiters.removeValue(forKey: key) ?? [:] { w.continuation.resume(with: result) }
+    private func finish(_ key: String, entryID: UUID, result: Result<Void, Error>) {
+        // A replaced (abandoned) entry has no waiters left; only the current entry is removed.
+        guard let entry = entries[key], entry.id == entryID else { return }
+        entries[key] = nil
+        let waiting = entry.waiters
+        entry.waiters.removeAll()
+        for (_, c) in waiting { c.resume(with: result) }
     }
 
     /// A waiting caller was cancelled: it stops waiting now; the download stops if nobody else waits.
-    private func abandon(_ key: String, id: UUID) {
-        guard let w = waiters[key]?.removeValue(forKey: id) else { return }
-        jobs[key]?.observers.withLock { _ = $0.removeValue(forKey: id) }
-        w.continuation.resume(throwing: CancellationError())
-        if waiters[key]?.isEmpty ?? true {
-            jobs[key]?.task.withLock { $0 }?.cancel()
+    private func abandon(_ key: String, entryID: UUID, id: UUID) {
+        guard let entry = entries[key], entry.id == entryID, let c = entry.waiters.removeValue(forKey: id) else { return }
+        entry.job.observers.withLock { _ = $0.removeValue(forKey: id) }
+        c.resume(throwing: CancellationError())
+        if entry.waiters.isEmpty {
+            entry.abandoned = true
+            entry.job.task.withLock { $0 }?.cancel()
+        }
+    }
+
+    private static func uncancellableSleep(_ seconds: Double) async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { c.resume() }
         }
     }
 
@@ -411,6 +458,8 @@ actor Installer {
     }
 
     private static func perform(_ spec: ModelSpec, in root: URL, job: Job, allowInsecureLoopback: Bool) async throws {
+        // A job that waited for a cancelled one may find the model already complete (the cancel came too late).
+        if LocalModels.installed(spec, in: root) { return }
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         switch spec.layout {
