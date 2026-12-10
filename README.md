@@ -293,7 +293,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 `scripts/package.sh`
 1. `swift build -c release --arch arm64`로 빌드합니다. `-file-prefix-map`으로 절대 경로를 지웁니다.
    - 링크 단계에 실제 SDK 버전을 적습니다(`scripts/sdk-link-flags.sh`: `-platform_version macos 26.0 <xcrun SDK>`). SwiftPM(CLT)은 배포 대상 26.0 패키지의 `LC_BUILD_VERSION` sdk 를 26.0으로 적어, macOS 27에서도 26 호환 모양으로 그려지기 때문입니다. 검증 단계에서 `xcrun vtool -show-build` 결과(minos 26.0, sdk 27.2)가 사용한 SDK와 같은지 확인합니다.
-2. 번들을 조립합니다: 실행 파일을 `strip -S`하고, `whisper.framework`를 `Contents/Frameworks`에 넣고 rpath `@executable_path/../Frameworks`를 추가합니다. FluidAudio는 실행 파일에 정적으로 들어갑니다. 그 밖에 `Info.plist`, `PkgInfo`, 코드로 그린 `AppIcon.icns`, 제3자 고지 `THIRD-PARTY-NOTICES.md`와 `licenses/`(FluidAudio Apache-2.0, fastcluster BSD-2, whisper.cpp MIT)를 넣습니다. 모델 가중치는 넣지 않습니다.
+2. 번들을 조립합니다. 실행 파일을 `strip -S`하고, `whisper.framework`를 `Contents/Frameworks`에 넣고 rpath `@executable_path/../Frameworks`를 추가합니다. FluidAudio는 실행 파일에 정적으로 들어갑니다. ‘마주’ 아이콘은 [벡터 원본](Artwork/AppIcon.svg)의 [1024px PNG](Artwork/AppIcon.png)에서 각 크기를 생성해 `AppIcon.icns`로 묶습니다. 번들에는 `Info.plist`, `PkgInfo`, 제3자 고지 `THIRD-PARTY-NOTICES.md`와 `licenses/`도 포함합니다. 모델 가중치는 설정에서 내려받습니다.
 3. 모든 파일 시각을 `SOURCE_DATE_EPOCH`(마지막 커밋 시각)로 맞추고 확장 속성을 지웁니다.
 4. 서명은 안쪽부터 합니다: 프레임워크를 먼저, 앱을 나중에. Hardened Runtime(`--options runtime`)을 켜고 `--timestamp=none`, 식별자는 `app.maru.Maru`입니다.
    - 기본은 **ad-hoc**입니다(`-`). 이 Mac에는 개발자 인증서가 없습니다. ad-hoc에는 Team ID가 없어서 Hardened Runtime 라이브러리 검증이 내장 `whisper.framework`를 거부합니다(실측). 그래서 ad-hoc일 때만 `com.apple.security.cs.disable-library-validation`을 더합니다(`scripts/Maru.adhoc.entitlements`).
