@@ -14,13 +14,24 @@
 
 ## 1. 실행
 
+### 앱 번들 만들기 (권장)
+
+저장소를 클론한 뒤 프로젝트 루트에서 아래 명령을 실행합니다. [빌드 요구 사항](#요구-사항)
+
+```sh
+scripts/package.sh
+open dist/Maru.app
+```
+
+빌드 결과는 `dist/Maru.app`입니다. 첫 실행에서는 **설정 › 로컬 모델**에서 인식 모델을, **설정 › 언어 팩**에서 영어↔한국어 번역 언어를 준비합니다. Gemini를 사용할 때만 설정에 API 키를 등록합니다. [로컬 모델](#3-로컬-모델-whisper--cohere) · [Apple 번역 언어 팩](#4-apple-번역-언어-팩) · [Gemini API 키](#5-gemini-api-키)
+
 ### 요구 사항
 | 항목 | 값 |
 |---|---|
 | Mac | Apple silicon (M6 MacBook Pro에서 개발·검증) |
 | macOS | 26.0 이상. 검증은 macOS 27.2.1(26B7131)에서 했습니다. Apple 번역 전략 API는 26.4 이상에서 씁니다. |
-| 도구 | Swift 6.2 이상 툴체인. **Xcode 없이 Command Line Tools만으로 빌드됩니다** (검증: Swift 6.4.2). |
-| 네트워크 | 첫 빌드 때 whisper.cpp XCFramework(65.8 MB, 체크섬 고정)와 FluidAudio 0.18.6 소스(정확히 고정)를 받고, 모델 설치 때 모델 파일을 받습니다. 그 뒤 로컬 처리는 오프라인으로 동작합니다. |
+| 도구 | Swift 6.2 이상과 macOS 26.4 이상 SDK. Command Line Tools만으로 빌드할 수 있습니다(검증 환경은 Swift 6.4.2, macOS 27.2 SDK). |
+| 네트워크 | 첫 빌드 때 SwiftPM이 whisper.cpp XCFramework와 FluidAudio 0.18.6 등 고정된 의존성을 받습니다. 앱에서 인식 모델과 번역 언어 팩을 준비한 뒤에는 로컬 처리를 오프라인으로 쓸 수 있습니다. |
 
 ### 개발 실행
 ```sh
@@ -28,11 +39,9 @@ swift build
 swift run Maru                 # 번들 없이 실행 (마이크 권한은 실행한 터미널 앱에 귀속)
 ```
 
-### 앱 번들 만들기 (권장)
+### 설치 상태 점검
 ```sh
-scripts/package.sh             # → dist/Maru.app (ad-hoc 서명, Hardened Runtime)
-open dist/Maru.app
-dist/Maru.app/Contents/MacOS/Maru --self-check   # 실제 준비 상태 출력 후 종료
+dist/Maru.app/Contents/MacOS/Maru --self-check
 ```
 `--self-check`는 다음을 실제 시스템 값으로 출력합니다: 언어 팩(전략별), 로컬 모델 설치 여부, 입력 장치와 경로, 마이크 권한, Keychain에 키 항목이 있는지 여부. 키 값은 출력하지 않습니다.
 `--demo-captions`는 화면 검수용 플래그입니다. 표본 자막 4줄(최종 3줄 중 교정된 단어 1개, 인식 중인 줄 1개)을 메모리에 넣습니다. 표본이 남아 있는 동안 툴바 아래 안내 줄에 "표본 자막 · 실제 인식 결과 아님"이 계속 보입니다. 같은 줄의 "표본 지우기"는 표본 줄만 지우고, 그 사이 실제 통역으로 들어온 자막은 남깁니다. 모든 자막 지우기는 ⇧⌘⌫로 따로 합니다.
@@ -231,6 +240,8 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 
 ## 9. 구조
 
+Git에는 소스, SwiftPM 버전 고정 파일, 아이콘 원본, 문서와 합성 입력으로 만든 검수 자료를 보관합니다. 빌드 결과(`.build/`, `dist/`), 내려받은 모델, 로컬 자격 증명과 녹음 파일은 제외합니다. Gemini API 키는 macOS 키체인에 저장합니다. [Git 제외 규칙](.gitignore)
+
 ```
 Package.swift (루트, macOS 26)
 ├─ Packages/LocalKit      ── 로컬 워커: LocalRecognizer, LocalModels(설치기), MacTranslator, WhisperEngine(whisper.cpp XCFramework), CohereEngine(FluidAudio 0.18.6 CoherePipeline, Core ML)
@@ -338,3 +349,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 - 이 Mac에서는 macOS 기본 키보드 단축키 목록(`CopySymbolicHotKeys`)에 ⌃↩가 켜져 있어 ⌃↩를 고르면 거절됩니다. 쓰려면 시스템 설정 › 키보드 › 키보드 단축키에서 그 항목을 끄세요(마루가 대신 끄지 않음).
 - 전역 단축키는 마루가 실행 중일 때만 동작합니다(로그인 항목으로 등록하지 않음). 보안 입력 중(암호 칸 등)에는 macOS가 전달하지 않습니다. 겹침은 macOS 키보드 단축키와 다른 앱의 *독점* 등록만 알 수 있습니다. 다른 앱 안의 단축키, 독점하지 않은 전역 등록, 키 재배치 도구의 조합과 겹치면 두 앱이 함께 반응할 수 있습니다. 그럴 때는 설정 › 단축키에서 조합을 바꾸거나 끄세요. 다른 앱이 나중에 조합을 놓아도 저절로 다시 등록하지 않습니다(**다시 확인**). macOS나 다른 앱이 먼저 가로채는 조합은 기록기에 오지 않아 고를 수 없습니다. 마루 안·표준 단축키 거절 목록은 미국 배열의 키 위치 기준입니다.
 - ad-hoc 서명 빌드를 다른 Mac에서 열면 Gatekeeper 경고가 나옵니다(배포하려면 Developer ID 서명과 공증이 필요).
+
+## 라이선스
+
+앱에 포함한 외부 코드와 아이콘, 별도로 내려받는 모델의 출처와 라이선스를 정리했습니다. [제3자 고지](THIRD-PARTY-NOTICES.md) · [라이선스 원문](licenses/)

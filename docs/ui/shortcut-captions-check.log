@@ -152,4 +152,4 @@ close "마루 통역" → 성공
     [hotkey   4.727] 세션 idle
     [hotkey   5.848] 종료: 등록 해제
     [hotkey   5.856] 자막 창 닫힘 · 마루 활성=false · 맨 앞=앞 앱(1151)
-결과: 통과 40 개 · 실패 0 개 · 건너뜀 0 개 · 기록 /private/tmp/claude-501/-Users-daniel-orca-workspaces-gemini-whisper-maru-shortcut-captions/ff55b4c2-7f56-4950-9bad-5bb17f432678/scratchpad/captions-release3
+결과: 통과 40 개 · 실패 0 개 · 건너뜀 0 개

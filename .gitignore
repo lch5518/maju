@@ -1,7 +1,56 @@
+# SwiftPM and Xcode
 .build/
 .swiftpm/
-dist/
 *.xcodeproj
 xcuserdata/
 DerivedData/
+*.xcresult/
+
+# Local macOS builds and packaging
+dist/
+*.app/
+*.dSYM/
+*.xcarchive/
+*.xcframework/
+*.iconset/
+*.app.zip
+*.dmg
+*.pkg
 .DS_Store
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+.envrc
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+
+# Downloaded speech models and partial downloads
+ggml-*.bin
+*.gguf
+*.mlmodel
+*.mlmodelc/
+*.mlpackage/
+*.safetensors
+*.partial
+
+# Local QA logs, recordings and exported captions
+*.log
+*.ips
+*.aif
+*.aiff
+*.caf
+*.flac
+*.m4a
+*.mp3
+*.wav
+*.srt
+*.vtt
