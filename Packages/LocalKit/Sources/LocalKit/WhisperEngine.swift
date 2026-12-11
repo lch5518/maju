@@ -3,10 +3,10 @@ import Metal
 import Synchronization
 import whisper
 
-/// Captures whisper.cpp/ggml log output (silenced unless `MARU_WHISPER_LOG=1`).
+/// Captures whisper.cpp/ggml log output (silenced unless `MAJU_WHISPER_LOG=1`).
 enum WhisperLog {
     static let lines = Mutex<[String]>([])
-    static let echo = ProcessInfo.processInfo.environment["MARU_WHISPER_LOG"] == "1"
+    static let echo = ProcessInfo.processInfo.environment["MAJU_WHISPER_LOG"] == "1"
 
     static func install() {
         whisper_log_set({ _, text, _ in
@@ -34,7 +34,7 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
     var warmupSeconds: Double { 0 }
 
     private let ctx: OpaquePointer
-    private let queue = DispatchQueue(label: "app.maru.localkit.whisper", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "app.maju.localkit.whisper", qos: .userInitiated)
     /// Set at process exit: aborts any in-flight decode so the context can be freed promptly.
     private let shuttingDown = AbortFlag()
     /// Only read/written on `queue` (or in deinit, when no other reference exists).
@@ -123,7 +123,7 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
         let id = probs.withUnsafeMutableBufferPointer { whisper_lang_auto_detect(ctx, 0, threads, $0.baseAddress) }
         guard id >= 0 else { return nil }
         let en = probs[langEN], ko = probs[langKO]
-        if ProcessInfo.processInfo.environment["MARU_LANG_DEBUG"] == "1" {
+        if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
             FileHandle.standardError.write(Data("lang en=\(en) ko=\(ko) top=\(id)\n".utf8))
         }
         return (ko > en ? "ko" : "en", en, ko)
@@ -160,7 +160,7 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
         guard let ko1 = decodeBlocking(samples, language: "ko", partial: partial, abort: abort),
               let en1 = decodeBlocking(samples, language: "en", partial: partial, abort: abort) else { return nil }
         var best = Self.score(ko1) >= Self.score(en1) ? ko1 : en1
-        if ProcessInfo.processInfo.environment["MARU_LANG_DEBUG"] == "1" {
+        if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
             FileHandle.standardError.write(Data("dual ko=\(ko1.text)|s=\(Self.score(ko1)) en=\(en1.text)|s=\(Self.score(en1))\n".utf8))
         }
         best.detectSeconds = detectSeconds

@@ -4,7 +4,7 @@
 //       ui-ax <pid> frame <이름>        이름(또는 글자 값)이 같은 첫 요소의 화면 위치 "x y 너비 높이" (왼쪽 위 기준 pt)
 //       ui-ax <pid> value <이름>        그 요소의 "값 | 값 설명 | 켜짐/꺼짐" (슬라이더의 VoiceOver 값 검수)
 //       ui-ax <pid> set <이름> <숫자>   이름이 같은 첫 요소(슬라이더)의 값을 바꿈
-//       <이름> 자리에 role:AXValueIndicator 처럼 쓰면 그 역할의 첫 요소. MARU_AX_WINDOW=자막 이면 그 제목의 창에서만 찾음.
+//       <이름> 자리에 role:AXValueIndicator 처럼 쓰면 그 역할의 첫 요소. MAJU_AX_WINDOW=자막 이면 그 제목의 창에서만 찾음.
 //       ui-ax <pid> frontmost           데모 앱이 맨 앞(활성)인지 true/false
 //       ui-ax <pid> front               데모 앱을 맨 앞으로 (메뉴는 앞에 있는 앱에서만 열린 채 남습니다)
 //       ui-ax <pid> close|minimize <창 제목>   그 창의 닫기 단추를 누르거나 최소화 (앱을 활성화하지 않음)
@@ -36,7 +36,7 @@ guard CommandLine.arguments.count >= 3, let pid = pid_t(CommandLine.arguments[1]
 let app = AXUIElementCreateApplication(pid)
 // 응답하지 않는 앱 때문에 멈추지 않도록 짧은 시간 제한.
 AXUIElementSetMessagingTimeout(app, 2.0)
-let onlyWindow = ProcessInfo.processInfo.environment["MARU_AX_WINDOW"].flatMap { $0.isEmpty ? nil : $0 }
+let onlyWindow = ProcessInfo.processInfo.environment["MAJU_AX_WINDOW"].flatMap { $0.isEmpty ? nil : $0 }
 let windows = ((attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [])
     .filter { w in onlyWindow.map { str(w, kAXTitleAttribute) == $0 } ?? true }
 

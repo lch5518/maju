@@ -27,5 +27,5 @@ FluidAudio 는 NeMo 텍스트 처리(Rust 바이너리)·TTS·화자 분리 특�
 | Cohere Transcribe 2.0 Nano (Core ML, INT8 인코더 + FP16 디코더) | huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml @ 574e8aac, `q8/` | Apache License 2.0 (원본 CohereLabs/cohere-transcribe-2.0-nano, Core ML 변환 FluidInference) |
 | Cohere Transcribe 2.0 (2B, Core ML FP16) | huggingface.co/FluidInference/cohere-transcribe-2.0-coreml @ 7768a33b, `f16/` | Apache License 2.0 (원본 CohereLabs/cohere-transcribe-2.0, Core ML 변환 FluidInference) |
 
-모델 파일은 `~/Library/Application Support/Maru/Models` 에 설치되며, 파일마다 고정된 크기와 SHA-256 을 확인합니다
+모델 파일은 `~/Library/Application Support/Maju/Models` 에 설치되며, 파일마다 고정된 크기와 SHA-256 을 확인합니다
 (Packages/LocalKit/Sources/LocalKit/LocalModels.swift).

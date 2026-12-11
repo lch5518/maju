@@ -35,7 +35,7 @@ enum ScriptGuess: Equatable, Sendable {
 /// transcripts; plain greedy decoding as upstream).
 ///
 /// Language: "en"/"ko" are passed as `.english`/`.korean`; automatic detection passes `nil` explicitly
-/// (omitting the argument would mean English). Cohere detects among 14 languages; Maru handles only
+/// (omitting the argument would mean English). Cohere detects among 14 languages; Maju handles only
 /// English and Korean, so an automatic transcript in another script (e.g. "で" for an isolated Korean
 /// "네", observed on both models) is never shown as is: partials are skipped, and a final is decoded
 /// again with English and with Korean fixed by `CohereRecheck`, which keeps the transcript the model
@@ -141,14 +141,14 @@ final class CohereEngine: LoadedEngine, @unchecked Sendable {
             return TranscriptResult(text: text, language: "en", decodeSeconds: elapsed)
         case .other:
             if partial {
-                // Provisional decode in a language Maru does not handle: show nothing for now.
+                // Provisional decode in a language Maju does not handle: show nothing for now.
                 return TranscriptResult(text: "", language: "en", decodeSeconds: elapsed, otherLanguage: true)
             }
             if abort?.isSet == true { return nil }
             let d0 = DispatchTime.now()
             let choice = try recheck.choose(samples)
             let detect = Double(DispatchTime.now().uptimeNanoseconds - d0.uptimeNanoseconds) / 1e9
-            if ProcessInfo.processInfo.environment["MARU_LANG_DEBUG"] == "1" {
+            if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
                 FileHandle.standardError.write(Data("cohere recheck: \(choice.debugDescription)\n".utf8))
             }
             return TranscriptResult(text: choice.accepted?.text ?? "", language: choice.accepted?.language ?? "en",

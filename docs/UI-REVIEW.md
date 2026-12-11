@@ -2,12 +2,12 @@
 
 macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 마주의 네 화면(메인 창, 항상 위 자막 창, 메뉴 막대 창, 설정)을 하나의 컴포넌트 어휘로 다시 만들었습니다.
 
-이전 버전의 화면 캡처와 검사 기록에는 당시 앱 이름인 ‘마루’가 표시됩니다.
+이전 버전의 화면 캡처와 검사 기록(`docs/ui/*.log`, `ax-main.txt`)에는 당시 앱 이름인 ‘마루(Maru)’가 그대로 남아 있습니다. 본문의 명령·경로·식별자는 현재 이름으로 적었으며, 이름을 바꾸기 전 실행은 `dist/Maru.app`, `app.maru.Maru.uidemo`, `MARU_` 환경 변수로 돌았습니다.
 이 문서에는 바꾼 이유와 설계, 실제로 확인한 것과 확인하지 못한 것을 적습니다.
 
 - 기준: `587a729`(이전 화면) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, 그 뒤 `5e18414` 에서 자막 창을 맑은 유리로 바꾼 커밋(§3.3, §3.7), 그 뒤 `913a57f` 위에서 자막 창에 이전 번역 한 줄을 넣은 커밋(§3.3.1), 그 뒤 `2af8944` 위에서 자막 창을 머리 줄 하나로 낮추고 위치·크기를 기억하게 한 커밋(§3.3, §3.3.2)
 - 환경: macOS 27.2, Swift 6.4.2(Command Line Tools), SDK 27.2, Retina 화면이라 스크린샷 2px = 1pt
-- 범위: `Sources/Maru`(SwiftUI 앱), `Tests/MaruUITests`, `scripts/`. MaruCapture·MaruEngines·LocalKit·GeminiBridge 는 바꾸지 않았습니다. MaruCore 에는 이전 번역 줄을 고르는 순수 규칙(`OverlayCaptions`, §3.3.1) 하나만 더했고 저장소·세션 동작은 그대로입니다.
+- 범위: `Sources/Maju`(SwiftUI 앱), `Tests/MajuUITests`, `scripts/`. MajuCapture·MajuEngines·LocalKit·GeminiBridge 는 바꾸지 않았습니다. MajuCore 에는 이전 번역 줄을 고르는 순수 규칙(`OverlayCaptions`, §3.3.1) 하나만 더했고 저장소·세션 동작은 그대로입니다.
 - 스크린샷은 모두 격리 데모(`--ui-demo`)의 실제 창입니다. 합성 대본만 쓰고 실제 오디오와 사용자 설정은 쓰지 않습니다.
 
 ## 1. 무엇이 문제였고 무엇을 바꿨나
@@ -39,7 +39,7 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 | 네트워크 범위 | 한 문장 `이름: 정확한 문구` | 아래 막대 + ⓘ 비교 | 그룹 아래 | 상태 문구(전체 문장은 도움말·VoiceOver) | 일반 › 통역, 개인정보 | — |
 | 자막 창 | 토글 (`pip`) | 툴바 | "자막 창 보기/닫기" | — | — | ⇧⌘K |
 
-공용 구현은 `Sources/Maru/ControlsViews.swift`(`StartStopButton`, `DirectionPicker`, `EnginePicker`, `CorrectionToggle`, `MicrophonePicker`, `InterpreterOptionsMenu`, `ScopeStatement`, `ScopeRow`, `OverlayToggle`)에 있습니다. 놓이는 곳에 따라 크기만 다릅니다.
+공용 구현은 `Sources/Maju/ControlsViews.swift`(`StartStopButton`, `DirectionPicker`, `EnginePicker`, `CorrectionToggle`, `MicrophonePicker`, `InterpreterOptionsMenu`, `ScopeStatement`, `ScopeRow`, `OverlayToggle`)에 있습니다. 놓이는 곳에 따라 크기만 다릅니다.
 
 ## 3. 화면별 설계
 
@@ -95,7 +95,7 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 │ 번역 중…                                          ← 지금 자막: 30pt×배율
 │ 한국어  대략 두 시간 정도 걸렸는데, 데이터 확인까지 하면 세 시간이에요.  인식 중…
 ```
-- **무엇을 남기나** (`OverlayCaptions.select`, MaruCore): 지금 자막(목록의 마지막) **바로 앞 자막 하나**만 봅니다. 그 자막이 **최종 원문이고 그 원문 버전의 번역이 끝났으면**(`Caption.hasFinishedTranslation`) 작은 줄에 남깁니다. 인식 중인 줄, "번역 중…", 실패 문구, 교정 뒤 재번역을 기다리는 줄이면 작은 줄을 비우고 그 자막을 지금 자막 위에 크게(보조색, 번역만) 둡니다. 같은 자막을 두 곳에 쓰지 않습니다. 교정 확인 중인 줄은 이미 끝난 번역이 있어 남깁니다.
+- **무엇을 남기나** (`OverlayCaptions.select`, MajuCore): 지금 자막(목록의 마지막) **바로 앞 자막 하나**만 봅니다. 그 자막이 **최종 원문이고 그 원문 버전의 번역이 끝났으면**(`Caption.hasFinishedTranslation`) 작은 줄에 남깁니다. 인식 중인 줄, "번역 중…", 실패 문구, 교정 뒤 재번역을 기다리는 줄이면 작은 줄을 비우고 그 자막을 지금 자막 위에 크게(보조색, 번역만) 둡니다. 같은 자막을 두 곳에 쓰지 않습니다. 교정 확인 중인 줄은 이미 끝난 번역이 있어 남깁니다.
 - **더 앞 차례로 건너뛰지 않음** (`bb207e7` 규칙을 고침): 처음 규칙은 "앞선 자막 중 번역이 끝난 가장 최근 자막"을 끝없이 거슬러 찾았습니다. 그래서 뒤 차례들의 번역이 실패·대기 중이거나 Live 최종 전이면 몇 차례 전의 진짜 "감사합니다."가 새 자막이 계속 나오는 동안 작은 줄에 머물렀고(사용자 보고), 오래된 차례의 번역이 늦게 끝나면 그 차례가 작은 줄에 다시 나타났습니다. 이제 작은 줄은 바로 앞 차례가 끝날 때까지 비어 있고, 오래된 차례의 늦은 결과(번역·교정·Live 재전송)는 작은 줄을 바꾸지 않습니다. 고치기 전 [before-late-turns-overlay](ui/before-late-turns-overlay.png) → 고친 뒤 [overlay-late-turns](ui/overlay-late-turns.png) (같은 표본 `--demo-late-turns`).
 - **차례는 자막 ID 로 셉니다.** 같은 발화의 중간 결과, 번역 갱신, 최종, 교정 적용, Live 의 늦은 재전송은 같은 ID 라 새 차례가 아닙니다. 지금 자막이 인식 중이거나 번역을 기다려도 이전 번역 줄은 그대로입니다. 남긴 자막이 교정되면 같은 줄에서 교정 뒤 번역으로 바뀝니다.
 - **실제 발화 흐름을 따라 고른 규칙**:
@@ -112,7 +112,7 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 - **저장**: 자막 창을 옮기거나 크기를 바꾸면(`NSWindow` 이동·크기 변경 알림, 크기 조절 중에는 끝날 때 한 번) 창 테두리 숫자 넷만 `overlayFrame`(AppKit 화면 좌표, "x y 너비 높이")에 저장합니다. 창이 보이는 동안만 저장해 창을 만들며 거치는 중간 테두리는 남기지 않습니다(`OverlayFrameRecorder`, 누름을 받지 않는 배경 NSView). 다른 창 상태(레벨·초점·최소화)는 저장하지 않습니다.
 - **복원**: 창을 열 때 SwiftUI `defaultWindowPlacement`가 저장값을 지금 화면에 맞춰 씁니다. ⇧⌘K·툴바·메뉴·단축키로 시작(`CaptionWindow.reveal`)이 모두 같은 `openWindow` 경로라, 닫았다 열기와 종료 뒤 다시 실행 모두 같습니다. 창 복원(`restorationBehavior(.disabled)`)은 그대로 꺼 두어 앱을 시작할 때 저절로 열지 않습니다. 이미 떠 있으면 단축키로 시작해도 위치·크기를 건드리지 않고, 자막이 바뀌어도 창 크기는 바뀌지 않습니다(`.contentMinSize` 의 최소 크기는 자막과 상관없이 고정).
 - **화면 바뀜**: 저장값과 가장 많이 겹치는 화면의 보이는 영역(메뉴 막대·Dock 제외) 안으로 옮기고, 그보다 크면 그 영역 크기로 줄입니다. 왼쪽·아래 외부 화면의 음수 좌표는 그 화면이 있으면 그대로 씁니다. 어느 화면과도 겹치지 않으면(외부 화면 분리) 크기만 살려 기본 화면 아래 가운데에 엽니다. 숫자 넷이 아니거나 무한·NaN, 크기 1pt 미만, 10만 pt 넘는 값은 버리고 처음 배치를 씁니다.
-- **격리**: 데모는 메모리에만 저장합니다. `--demo-remember-frame` 이면 검사 도메인 `app.maru.Maru.uidemo.frame`에만 써서 별도 프로세스 사이(종료 → 다시 실행)를 검사합니다. 테스트는 메모리 저장소를 씁니다.
+- **격리**: 데모는 메모리에만 저장합니다. `--demo-remember-frame` 이면 검사 도메인 `app.maju.Maju.uidemo.frame`에만 써서 별도 프로세스 사이(종료 → 다시 실행)를 검사합니다. 테스트는 메모리 저장소를 씁니다.
 
 ### 3.4 메뉴 막대 창
 macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → (전역 단축키가 등록되었거나 등록하지 못했을 때만) "다른 앱에서도 ⌃⇧↩" 한 줄과 **바꾸기…** 링크 → 방향 세그먼트 → 묶인 줄(처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 1개 → 메뉴 항목처럼 보이는 동작(메인 창 열기, 자막 창 보기/닫기 ⇧⌘K, 설정… ⌘,, 마주 종료 ⌘Q). 마우스를 올리면 강조되고 키보드 초점을 받습니다.
@@ -162,7 +162,7 @@ macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → (전�
 어두운 바탕·색 그라데이션 위에서는 판 바탕이 더 어두워 대비가 더 높습니다(데모 배경의 색 칸 휘도 0.04–0.14, 검은 칸 0.03). 순백 배경에서 맑은 유리와 검정 48% 층을 함께 적용한 번역문은 4.6:1이었고, 작은 원문은 글자 테를 포함해 5.5:1 이상이었습니다. 대비 높이기에서는 원문과 번역문 모두 테를 제외하고도 5.5:1 이상이었습니다. 실패 문구(밝은 빨강)는 번역 크기(21pt 이상)라 큰 글자 기준이고 경고 기호가 함께 붙습니다. 현재는 `ClearGlassTests`에서 투명도 범위 전체의 흐림 강도와 대비 높이기의 최소 대비를 검사합니다.
 
 ### 3.8 그대로 둔 것
-- 번들 식별자 `app.maru.Maru`, 모델 경로, Keychain 항목, 설정 키(`mode`, `decision`, `direction`, `localModel`, `deviceUID`, `dictionary`, `overlayScale`, `captionScale`, `overlayTransparency`). 새 키는 자막 창 위치·크기 `overlayFrame` 하나입니다.
+- 번들 식별자 `app.maju.Maju`, 모델 경로, Keychain 항목, 설정 키(`mode`, `decision`, `direction`, `localModel`, `deviceUID`, `dictionary`, `overlayScale`, `captionScale`, `overlayTransparency`). 새 키는 자막 창 위치·크기 `overlayFrame` 하나입니다.
 - 네 독립 선택(방향, 처리 엔진, 교정, 마이크), 범위 축소 펜싱, 키 저장 방식(Return 으로 저장하지 않음)
 - 모든 단축키: ⌘↩, ⌘1/2/3, ⇧⌘K, ⇧⌘⌫, ⌘+/⌘−/⌘0, ⌥⌘+/⌥⌘−, ⌘↓
 - 최소 배포 대상 macOS 26.0
@@ -187,10 +187,10 @@ Translate 화면과 Grain 기록 화면(같은 앱의 다른 화면)은 이 작�
 
 ### 5.1 빌드와 SDK
 - SwiftPM(CLT)은 배포 대상 26.0 패키지를 링크할 때 실행 파일의 `LC_BUILD_VERSION` sdk 를 26.0 으로 적습니다. 그러면 macOS 27 에서도 26 SDK 호환 모양으로 그려집니다. `scripts/sdk-link-flags.sh` 가 링크 단계에 `-platform_version macos 26.0 <실제 SDK>` 를 넘기고, `package.sh` 가 결과를 확인합니다.
-- `scripts/package.sh` 결과: `xcrun vtool -show-build dist/Maru.app/Contents/MacOS/Maru` → **minos 26.0, sdk 27.2**, codesign `Runtime Version=27.2.0`, 깨끗한 환경 `--self-check` 통과.
+- `scripts/package.sh` 결과: `xcrun vtool -show-build dist/Maju.app/Contents/MacOS/Maju` → **minos 26.0, sdk 27.2**, codesign `Runtime Version=27.2.0`, 깨끗한 환경 `--self-check` 통과.
 
 ### 5.2 테스트
-자막 창 이전 번역 줄을 넣은 뒤 `MARU_REAL_LOCAL=1 scripts/test.sh`로 UI 41개, 통합 13개, 코어 66개가 통과했습니다(맑은 유리 병합 때 GPT 검수에서 확인한 UI 35개, 코어 55개에 이전 번역 줄 테스트 UI 6개, 코어 11개를 더함). 이전 번역 줄이 바로 앞 차례만 보도록 고친 뒤 `scripts/test.sh`로 UI 43개, 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 뒤 UI 84개(단축키 41개 추가), 통합 13개, 코어 74개가 통과했습니다. 사전 배포 검토 뒤 보완(fn·깨진 키 코드·⌃↩)으로 UI 95개(11개 추가), 통합 13개, 코어 74개가 통과했습니다.
+자막 창 이전 번역 줄을 넣은 뒤 `MAJU_REAL_LOCAL=1 scripts/test.sh`로 UI 41개, 통합 13개, 코어 66개가 통과했습니다(맑은 유리 병합 때 GPT 검수에서 확인한 UI 35개, 코어 55개에 이전 번역 줄 테스트 UI 6개, 코어 11개를 더함). 이전 번역 줄이 바로 앞 차례만 보도록 고친 뒤 `scripts/test.sh`로 UI 43개, 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 뒤 UI 84개(단축키 41개 추가), 통합 13개, 코어 74개가 통과했습니다. 사전 배포 검토 뒤 보완(fn·깨진 키 코드·⌃↩)으로 UI 95개(11개 추가), 통합 13개, 코어 74개가 통과했습니다.
 - 이전 번역 줄(코어 `OverlayCaptionsTests`·`OverlayCaptionsSessionTests`): 빠른 영/한 차례에서 지금 자막이 인식 중·번역 대기여도 앞 차례가 남음, 중간 결과·번역 갱신·최종·교정·같은 최종 중복은 새 차례가 아님, 남긴 자막의 교정은 같은 줄에서 바뀜, 실패·빈 번역·중간 번역만 있는 최종은 남기지 않음, 늦게 끝난 오래된 번역으로 되돌아가지 않음, Live 겹침(번역이 들어오는 앞 차례는 크게 남고 최종이 되면 올라감, 최종 뒤 늦은 재전송은 새 차례 아님), 철회, 지우기. 세션 경로 테스트는 실제 `InterpreterSession` 이벤트 처리·번역 예약을 거쳐 로컬(번역 하나를 붙잡아 둔 채)과 Live 겹침을 재현하고, 이전 번역 줄이 바뀐 순서가 `[없음, A, 없음, C]` 인지 확인합니다. 바로 앞 차례만 보도록 고칠 때 더한 재현(코어 8개): 진짜 "감사합니다."(A) 뒤 차례들의 번역이 실패·대기·Live 최종 전이면 작은 줄이 비고 A 에 머물지 않음(장면 19개를 한 번에 비교, 고치기 전 규칙에서는 9장면 연속 "A 감사합니다."), 늦게 끝난 B·C 와 A 교정이 되살아나지 않음, C 가 시작된 뒤 늦게 끝난 바로 앞 B 는 올라가고 더 늦게 끝난 A 는 B 를 밀어내지 못함, 같은 사람의 연속 차례, 대기 중인 앞 차례가 있을 때의 철회, 로컬·Live 세션 경로의 같은 재현. 이 테스트들을 고치기 전 규칙에 돌리면 17건이 실패합니다(처음 규칙을 그대로 굳혀 두었던 기존 테스트 4개의 기대값도 함께 바꿈).
 - 이전 번역 줄(UI `OverlayPreviousLineTests`): 말한 쪽·번역·VoiceOver 문장(교정 건수 포함), 표본과 빠른 차례 표본에서 고른 줄, 글자 크기 범위, **좁은 폭(260·432pt)의 아주 긴 번역도 짧은 번역과 같은 한 줄 높이**(`lineLimit(1)`을 빼면 실패하는 것을 확인), `--demo-rapid-turns`·`--demo-late-turns` 는 `--ui-demo` 와 함께일 때만이고 표본 지우기로 모두 지워짐, 두 표본 모두 바로 앞 차례가 끝나지 않아 작은 줄이 빔.
 - 그 밖의 UI 항목: 맑은 유리 위 글자색의 불투명도, 흰 배경 대비, ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위의 전송 설명이 서로 다름, 좁은 창 방향 이름 셋이 서로 다름, 시작/정지 이름이 모든 창에서 같음, 접근성·활성화 검수 인자는 `--ui-demo` 와 함께일 때만.
@@ -246,38 +246,38 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 | 설정 › 일반 | [settings-light](ui/settings-light.png) | 그룹 폼, 방향 세그먼트, 처리 엔진 팝업, 교정 스위치, 범위 줄 + ⓘ |
 | 상호작용 | [interact-*](ui/interact-keyboard-running.png) | 5.3 표 |
 
-찍은 빌드: 자막 창 `overlay-clear-*`(`overlay-clear-large` 는 `overlay-large-narrow` 장면), `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*`, `overlay-late-turns`, `overlay-tall-light` 는 머리 줄 하나로 낮춘 커밋(`b36cede`)의 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh`)로 2배율 화면에서 다시 찍고 이전 문서와 같은 1배율(1px = 1pt)로 줄였습니다. 그 전 기록: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
+찍은 빌드: 자막 창 `overlay-clear-*`(`overlay-clear-large` 는 `overlay-large-narrow` 장면), `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*`, `overlay-late-turns`, `overlay-tall-light` 는 머리 줄 하나로 낮춘 커밋(`b36cede`)의 패키지한 릴리스 바이너리(`MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh`)로 2배율 화면에서 다시 찍고 이전 문서와 같은 1배율(1px = 1pt)로 줄였습니다. 그 전 기록: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MAJU_DEMO_FROM=dist/Maju.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
 
 ### 5.4.1 전역 단축키 화면과 OS 수준 검사 (`scripts/hotkey-check.sh`)
-처음에는 `3251cbd` 릴리스 바이너리로 66개를 통과했습니다(실패 0, 건너뜀 0). 검토 보완 `452cd96` 릴리스 바이너리(`MARU_DEMO_FROM=dist/Maru.app`, 실행 파일 SHA-256 `92ceb665e8bd6dc8…`)로는 64개를 통과했습니다(실패 0, 건너뜀 2). 건너뛴 2개는 실행 중이던 실제 마루가 ⌃⇧↩를 쥐고 있어 그 조합으로 키를 보내지 않은 단계입니다. 스크린샷은 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
+처음에는 `3251cbd` 릴리스 바이너리로 66개를 통과했습니다(실패 0, 건너뜀 0). 검토 보완 `452cd96` 릴리스 바이너리(`MAJU_DEMO_FROM=dist/Maju.app`, 실행 파일 SHA-256 `92ceb665e8bd6dc8…`)로는 64개를 통과했습니다(실패 0, 건너뜀 2). 건너뛴 2개는 실행 중이던 실제 마주가 ⌃⇧↩를 쥐고 있어 그 조합으로 키를 보내지 않은 단계입니다. 스크린샷은 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
 
 | 장면 | 파일 | 확인한 것 |
 |---|---|---|
-| 설정 › 단축키 (등록됨) | [settings-shortcut](ui/settings-shortcut.png) | 스위치 켜짐, 단축키 칸 "⌃⇧F18", 초록 기호 + "⌃⇧F18 사용 중", 규칙·겹침 안내, 마루 안 ⌘↩ |
+| 설정 › 단축키 (등록됨) | [settings-shortcut](ui/settings-shortcut.png) | 스위치 켜짐, 단축키 칸 "⌃⇧F18", 초록 기호 + "⌃⇧F18 사용 중", 규칙·겹침 안내, 마주 안 ⌘↩ |
 | 설정 › 단축키 (처음 실행 때 다른 앱이 점유) | [settings-shortcut-unavailable](ui/settings-shortcut-unavailable.png) | 주황 기호 + "⌃⇧F18 등록하지 못함: 다른 앱이 이미 독점 등록함" + **다시 확인**. 다른 조합으로 바꾸지 않음 |
-| 설정 › 단축키 (기록 중 ⌘↩) | [settings-shortcut-rejected](ui/settings-shortcut-rejected.png) | 단축키 칸 "새 조합을 누르세요…"(링크색) + **취소**, "⌘↩: 마루 안 단축키와 같음 (통역 시작/정지 ⌘↩). 다른 조합을 누르거나 esc 로 취소하세요." |
+| 설정 › 단축키 (기록 중 ⌘↩) | [settings-shortcut-rejected](ui/settings-shortcut-rejected.png) | 단축키 칸 "새 조합을 누르세요…"(링크색) + **취소**, "⌘↩: 마주 안 단축키와 같음 (통역 시작/정지 ⌘↩). 다른 조합을 누르거나 esc 로 취소하세요." |
 | 설정 › 단축키 (기본값 되돌리기 실패) | [settings-shortcut-reset-failed](ui/settings-shortcut-reset-failed.png) | "⌃⇧F19 사용 중" 그대로 + "바꾸지 않음: ⌃⇧F18 — 다른 앱이 이미 독점 등록함. ⌃⇧F19 계속 사용 중" |
 | 설정 › 단축키 (기록 중 fn⌃⇧J) | [settings-shortcut-fn-rejected](ui/settings-shortcut-fn-rejected.png) | "fn⌃⇧J: fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)", 상태는 "⌃⇧F19 사용 중" 그대로, 규칙 안내에 "두 키 조합은 ⌃↩ 만" |
 | 메뉴 막대 창 | [menu-shortcut](ui/menu-shortcut.png), [menu-shortcut-unavailable](ui/menu-shortcut-unavailable.png) | 시작 버튼 아래 "다른 앱에서도 ⌃⇧F18" + **바꾸기…** / 경고 기호 + "전역 단축키 ⌃⇧F18 등록하지 못함" |
 | 검사 기록 | [hotkey-check.log](ui/hotkey-check.log) | README §검증 상태의 전역 단축키 줄 |
 
-단축키로 시작할 때 자막 창(`scripts/shortcut-captions-check.sh`, 빌드 68 릴리스 바이너리 40개 통과): [settings-shortcut-captions](ui/settings-shortcut-captions.png)는 새 "자막 창" 묶음의 스위치 `AXCheckBox "단축키로 통역을 시작할 때 자막 창 열기"`(켜짐, 비활성 창 모양)와 설명입니다. 기록은 [shortcut-captions-check.log](ui/shortcut-captions-check.log)(실제 마루가 실행 중이라 단축키 단계를 데모 pid 에만 보낸 ⌘↩ 로)와 [shortcut-captions-check-carbon.log](ui/shortcut-captions-check-carbon.log)(디버그 빌드, 실제 Carbon ⌃⇧F18, 37개 통과)입니다.
+단축키로 시작할 때 자막 창(`scripts/shortcut-captions-check.sh`, 빌드 68 릴리스 바이너리 40개 통과): [settings-shortcut-captions](ui/settings-shortcut-captions.png)는 새 "자막 창" 묶음의 스위치 `AXCheckBox "단축키로 통역을 시작할 때 자막 창 열기"`(켜짐, 비활성 창 모양)와 설명입니다. 기록은 [shortcut-captions-check.log](ui/shortcut-captions-check.log)(실제 마주가 실행 중이라 단축키 단계를 데모 pid 에만 보낸 ⌘↩ 로)와 [shortcut-captions-check-carbon.log](ui/shortcut-captions-check-carbon.log)(디버그 빌드, 실제 Carbon ⌃⇧F18, 37개 통과)입니다.
 
 접근성 트리: 스위치 `AXCheckBox "다른 앱에서도 단축키로 시작/정지"`, 단축키 칸 `AXButton "전역 단축키" = Control-Shift-F18`, `AXButton "기본값으로 되돌리기"`, 상태는 "Control-Shift-F18 사용 중"으로 읽힙니다. "통역" 메뉴에는 `통역 시작 ⌘↩` 다음에 누를 수 없는 안내 항목 "다른 앱에서도: ⌃⇧F18"이 있습니다(접근성으로 읽음). 검사 스크립트는 스위치·단축키 칸·기본값·다시 확인을 접근성으로 누릅니다.
 
 ### 5.5 격리 방법
 - `--ui-demo`: 합성 대본·입력·번역·Decision 만 씁니다. 설정은 메모리 전용, Keychain·마이크·모델·네트워크를 쓰지 않고 메뉴 막대 아이콘을 넣지 않습니다.
-- `scripts/ui-demo.sh`: 번들 식별자 `app.maru.Maru.uidemo` 로 따로 묶어 실행합니다. `MARU_DEMO_FROM=dist/Maju.app` 이면 패키지한 릴리스 바이너리를 그대로 씁니다.
+- `scripts/ui-demo.sh`: 번들 식별자 `app.maju.Maju.uidemo` 로 따로 묶어 실행합니다. `MAJU_DEMO_FROM=dist/Maju.app` 이면 패키지한 릴리스 바이너리를 그대로 씁니다.
 - 검수 인자(모두 `--ui-demo` 와 함께일 때만): `--demo-activate`(활성 창 모양), `--demo-backdrop`(자막 창 바로 뒤에 흰 문서·색·어두운 배경 창), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 프로세스의 SwiftUI 환경에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음), `--demo-settings-tab=…`.
 - 자막 창 장면은 `scripts/ui-capture.swift`(ScreenCaptureKit)로 **데모 프로세스의 창만** 실제 화면 위치 그대로 겹쳐 찍습니다. 다른 앱 창·바탕 화면·메뉴 막대는 들어가지 않습니다. 창이 나타나는 중(반투명)이거나 덜 모였으면 다시 찍습니다(실측: 장면을 이어 찍다가 반투명한 한 장이 나옴). 자막 창은 실제로도 보통 비활성 창이라 이 장면은 데모를 앞으로 가져오지 않습니다.
 - 데모는 창 상태 복원을 끕니다(등록 도메인 값이라 디스크에 쓰지 않음). 강제 종료한 데모의 창 상태가 남아 메인 창이 열리지 않거나 크기가 무시되는 것을 실측했습니다.
-- 사용자가 실행 중인 Maru(`app.maru.Maru`)와 그 설정은 건드리지 않았습니다.
+- 사용자가 실행 중인 Maju(`app.maju.Maju`)와 그 설정은 건드리지 않았습니다.
 
 ### 5.6 다시 찍는 방법
 ```sh
 scripts/package.sh                                        # dist/Maju.app (sdk 27.2 확인 포함)
-MARU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 27개 (자막 창만: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
-MARU_DEMO_FROM=dist/Maju.app scripts/ui-interact.sh /tmp/maru-interact  # 키보드·메뉴·팝오버·접근성 트리
+MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maju-shots     # 장면 27개 (자막 창만: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
+MAJU_DEMO_FROM=dist/Maju.app scripts/ui-interact.sh /tmp/maju-interact  # 키보드·메뉴·팝오버·접근성 트리
 ```
 화면이 잠기거나 잠자기에 들면 창이 그려지지 않아 캡처가 비거나 비활성 모양이 됩니다. 이 작업 중 실제로 그렇게 되어 어두운 모양 메인 창, 설정 › 개인정보(어두운 모양), 투명도 줄이기 메인 창은 최종 스크린샷을 문서에 넣지 못했습니다(장면은 `ui-shots.sh` 에 있음).
 
@@ -289,6 +289,6 @@ MARU_DEMO_FROM=dist/Maju.app scripts/ui-interact.sh /tmp/maru-interact  # 키보
 - VoiceOver 로 실제로 읽어 보는 것, "키보드 탐색"을 켠 Tab 이동 순서는 직접 돌려 보지 않았습니다. 접근성 이름과 역할은 접근성 트리로, 단축키는 키 입력으로 확인했습니다.
 - 실제 메뉴 막대 아이콘 아래의 팝업 크롬은 찍지 않았습니다. 데모는 같은 `MenuBarView` 를 일반 창에 띄웁니다.
 - 실제 Whisper·Gemini Live·마이크는 쓰지 않았습니다(요청 범위). 그 경로는 기존 통합 테스트(통과)와 README §검증 상태를 따릅니다.
-- 실제 앱 경로의 `--demo-captions` 표본 표시(이전 문서의 1장)는 새 화면에서 다시 찍지 않았습니다. 같은 안내 줄 구성 요소에 "표본 자막 · 실제 인식 결과 아님"과 "표본 지우기"가 들어갑니다(동작은 `MaruUITests`).
+- 실제 앱 경로의 `--demo-captions` 표본 표시(이전 문서의 1장)는 새 화면에서 다시 찍지 않았습니다. 같은 안내 줄 구성 요소에 "표본 자막 · 실제 인식 결과 아님"과 "표본 지우기"가 들어갑니다(동작은 `MajuUITests`).
 - ⌘+ 는 영문 자판 기준 ⇧⌘= 입니다. 다른 자판 배열은 확인하지 않았습니다.
-- 전역 단축키: 실제 키보드로 누르기와 하드웨어 자동 반복, VoiceOver 로 기록기를 실제로 써 보기는 하지 않았습니다. 다른 자판 배열의 단축키 글자는 설치된 프랑스어·독일어·한글 자판 자료로 바꿔 본 글자(단위 테스트)와 이 Mac 의 한글 2벌식 + ABC 로만 확인했고, 입력 소스를 실제로 바꾸지는 않았습니다. 처음 실행의 실제 기본 ⌃⇧↩ 는 격리 데모(별도 번들 식별자)에서 확인했고, 사용자 앱 프로세스(`app.maru.Maru`)로는 띄우지 않았습니다.
+- 전역 단축키: 실제 키보드로 누르기와 하드웨어 자동 반복, VoiceOver 로 기록기를 실제로 써 보기는 하지 않았습니다. 다른 자판 배열의 단축키 글자는 설치된 프랑스어·독일어·한글 자판 자료로 바꿔 본 글자(단위 테스트)와 이 Mac 의 한글 2벌식 + ABC 로만 확인했고, 입력 소스를 실제로 바꾸지는 않았습니다. 처음 실행의 실제 기본 ⌃⇧↩ 는 격리 데모(별도 번들 식별자)에서 확인했고, 사용자 앱 프로세스(`app.maju.Maju`)로는 띄우지 않았습니다.

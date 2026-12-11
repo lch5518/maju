@@ -2,7 +2,7 @@ import Foundation
 import GeminiBridge
 
 /// Opt-in validation of the production GeminiBridge against the real Google services, with generated speech
-/// only. Run it through `scripts/live-qa.sh`, which pipes Maru's own Keychain item into stdin; the key is
+/// only. Run it through `scripts/live-qa.sh`, which pipes Maju's own Keychain item into stdin; the key is
 /// never accepted from arguments, the environment or a terminal, and every output byte is scrubbed.
 ///
 ///   GeminiLiveQA --dry-run                                         fixtures only: no key, no network

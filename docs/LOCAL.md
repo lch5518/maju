@@ -1,12 +1,14 @@
 # 마주 로컬 엔진 — LocalKit
 
+> 이 문서의 측정과 검사는 앱 이름이 마루(Maru)이던 때 실행했습니다. 명령, 경로, 식별자, 표본 문장은 현재 이름(`maju`·`Maju`·`MAJU_`·`app.maju.Maju`·‘마주’)으로 바꿔 적었습니다. 당시 실행에서는 `maru`·`Maru`·`MARU_`·`app.maru.Maru`·‘마루’였고, 인용한 인식 결과와 확인 창 문구도 그 이름이었습니다.
+
 > Cohere Transcribe 2.0 Nano·2B(Core ML, FluidAudio) 선택형 모델의 설치·인식 경로·측정은 [COHERE.md](COHERE.md)에 있습니다. 이 문서는 Whisper(whisper.cpp) 모델을 다룹니다.
 
-Maru의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국어 음성을 받아쓰고, macOS 내장 Apple Translation으로 EN↔KO 번역합니다. 인식과 번역은 네트워크 없이 동작하며, 네트워크는 모델을 처음 설치할 때만 씁니다.
+Maju의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국어 음성을 받아쓰고, macOS 내장 Apple Translation으로 EN↔KO 번역합니다. 인식과 번역은 네트워크 없이 동작하며, 네트워크는 모델을 처음 설치할 때만 씁니다.
 
 - 패키지: `Packages/LocalKit` (product/module `LocalKit`, swift-tools-version 6.2, macOS 26+)
 - 기본 모델: **`turbo` = whisper large-v3-turbo (F16)**. `q5` = 같은 모델의 q5_0 양자화본. 자동 다운그레이드는 없습니다.
-- 모델 위치: `~/Library/Application Support/Maru/Models` (이전 마루 빌드와 공유)
+- 모델 위치: `~/Library/Application Support/Maju/Models` (이 Mac의 모든 마주 빌드가 공유. 이전 이름 마루의 `Maru/Models`는 앱을 처음 실행할 때 이 위치로 옮김)
 - 이 문서의 수치는 모두 **이 Mac(Apple M6, 32 GB, macOS 27.2.1, Command Line Tools 전용 Swift 6.4.2)** 에서 실제 Metal 인식기와 실제 Apple Translation으로 측정했습니다. 입력은 `say`로 만든 **합성 음성**입니다(아래 "검증되지 않은 것" 참고).
 
 ## 요약 — 기본값과 근거
@@ -48,7 +50,7 @@ Maru의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국�
   3. framework를 먼저 서명한 뒤 앱을 서명합니다. Developer ID 배포 시 같은 identity와 `--options runtime --timestamp`를 씁니다. ad-hoc + Hardened Runtime 조합에서는 Team ID가 달라 library validation이 framework를 거부하므로, ad-hoc 빌드에만 `com.apple.security.cs.disable-library-validation`을 넣습니다.
 - 빌드 부트스트랩: 첫 `swift build` 때 65.8 MB XCFramework를 GitHub에서 받습니다(체크섬 고정).
 - 비샌드박스 앱을 전제합니다. 모델 폴더를 다른 마주 빌드와 공유하기 때문입니다.
-- **종료 안전성**: 캐시된 whisper 컨텍스트가 살아 있는 채로 프로세스가 끝나면 ggml의 정적 Metal 디바이스 소멸자가 `GGML_ASSERT([rsets->data count] == 0)`로 SIGABRT(exit 134)를 냈습니다(QA 재현). LocalKit은 첫 모델 로드 때 `atexit` 훅을 등록합니다. 이 훅은 진행 중 디코드를 abort하고 끝나기를 기다린 뒤 컨텍스트를 해제합니다. atexit는 LIFO이므로 framework의 정적 소멸자보다 먼저 실행됩니다. `stop()` 후 종료와 **듣는 중 `exit(0)`** 모두 exit 0으로 확인했습니다(`maru-local-bench stop`, `quit-while-listening`). UI에 별도 종료 훅은 필요 없습니다.
+- **종료 안전성**: 캐시된 whisper 컨텍스트가 살아 있는 채로 프로세스가 끝나면 ggml의 정적 Metal 디바이스 소멸자가 `GGML_ASSERT([rsets->data count] == 0)`로 SIGABRT(exit 134)를 냈습니다(QA 재현). LocalKit은 첫 모델 로드 때 `atexit` 훅을 등록합니다. 이 훅은 진행 중 디코드를 abort하고 끝나기를 기다린 뒤 컨텍스트를 해제합니다. atexit는 LIFO이므로 framework의 정적 소멸자보다 먼저 실행됩니다. `stop()` 후 종료와 **듣는 중 `exit(0)`** 모두 exit 0으로 확인했습니다(`maju-local-bench stop`, `quit-while-listening`). UI에 별도 종료 훅은 필요 없습니다.
 
 ### 콜드/웜 로드 (실측)
 
@@ -67,7 +69,7 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 
 - `installed(_:)`: 해시를 다시 계산하지 않는 동기 검사입니다. 고정 크기와 검증 기록 `.<파일>.verified.json`(sha256, size, mtime)이 모두 일치해야 true입니다.
 - `install(_:)`: 같은 경로에 고정 크기 파일이 이미 있으면 SHA-256을 확인해 **채택**합니다(다시 받지 않음). 없으면 고정 URL에서 받아 크기와 SHA-256을 확인하고 원자적으로 이동합니다. 같은 모델을 동시에 설치하려는 호출은 한 번의 다운로드로 합쳐지며, 다른 모델은 건드리지 않습니다.
-- 실측: 공유 폴더의 두 파일을 채택하는 데 turbo 0.7 s, q5 0.3 s가 걸렸습니다. `MARU_MODELS_DIR`을 스크래치 폴더로 돌려 **실제 다운로드 경로**도 확인했습니다(turbo 159.8 s, q5 60.1 s, 고정 URL, SHA-256 일치).
+- 실측: 공유 폴더의 두 파일을 채택하는 데 turbo 0.7 s, q5 0.3 s가 걸렸습니다. `MAJU_MODELS_DIR`을 스크래치 폴더로 돌려 **실제 다운로드 경로**도 확인했습니다(turbo 159.8 s, q5 60.1 s, 고정 URL, SHA-256 일치).
 - **다운그레이드 없음**: 요청한 모델이 없으면 `start`는 `LocalKitError.modelNotInstalled(model)`을 던집니다. whisper.cpp가 Metal 백엔드를 보고하지 않으면 `metalUnavailable`을 던집니다. q5나 CPU로 바꿔 실행하지 않습니다(테스트 `missingModelNeverDowngrades`).
 
 ## 4. 스트리밍 인식 — `LocalRecognizer`
@@ -96,7 +98,7 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 
 ## 6. 벤치마크 방법
 
-- **표본(공유 EN/KO 세트)**: `maru-local-bench`의 `Samples.conversation`에 있습니다. `say -v Samantha`(en_US)와 `say -v Yuna`(ko_KR)를 `--data-format=LEF32@16000` WAV로 **파일에 직접** 합성합니다(스피커 재생 없음). 내용은 영어 질문 ↔ 한국어 답(같은 일정), 단독 "네."와 "Yes.", 사람·프로젝트 이름(Yuna, Maru, Daniel, Gemini Whisper, Orion, 김민준), 날짜·시간(3월 15일 목요일 오전 10시, December 6th), 부정, 수량 함정(fifteen vs fifty, 열다섯 vs 쉰), 오전 문장입니다.
+- **표본(공유 EN/KO 세트)**: `maju-local-bench`의 `Samples.conversation`에 있습니다. `say -v Samantha`(en_US)와 `say -v Yuna`(ko_KR)를 `--data-format=LEF32@16000` WAV로 **파일에 직접** 합성합니다(스피커 재생 없음). 내용은 영어 질문 ↔ 한국어 답(같은 일정), 단독 "네."와 "Yes.", 사람·프로젝트 이름(Yuna, Maju, Daniel, Gemini Whisper, Orion, 김민준), 날짜·시간(3월 15일 목요일 오전 10시, December 6th), 부정, 수량 함정(fifteen vs fifty, 열다섯 vs 쉰), 오전 문장입니다.
 - **스트리밍 측정**: 실제 `LocalRecognizer`(Metal)에 100 ms 청크를 **실시간 속도**로 push합니다. 앞 0.8 s와 뒤 1.2 s, 그리고 음성 전체에 −62 dBFS 백색 잡음(조용한 방 + 마이크 대역)을 섞었습니다. final과 번역이 나올 때까지 잡음은 계속 흐릅니다. 콜백 시각은 벽시계로 기록합니다.
   - *첫 interim* = 발화 시작(첫 −45 dBFS 프레임이 "말해진" 시각) → 첫 partial 콜백
   - *첫 interim 번역* = 같은 시작 → 첫 partial의 `MacTranslator` 결과
@@ -211,7 +213,7 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 | 한국어 39.0 s 연속, turbo | UUID 1개, final 1개, 창 3개, CER 0.097, "네 네 모두 감사합니다" 반복 보존. **경계 중복 1건**: "1초 미만이면 초 미만이면" — 새 창 첫 단어가 잘려 "1초"→"초"로 디코드됨. 이 실행 뒤에 "잘린 첫 단어 = 이전 단어의 접미사" 규칙을 추가했고(다음 단어 일치 필요), 회귀 테스트로 고정 |
 | 같은 두 개, q5 | 같은 구조. 영어 한 창에서 구두점·대문자 소실("daniel is updating the gemini whisper build and he said…") |
 | 45 s 무음: 방 잡음 20 s → 디지털 0 10 s → −53 dBFS 팬 잡음 15 s | 자막 **0건**(팬 구간은 정상 잡음 거부로 버림). 정상 잡음 거부 전 통합 테스트에서는 −49 dBFS 팬 잡음에서 "안녕하세요." 환각 → 거부 후 0건 |
-| 발화 60 % 지점에서 `stop()` | 363 ms 만에 반환. 반환 **전**에 final "Hi Yuna, can we move the Maru demo to Thursday?" 도착, 반환 후 콜백 0, 재시작 0 ms |
+| 발화 60 % 지점에서 `stop()` | 363 ms 만에 반환. 반환 **전**에 final "Hi Yuna, can we move the Maju demo to Thursday?" 도착, 반환 후 콜백 0, 재시작 0 ms |
 | 듣는 중 `exit(0)` / stop 후 종료 | 둘 다 exit 0 (수정 전 QA 재현: SIGABRT 134) |
 | 디코드 지연 0.6 s인 가짜 백엔드로 burst push (단위 테스트) | 대기 상한 6 s에서 창 폐기, 화면에 나온 모든 행이 final 정확히 1개 |
 
@@ -343,18 +345,18 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 # Swift Testing 매크로 플러그인 경로를 명시해야 합니다(없으면 "TestingMacros not found").
 swift test --package-path Packages/LocalKit \
   -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
-# 통합 테스트는 turbo가 설치돼 있을 때만 돕니다. 끄려면 MARU_SKIP_INTEGRATION=1.
+# 통합 테스트는 turbo가 설치돼 있을 때만 돕니다. 끄려면 MAJU_SKIP_INTEGRATION=1.
 
 # 근거 하네스 (release 권장)
 swift build --package-path Packages/LocalKit -c release
-B=Packages/LocalKit/.build/release/maru-local-bench
+B=Packages/LocalKit/.build/release/maju-local-bench
 $B install                     # 공유 폴더 모델 채택/다운로드 + SHA-256 기록
-$B samples /tmp/maru-samples   # say Samantha/Yuna → 16 kHz WAV (재생 없음)
-$B stream turbo /tmp/maru-samples out.md   # 실시간 페이스 스트리밍 + 번역 지연/정확도 표
-$B long turbo /tmp/maru-samples            # 45 s/39 s 연속 발화 (슬라이딩 창)
-$B silence turbo; $B stop turbo /tmp/maru-samples; $B quit-while-listening turbo /tmp/maru-samples
-$B rtf q5 /tmp/maru-samples; $B translate
-$B short turbo /tmp/maru-samples; $B ne turbo /tmp/maru-samples   # 짧은 응답 표 / 잡음 시드 20개 반복
+$B samples /tmp/maju-samples   # say Samantha/Yuna → 16 kHz WAV (재생 없음)
+$B stream turbo /tmp/maju-samples out.md   # 실시간 페이스 스트리밍 + 번역 지연/정확도 표
+$B long turbo /tmp/maju-samples            # 45 s/39 s 연속 발화 (슬라이딩 창)
+$B silence turbo; $B stop turbo /tmp/maju-samples; $B quit-while-listening turbo /tmp/maju-samples
+$B rtf q5 /tmp/maju-samples; $B translate
+$B short turbo /tmp/maju-samples; $B ne turbo /tmp/maju-samples   # 짧은 응답 표 / 잡음 시드 20개 반복
 ```
 
-환경 변수: `MARU_MODELS_DIR`(모델 폴더 재지정, 테스트용), `MARU_WHISPER_LOG=1`(whisper/ggml 로그 출력), `MARU_LANG_DEBUG=1`(EN/KO 확률과 이중 디코드 점수 출력).
+환경 변수: `MAJU_MODELS_DIR`(모델 폴더 재지정, 테스트용), `MAJU_WHISPER_LOG=1`(whisper/ggml 로그 출력), `MAJU_LANG_DEBUG=1`(EN/KO 확률과 이중 디코드 점수 출력).

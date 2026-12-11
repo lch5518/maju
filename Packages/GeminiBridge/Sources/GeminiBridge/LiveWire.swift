@@ -1,13 +1,13 @@
 import Foundation
 
-// Wire format of the Gemini Live API (BidiGenerateContent, v1beta) as used by Maru.
+// Wire format of the Gemini Live API (BidiGenerateContent, v1beta) as used by Maju.
 // Field names follow https://aistudio.google.com/api-reference/live (camelCase JSON, one top-level key
 // per client message). See docs/GEMINI.md for the source of every field.
 
 /// Input audio MIME type: raw 16-bit little-endian PCM, mono, 16 kHz.
 let liveInputMimeType = "audio/pcm;rate=16000"
 
-/// Options that shape the `setup` message. Defaults are what Maru ships with.
+/// Options that shape the `setup` message. Defaults are what Maju ships with.
 public struct LiveSessionOptions: Sendable, Equatable {
     /// `realtimeInputConfig.activityHandling`. `NO_INTERRUPTION` keeps the previous caption's translation
     /// running while the next speaker starts, which suits quick back-and-forth interpreting.

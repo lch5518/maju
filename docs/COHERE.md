@@ -1,5 +1,7 @@
 # Cohere Transcribe 2.0 로컬 모델 — 선택형 음성 인식
 
+> 이 문서의 측정과 검사는 앱 이름이 마루(Maru)이던 때 실행했습니다. 명령, 경로, 식별자, 표본 문장은 현재 이름(`maju`·`Maju`·`MAJU_`·`app.maju.Maju`·‘마주’)으로 바꿔 적었습니다. 당시 실행에서는 `maru`·`Maru`·`MARU_`·`app.maru.Maru`·‘마루’였고, 인용한 인식 결과와 확인 창 문구도 그 이름이었습니다.
+
 Whisper large-v3-turbo는 그대로 기본값이고, 설정 › 로컬 모델에서 **Cohere Transcribe 2.0 Nano**와 **Cohere Transcribe 2.0 (2B)**를
 고를 수 있습니다. 둘 다 이 Mac의 Core ML(Neural Engine)에서 돌고, 번역(Apple 번역)·자막 저장소·진행형 번역·교정·네 가지 네트워크 범위는
 Whisper와 같은 경로를 씁니다. "2B"는 매개변수 수이고, 내려받는 파일은 4.26 GB입니다.
@@ -74,7 +76,7 @@ Whisper와 같은 경로를 씁니다. "2B"는 매개변수 수이고, 내려받
 Nano의 자동 방향 한국어 첫 원문(약 1.1 s)은 고정 방향(0.58 s)보다 늦습니다. 0.5 s 안팎의 짧은 첫 중간 결과를 Cohere가 일본어 등으로
 적으면 보이지 않고 다음 결과를 기다리기 때문입니다.
 
-### 짧은 응답의 자동 언어 판정과 EN/KO 재확인 (실제 모델, 합성 25개, `maru-local-bench recheck`)
+### 짧은 응답의 자동 언어 판정과 EN/KO 재확인 (실제 모델, 합성 25개, `maju-local-bench recheck`)
 
 | 입력 (목소리) | Nano 자동 원출력 → 화면 | 2B 자동 원출력 → 화면 |
 |---|---|---|
@@ -91,7 +93,7 @@ Nano의 자동 방향 한국어 첫 원문(약 1.1 s)은 고정 방향(0.58 s)�
 
 | 점검 | 결과 |
 |---|---|
-| 제품 설치기로 실제 설치 (이 Mac의 `~/Library/Application Support/Maru/Models`) | Nano 529,794,507 B 60.7 s, 2B 4,255,175,806 B 405.6 s (약 10.5 MB/s). 파일 11개씩 모두 해시 일치, `shasum -a 256`으로 다시 확인. 사용자 모델 선택(turbo)은 그대로 |
+| 제품 설치기로 실제 설치 (이 Mac의 `~/Library/Application Support/Maju/Models`) | Nano 529,794,507 B 60.7 s, 2B 4,255,175,806 B 405.6 s (약 10.5 MB/s). 파일 11개씩 모두 해시 일치, `shasum -a 256`으로 다시 확인. 사용자 모델 선택(turbo)은 그대로 |
 | 실제 내려받기 중단 → 이어받기 | 임시 폴더로 Nano를 받다가 20 s에 프로세스 강제 종료(파일 4개 확인 + 153.6 MB 부분). 다시 실행하니 154.9 MB를 재사용하고 44 s에 완료·검증 |
 | 네트워크 차단(sandbox-exec) + Whisper 없는 모델 폴더 | 두 Cohere 모델 모두 짧은 대화 18개가 차단 없는 실행과 같은 문장·같은 지연으로 끝남 (Apple 번역 포함) |
 | 설치되지 않은 모델 | 시작이 "로컬 모델(…)이 설치되지 않았습니다…"로 끝나고 아무것도 받지 않음(네트워크 차단 상태에서도 같은 결과) |
@@ -191,26 +193,26 @@ Cohere 2.0은 14개 언어 중에서 언어를 스스로 고르고 언어를 알
 ## 5. 재현
 
 ```sh
-swift run --package-path Packages/LocalKit -c release maru-local-bench samples /tmp/maru-samples          # 합성 표본 (say)
-swift run --package-path Packages/LocalKit -c release maru-local-bench install cohere-2.0-nano cohere-2.0   # 제품 설치기
-swift build -c release --product maru-translation-bench
-B=.build/release/maru-translation-bench
+swift run --package-path Packages/LocalKit -c release maju-local-bench samples /tmp/maju-samples          # 합성 표본 (say)
+swift run --package-path Packages/LocalKit -c release maju-local-bench install cohere-2.0-nano cohere-2.0   # 제품 설치기
+swift build -c release --product maju-translation-bench
+B=.build/release/maju-translation-bench
 for m in turbo cohere-2.0-nano cohere-2.0; do                      # 모델마다 새 프로세스
-  $B local /tmp/maru-samples 2 --model $m --out /tmp/local-$m.json  # 긴 영어 45 s · 한국어 39 s, 2회
-  $B short /tmp/maru-samples --model $m --out /tmp/short-$m.json    # 짧은 대화 9개, 자동·고정
+  $B local /tmp/maju-samples 2 --model $m --out /tmp/local-$m.json  # 긴 영어 45 s · 한국어 39 s, 2회
+  $B short /tmp/maju-samples --model $m --out /tmp/short-$m.json    # 짧은 대화 9개, 자동·고정
 done
-for m in cohere-2.0-nano cohere-2.0; do $B checks /tmp/maru-samples --model $m; done   # 조용한 입력, 모델 전환
+for m in cohere-2.0-nano cohere-2.0; do $B checks /tmp/maju-samples --model $m; done   # 조용한 입력, 모델 전환
 $B report /tmp/local-*.json                                                             # 원문/번역 항목 표
 # 네트워크 차단 + Whisper 없는 모델 폴더 (cp -c -p -R 로 Cohere 폴더만 복제) / 빈 모델 폴더
 NET='(version 1)(allow default)(deny network-outbound (remote ip))(deny network-outbound (remote tcp))(deny network-outbound (remote udp))'
-MARU_MODELS_DIR=/tmp/cohere-only sandbox-exec -p "$NET" $B short /tmp/maru-samples --model cohere-2.0-nano
-MARU_MODELS_DIR=/tmp/empty-models sandbox-exec -p "$NET" $B checks /tmp/maru-samples --model cohere-2.0
+MAJU_MODELS_DIR=/tmp/cohere-only sandbox-exec -p "$NET" $B short /tmp/maju-samples --model cohere-2.0-nano
+MAJU_MODELS_DIR=/tmp/empty-models sandbox-exec -p "$NET" $B checks /tmp/maju-samples --model cohere-2.0
 # 짧은 응답의 자동 판정·재확인 근거 (WAV: 16 kHz 모노, say --data-format=LEF32@16000)
-swift run --package-path Packages/LocalKit -c release maru-local-bench recheck cohere-2.0-nano <폴더> ko-ne-yuna en-yes-samantha …
+swift run --package-path Packages/LocalKit -c release maju-local-bench recheck cohere-2.0-nano <폴더> ko-ne-yuna en-yes-samantha …
 # 테스트
 scripts/test.sh                                         # 코어·화면·통합 (실제 엔진 제외)
-MARU_REAL_LOCAL=1 scripts/test.sh                       # + 실제 Whisper·Cohere + Apple 번역
+MAJU_REAL_LOCAL=1 scripts/test.sh                       # + 실제 Whisper·Cohere + Apple 번역
 (cd Packages/LocalKit && swift test)                     # 설치기·재확인·스트리밍 + 설치된 실제 Whisper/Cohere
 ```
 
-`maru-translation-bench`는 `--model` 없이 실행하면 이전과 같이 Whisper turbo로 잽니다(docs/PROGRESSIVE.md의 명령 그대로).
+`maju-translation-bench`는 `--model` 없이 실행하면 이전과 같이 Whisper turbo로 잽니다(docs/PROGRESSIVE.md의 명령 그대로).

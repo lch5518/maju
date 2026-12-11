@@ -18,7 +18,7 @@ struct ModelSpec: Sendable, Equatable {
         /// One file directly in the Models directory with a `.<file>.verified.json` record next to it
         /// (the Whisper layout every earlier build used; kept as is so existing installs stay valid).
         case singleFile
-        /// A directory `Models/<name>` holding the files, with `.maru-verified.json` inside it.
+        /// A directory `Models/<name>` holding the files, with `.maju-verified.json` inside it.
         case directory(String)
     }
 
@@ -105,22 +105,22 @@ enum ModelCatalog {
     }
 }
 
-/// Installation of the local models in `~/Library/Application Support/Maru/Models`.
+/// Installation of the local models in `~/Library/Application Support/Maju/Models`.
 ///
-/// The directory is shared by every Maru build on the machine. A model counts as installed only when
+/// The directory is shared by every Maju build on the machine. A model counts as installed only when
 /// every pinned file has its pinned size and a verification record proves its SHA-256 matched the
 /// pinned digest when it was installed; the record is invalidated if a file's size or modification
 /// date changes. `installed` never hashes and never touches the network (a few `stat` calls), so it is
 /// safe on the main thread and on every UI refresh. Hashing happens once, while the bytes stream in.
 public enum LocalModels {
-    /// `~/Library/Application Support/Maru/Models` (override with `MARU_MODELS_DIR` for tests).
+    /// `~/Library/Application Support/Maju/Models` (override with `MAJU_MODELS_DIR` for tests).
     public static var directory: URL {
-        if let override = ProcessInfo.processInfo.environment["MARU_MODELS_DIR"], !override.isEmpty {
+        if let override = ProcessInfo.processInfo.environment["MAJU_MODELS_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("Maru/Models", isDirectory: true)
+        return base.appendingPathComponent("Maju/Models", isDirectory: true)
     }
 
     /// Installed location: the GGML file (Whisper) or the model directory (Cohere), installed or not.
@@ -242,7 +242,7 @@ public enum LocalModels {
         let verifiedAt: Date
     }
 
-    static let directoryRecordName = ".maru-verified.json"
+    static let directoryRecordName = ".maju-verified.json"
 
     static func recordURL(_ file: ModelFile, in root: URL) -> URL {
         root.appendingPathComponent(".\(file.path).verified.json")
@@ -646,7 +646,7 @@ final class FileFetch: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         self.onBytes = onBytes
         queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        queue.name = "app.maru.localkit.download"
+        queue.name = "app.maju.localkit.download"
         queue.qualityOfService = .utility
     }
 

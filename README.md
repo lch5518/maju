@@ -27,7 +27,7 @@ open dist/Maju.app
 
 빌드 결과는 `dist/Maju.app`입니다. 첫 실행에서는 **설정 › 로컬 모델**에서 인식 모델을, **설정 › 언어 팩**에서 영어↔한국어 번역 언어를 준비합니다. Gemini를 사용할 때만 설정에 API 키를 등록합니다. [로컬 모델](#3-로컬-모델-whisper--cohere) · [Apple 번역 언어 팩](#4-apple-번역-언어-팩) · [Gemini API 키](#5-gemini-api-키)
 
-Finder에서는 한국어로 **마주**, 영어로 **Maju**라고 표시됩니다. 기존 마루(Maru)를 사용했다면 같은 Mac에서 이전 설정, 이름 사전, 설치한 모델과 Gemini 키를 이어서 쓸 수 있습니다.
+Finder에서는 한국어로 **마주**, 영어로 **Maju**라고 표시됩니다. 이전 이름인 마루(Maru)로 쓰던 Mac에서는 처음 실행할 때 이전 설정, 이름 사전, 설치한 모델과 Gemini 키를 마주로 옮겨 이어서 씁니다. 옮기는 내용은 [8. 개인정보](#8-개인정보)를 참고하세요.
 
 ### 요구 사항
 | 항목 | 값 |
@@ -53,17 +53,17 @@ dist/Maju.app/Contents/MacOS/Maju --self-check
 ### 화면 검수용 격리 데모
 ```sh
 scripts/ui-demo.sh --demo-appearance=light --demo-size=520x760 --demo-scope=2   # 한 장면 띄우기
-scripts/ui-shots.sh /tmp/maru-shots                                              # 장면별 창 캡처
-scripts/ui-interact.sh /tmp/maru-interact                                        # 키보드·메뉴·팝오버·접근성 트리 검수
-MARU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maru-shots                 # 패키지한 릴리스 바이너리로 캡처
+scripts/ui-shots.sh /tmp/maju-shots                                              # 장면별 창 캡처
+scripts/ui-interact.sh /tmp/maju-interact                                        # 키보드·메뉴·팝오버·접근성 트리 검수
+MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maju-shots                 # 패키지한 릴리스 바이너리로 캡처
 ```
-- `scripts/ui-demo.sh`는 번들 식별자 `app.maru.Maru.uidemo`로 `.build/ui-demo/MajuUIDemo.app`을 만들어 `--ui-demo`로 실행합니다.
+- `scripts/ui-demo.sh`는 번들 식별자 `app.maju.Maju.uidemo`로 `.build/ui-demo/MajuUIDemo.app`을 만들어 `--ui-demo`로 실행합니다.
 - 데모는 합성 대본, 합성 입력, 합성 번역만 씁니다. 마이크, 음성 인식 모델, 네트워크, Keychain을 쓰지 않습니다.
 - 설정은 메모리에만 두고 메뉴 막대 아이콘도 넣지 않습니다. 툴바 아래에 "화면 미리보기 · 합성 자막 · 마이크 꺼짐" 알약이 늘 보입니다.
-- 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|shortcut|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns`(표본 대신 빠르게 주고받는 순간의 표본: 자막 창 이전 번역 줄 검수용), `--demo-late-turns`(몇 차례 전 "감사합니다." 뒤 차례들의 번역이 실패·진행 중인 순간의 표본) 등입니다(`Sources/Maru/LaunchOptions.swift`).
-  - 검수용: `--demo-activate`(창을 활성 모양으로), `--demo-backdrop`(자막 창 뒤에 흰 문서·색·어두운 배경 창을 띄워 유리 효과 확인), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 데모 프로세스에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음), `--demo-remember-frame`(자막 창 위치·크기만 검사 도메인 `app.maru.Maru.uidemo.frame`에 저장해 다시 실행해도 남김), `--demo-overlay-resize=WxH`(자막 창이 처음 보이면 프로세스 안에서 크기를 바꿈: 이 창은 접근성 크기 설정을 받지 않음)
+- 인자는 `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|shortcut|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns`(표본 대신 빠르게 주고받는 순간의 표본: 자막 창 이전 번역 줄 검수용), `--demo-late-turns`(몇 차례 전 "감사합니다." 뒤 차례들의 번역이 실패·진행 중인 순간의 표본) 등입니다(`Sources/Maju/LaunchOptions.swift`).
+  - 검수용: `--demo-activate`(창을 활성 모양으로), `--demo-backdrop`(자막 창 뒤에 흰 문서·색·어두운 배경 창을 띄워 유리 효과 확인), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 데모 프로세스에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음), `--demo-remember-frame`(자막 창 위치·크기만 검사 도메인 `app.maju.Maju.uidemo.frame`에 저장해 다시 실행해도 남김), `--demo-overlay-resize=WxH`(자막 창이 처음 보이면 프로세스 안에서 크기를 바꿈: 이 창은 접근성 크기 설정을 받지 않음)
   - `scripts/ui-interact.sh`는 데모 프로세스에만 키 입력과 접근성 동작을 보냅니다(다른 앱에는 보내지 않음).
-  - 데모는 전역 단축키를 등록하지 않습니다(설정 › 단축키에 "격리 데모: 등록하지 않음"). `--demo-hotkey-test`(검사 스크립트 전용)만 검사 전용 키 ⌃⇧F16–F19 를 등록하고, 단축키 설정을 별도 검사 저장소 `app.maru.Maru.uidemo.hotkey`에 둡니다.
+  - 데모는 전역 단축키를 등록하지 않습니다(설정 › 단축키에 "격리 데모: 등록하지 않음"). `--demo-hotkey-test`(검사 스크립트 전용)만 검사 전용 키 ⌃⇧F16–F19 를 등록하고, 단축키 설정을 별도 검사 저장소 `app.maju.Maju.uidemo.hotkey`에 둡니다.
   - 값은 `=`로 붙여 씁니다. 따로 떨어진 인자는 AppKit이 열 파일로 보고 첫 창을 열지 않습니다.
 - 설계 의도, 대비 계산, 실제 스크린샷과 검증 범위는 **[docs/UI-REVIEW.md](docs/UI-REVIEW.md)** 에 있습니다.
 
@@ -161,7 +161,7 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 
 ### 두 모델 비교 (이 M6 실측 — 최종 코드, 실행 B)
 
-출처는 LocalKit 벤치마크 하네스(`maru-local-bench stream`)의 실행 B입니다. 최종 LocalKit 코드(c5f50d1)에서 측정했으며, 회차별 표와 표본별 원자료는 **[docs/LOCAL.md](docs/LOCAL.md) §7B**("결과 — 실행 B")에 있습니다. 같은 문서의 "요약 — 기본값과 근거" 표도 실행 B 기준입니다. 실제 Metal 인식기와 실제 Apple 번역(고품질)을 썼습니다. 입력은 `say` 합성 음성 9개입니다:
+출처는 LocalKit 벤치마크 하네스(`maju-local-bench stream`)의 실행 B입니다. 최종 LocalKit 코드(c5f50d1)에서 측정했으며, 회차별 표와 표본별 원자료는 **[docs/LOCAL.md](docs/LOCAL.md) §7B**("결과 — 실행 B")에 있습니다. 같은 문서의 "요약 — 기본값과 근거" 표도 실행 B 기준입니다. 실제 Metal 인식기와 실제 Apple 번역(고품질)을 썼습니다. 입력은 `say` 합성 음성 9개입니다:
 - 영어 4개: 질문, 부정, 이름, "Yes."
 - 한국어 5개: "네.", 답변, 부정, 이름, 오전 문장
 
@@ -180,7 +180,7 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 | 고유명사 | "제미니 위스퍼 빌드" → "재민이 위스퍼필드"(모든 회차). 번역 "Gemini Whisper" → "제미니 휘퍼" | 같음 |
 | 단독 "네" (실제 출력) | 모든 회차 "네." → "Yes." | 모든 회차 "네." → "Yes." |
 
-- **모델 파일 크기와 메모리**: 1.62 GB와 0.57 GB는 디스크의 모델 파일 크기입니다. 실행 중 프로세스가 차지하는 메모리는 이보다 큽니다. 예를 들어 turbo를 미리 올린 Maru 앱 프로세스의 RSS는 실행 12초 뒤 약 1.9 GB였습니다(`ps` 실측).
+- **모델 파일 크기와 메모리**: 1.62 GB와 0.57 GB는 디스크의 모델 파일 크기입니다. 실행 중 프로세스가 차지하는 메모리는 이보다 큽니다. 예를 들어 turbo를 미리 올린 Maju 앱 프로세스의 RSS는 실행 12초 뒤 약 1.9 GB였습니다(`ps` 실측).
 - **수량은 세 경우를 구분합니다** (docs/LOCAL.md §7.6):
   1. 스트리밍 원문 인식에서는 두 모델 모두 "쉰"을 "50"으로 적었고, 원문과 번역의 핵심어 검사도 통과했습니다(§7B 표본별 표의 ko-negation, 누락 없음). 하네스 원출력에서 번역은 "오리온 검토 후에 50개만 필요해요." → "…Only 50 are needed after Orion's review."였습니다.
   2. q5만 오프라인 5초 디코드에서 "쉰 개만"을 "5개만"으로 적었습니다(4/4회).
@@ -192,7 +192,7 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 - 아직 재지 않은 것: 실제 사람 목소리와 실제 마이크, 다른 Mac 기종(docs/LOCAL.md §8).
 
 - 설정 › **로컬 모델**에서 네 모델 각각의 실제 설치 상태와 내려받기 크기를 보고, 내려받고(진행률·취소·이어받기), 사용할 모델을 고릅니다. 모델 파일은 고정 리비전이며 파일마다 SHA-256으로 검증합니다. 설치한 뒤에는 모델을 확인하거나 불러올 때 네트워크를 쓰지 않습니다.
-- 저장 위치: `~/Library/Application Support/Maru/Models` (설정에서 **Finder에서 보기**)
+- 저장 위치: `~/Library/Application Support/Maju/Models` (설정에서 **Finder에서 보기**)
 - 요청한 모델이 없으면 다른 모델이나 CPU로 대신하지 않습니다. 시작 전에 배너로 설치를 안내합니다.
 - 로컬 엔진이 선택되어 있으면 앱을 켤 때와 모델·엔진을 바꿀 때(통역 중이 아닐 때) `LocalModels.prewarm`으로 모델을 미리 올립니다. Cohere 2B의 첫 로드는 수십 초 걸리며, 그동안 시작하면 "불러오는 중" 상태가 보이고 정지로 취소할 수 있습니다. 새로 빌드한 앱의 첫 로드는 Metal 셰이더 컴파일로 약 7–8초 걸리고, 그 뒤로는 turbo 0.5–1.6초, q5 약 0.25초입니다(docs/LOCAL.md §2). 미리 올려 두면 이 시간이 시작 버튼을 누른 뒤의 대기에서 빠집니다.
 - 모델 출처(고정 리비전과 SHA-256), 인식 동작, 전체 벤치마크 방법은 **[docs/LOCAL.md](docs/LOCAL.md)** 를 참고하세요.
@@ -206,7 +206,7 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 
 ## 5. Gemini API 키
 
-- 설정 › **Gemini**에서 입력합니다. 로그인 Keychain에 앱 전용 일반 암호로 저장합니다(서비스 `app.maru.Maru.gemini`, 계정 `gemini-api-key`, 새로 저장할 때의 이름 “Maju – Gemini API 키”).
+- 설정 › **Gemini**에서 입력합니다. 로그인 Keychain에 앱 전용 일반 암호로 저장합니다(서비스 `app.maju.Maju.gemini`, 계정 `gemini-api-key`, 새로 저장할 때의 이름 “Maju – Gemini API 키”).
 - 저장한 키는 화면에 다시 보이지 않고 로그에도 남지 않으며, 상태는 "Keychain 에 저장됨"으로만 표시합니다. 시작할 때마다 읽고 앱 메모리에 따로 보관하지 않습니다.
 - Live 연결에서는 WebSocket 업그레이드 헤더 `x-goog-api-key`로 보내고 URL에는 넣지 않습니다. Decision에서도 같은 헤더를 씁니다.
 - 키가 없으면 ③④는 시작하지 않고, 교정 스위치는 꺼진 채 비활성화됩니다. ①은 키 없이 동작합니다.
@@ -219,7 +219,7 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 
 1. **최종 원문에서만** 변형을 찾습니다. 중간 결과는 교정하지 않습니다.
    - 라틴 문자는 단어 경계를 지키며 대소문자를 구분하지 않습니다.
-   - 한글은 앞 경계를 지키고, 뒤에 붙는 조사(은/는/이/가/를/에서/으로 …)만 허용합니다. 예: `마루는`은 일치, `산마루`·`마루타`는 불일치.
+   - 한글은 앞 경계를 지키고, 뒤에 붙는 조사(은/는/이/가/를/에서/으로 …)만 허용합니다. 예: `마주는`은 일치, `산마주`·`마주타`는 불일치.
    - 겹치면 긴 쪽이 우선이고, 이미 표준형이면 후보에서 뺍니다.
 2. 같은 원문 표현과 같은 후보 집합을 한 그룹으로 묶어, 그룹마다 Decision 요청을 1건 보냅니다(자막당 최대 4건). **후보 표준형만** 보냅니다.
 3. 문맥은 **후보가 들어 있는 현재 발화의 그 문장**만 보냅니다. 후보를 가운데에 두고 생략 기호까지 포함해 160자 이내로 자릅니다. 이전 발화는 보내지 않습니다.
@@ -239,7 +239,8 @@ Cohere 두 모델의 설치·인식 경로·영어/한국어가 아닌 출력 �
 ## 8. 개인정보
 
 - **저장하지 않음**: 대화 기록(원문·번역)은 메모리에만 두며(최근 200줄), 오디오 파일은 만들지 않고, 인식·번역 내용을 로그로 남기지 않습니다. 화자 구분이나 음성 출력(스피커 재생)도 하지 않습니다.
-- **저장함**: 설정(엔진, 방향, 마이크 UID, 모델 선택(`turbo`/`q5`/`cohere-2.0-nano`/`cohere-2.0`), 자막 글자 크기: 메인 창·자막 창, 자막 창 배경 투명도, 자막 창 위치·크기(창 테두리 숫자 넷), 전역 단축키 조합과 켜기/끄기)과 이름 사전(UserDefaults), Gemini 키(Keychain), 음성 인식 모델 파일(Whisper·Cohere, `~/Library/Application Support/Maru/Models`). 격리 데모(`--ui-demo`)는 이 중 아무것도 읽거나 쓰지 않습니다(`--demo-remember-frame` 검사만 자막 창 위치·크기를 별도 도메인 `app.maru.Maru.uidemo.frame`에 씀).
+- **저장함**: 설정(엔진, 방향, 마이크 UID, 모델 선택(`turbo`/`q5`/`cohere-2.0-nano`/`cohere-2.0`), 자막 글자 크기: 메인 창·자막 창, 자막 창 배경 투명도, 자막 창 위치·크기(창 테두리 숫자 넷), 전역 단축키 조합과 켜기/끄기)과 이름 사전(UserDefaults), Gemini 키(Keychain), 음성 인식 모델 파일(Whisper·Cohere, `~/Library/Application Support/Maju/Models`). 격리 데모(`--ui-demo`)는 이 중 아무것도 읽거나 쓰지 않습니다(`--demo-remember-frame` 검사만 자막 창 위치·크기를 별도 도메인 `app.maju.Maju.uidemo.frame`에 씀).
+- **이전 이름 마루에서 옮기기**: 실제 앱을 처음 실행할 때 한 번만, 설정 도메인 `app.maru.Maru`에서 새 도메인 `app.maju.Maju`에 없는 값을 복사하고, `~/Library/Application Support/Maru/Models`를 `Maju/Models`로 옮기며(새 폴더에 내용이 있으면 그대로 둠), Keychain 항목 `app.maru.Maru.gemini`를 `app.maju.Maju.gemini`로 옮깁니다. 이전 앱이 만든 Keychain 항목이라 macOS가 접근 허용을 한 번 물을 수 있습니다. 번들 식별자가 바뀌었으므로 마이크 권한도 다시 묻습니다.
 - Live가 돌려주는 오디오는 디코드하거나 재생하지 않습니다(GeminiBridge).
 
 ## 9. 구조
@@ -250,10 +251,10 @@ Git에는 소스, SwiftPM 버전 고정 파일, 아이콘 원본, 문서와 합�
 Package.swift (루트, macOS 26)
 ├─ Packages/LocalKit      ── 로컬 워커: LocalRecognizer, LocalModels(설치기), MacTranslator, WhisperEngine(whisper.cpp XCFramework), CohereEngine(FluidAudio 0.18.6 CoherePipeline, Core ML)
 ├─ Packages/GeminiBridge  ── 클라우드 워커: LiveInterpreter, WordDecision, GeminiEndpoint
-├─ Sources/MaruCore       ── 범위·자막 저장소·버전 번역·사전 매칭·세대 펜싱 교정·세션·자막 창 이전 번역 고르기·Keychain (UI 비의존, 테스트 가능)
-├─ Sources/MaruCapture    ── CoreAudio 장치 목록/경로/변경 감지, AVAudioEngine 캡처 → 16 kHz 모노 Float32 100 ms
-├─ Sources/MaruEngines    ── LocalKit/GeminiBridge ↔ MaruCore 어댑터 (전송 직전 게이트 확인)
-└─ Sources/Maru           ── SwiftUI 앱: 메인 창, 항상 위 자막 창, 메뉴 막대, 설정, 전역 단축키(Carbon 독점 등록·기록기), --self-check, 격리 화면 데모(--ui-demo)
+├─ Sources/MajuCore       ── 범위·자막 저장소·버전 번역·사전 매칭·세대 펜싱 교정·세션·자막 창 이전 번역 고르기·Keychain (UI 비의존, 테스트 가능)
+├─ Sources/MajuCapture    ── CoreAudio 장치 목록/경로/변경 감지, AVAudioEngine 캡처 → 16 kHz 모노 Float32 100 ms
+├─ Sources/MajuEngines    ── LocalKit/GeminiBridge ↔ MajuCore 어댑터 (전송 직전 게이트 확인)
+└─ Sources/Maju           ── SwiftUI 앱: 메인 창, 항상 위 자막 창, 메뉴 막대, 설정, 전역 단축키(Carbon 독점 등록·기록기), --self-check, 격리 화면 데모(--ui-demo)
 
 마이크 ─▶ MicrophoneCapture ─(AsyncStream, 순서 보존)─▶ 단일 펌프 ─▶ 현재 엔진(Local 또는 Live).push
 엔진 콜백 ─(AsyncStream)─▶ @MainActor 세션 ─▶ CaptionStore ─▶ TranslationScheduler (로컬 번역: 진행형 미리보기·최종 전체 번역·Live 미리보기 마감)
@@ -264,20 +265,20 @@ Package.swift (루트, macOS 26)
 
 ```sh
 scripts/test.sh                                   # 전체 (CLT 환경에서 Swift Testing 매크로 플러그인 자동 지정)
-scripts/test.sh --filter MaruCoreTests            # 코어 120개 (진행형 번역 44개, 모델 불러오는 중 정지 2개 포함)
-scripts/test.sh --filter MaruUITests              # 화면 표현·격리 데모·전역 단축키 114개
+scripts/test.sh --filter MajuCoreTests            # 코어 120개 (진행형 번역 44개, 모델 불러오는 중 정지 2개 포함)
+scripts/test.sh --filter MajuUITests              # 화면 표현·격리 데모·전역 단축키 114개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
-MARU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper·Cohere Nano·2B (설치된 것만)
+MAJU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper·Cohere Nano·2B (설치된 것만)
 (cd Packages/LocalKit && swift test)              # LocalKit 64개: 설치기(루프백 HTTP), Cohere 재확인, 스트리밍, 설치된 실제 Whisper·Cohere
-MARU_DEMO_FROM=dist/Maju.app scripts/hotkey-check.sh /tmp/maru-hotkey   # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 키, 아래)
-MARU_DEMO_FROM=dist/Maju.app scripts/shortcut-captions-check.sh /tmp/maru-captions   # 단축키로 시작할 때 자막 창 (포커스를 빼앗지 않음, 아래)
-MARU_DEMO_FROM=dist/Maju.app scripts/overlay-drag-check.sh /tmp/maru-overlay        # 자막 창 끌기 영역·배경 투명도·위치와 크기 기억·머리 줄 (데모 pid 에만, 아래)
+MAJU_DEMO_FROM=dist/Maju.app scripts/hotkey-check.sh /tmp/maju-hotkey   # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 키, 아래)
+MAJU_DEMO_FROM=dist/Maju.app scripts/shortcut-captions-check.sh /tmp/maju-captions   # 단축키로 시작할 때 자막 창 (포커스를 빼앗지 않음, 아래)
+MAJU_DEMO_FROM=dist/Maju.app scripts/overlay-drag-check.sh /tmp/maju-overlay        # 자막 창 끌기 영역·배경 투명도·위치와 크기 기억·머리 줄 (데모 pid 에만, 아래)
 ```
 Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러그인을 찾지 못하는 경우가 있습니다. 그래서 `scripts/test.sh`가 `-load-plugin-library`를 붙입니다.
-`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MARU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 단축키로 시작할 때 자막 창을 여는 빌드에서는 화면 100개(새 테스트 5개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 자막 창 위치·크기 기억과 머리 줄 하나로 낮춘 빌드에서는 화면 113개(위치·크기 9개, 투명도 기본값 1개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 진행형 번역을 넣은 빌드에서는 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 114개, 통합 19개(실제 Whisper 3개 포함), 코어 118개가 모두 통과했습니다. Cohere 모델을 넣은 빌드에서는 `MARU_REAL_LOCAL=1 scripts/test.sh`로 화면 114개, 통합 20개(실제 Whisper 3개, 실제 Cohere Nano·2B 세션 포함), 코어 120개, `Packages/LocalKit`의 `swift test`로 64개(실제 Whisper 스위트와 실제 Cohere Nano·2B 스위트 포함), GeminiBridge 64개가 모두 통과했습니다.
+`GeminiEndpoint.override`는 프로세스 전역 설정입니다. 그래서 GeminiBridge를 쓰는 모든 테스트는 스위트를 가로지르는 비동기 잠금(`Endpoints.exclusive`) 안에서만 돕니다. 쓰지 않는 칸과 테스트 사이 상태는 닫힌 루프백 포트(127.0.0.1:9)를 가리키게 해서, 더미 키가 공개 Google 엔드포인트로 나가지 않습니다. 자막 창 이전 번역 줄을 넣은 빌드에서 `MAJU_REAL_LOCAL=1 scripts/test.sh`로 화면 41개, 통합 13개, 코어 66개를 모두 통과했습니다. 이전 번역 줄이 바로 앞 차례만 보도록 고친 빌드에서는 `scripts/test.sh`로 화면 43개, 통합 13개(실제 Whisper 2개는 `MAJU_REAL_LOCAL` 없이 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 빌드에서는 `scripts/test.sh`로 화면 84개(새 단축키 테스트 41개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 단축키로 시작할 때 자막 창을 여는 빌드에서는 화면 100개(새 테스트 5개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 자막 창 위치·크기 기억과 머리 줄 하나로 낮춘 빌드에서는 화면 113개(위치·크기 9개, 투명도 기본값 1개 포함), 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 진행형 번역을 넣은 빌드에서는 `MAJU_REAL_LOCAL=1 scripts/test.sh`로 화면 114개, 통합 19개(실제 Whisper 3개 포함), 코어 118개가 모두 통과했습니다. Cohere 모델을 넣은 빌드에서는 `MAJU_REAL_LOCAL=1 scripts/test.sh`로 화면 114개, 통합 20개(실제 Whisper 3개, 실제 Cohere Nano·2B 세션 포함), 코어 120개, `Packages/LocalKit`의 `swift test`로 64개(실제 Whisper 스위트와 실제 Cohere Nano·2B 스위트 포함), GeminiBridge 64개가 모두 통과했습니다.
 
 `scripts/hotkey-check.sh`는 실제 macOS에서 전역 단축키를 검사합니다(결과: [docs/ui/hotkey-check.log](docs/ui/hotkey-check.log)).
-- 격리 데모(`--demo-hotkey-test`, 합성 엔진·합성 입력, 마이크·오디오·대화 내용·Keychain 없음)는 검사 전용 키 ⌃⇧F16–F19만 등록합니다(처음 기본값 ⌃⇧F18). 단축키 설정은 별도 저장소 `app.maru.Maru.uidemo.hotkey`에만 쓰고 시작과 끝에 지웁니다. 실제 마주가 열려 있으면 검사를 시작하지 않습니다. 테스트 도중 실제 마주가 열리면 이후 전역 키 입력도 차단합니다.
+- 격리 데모(`--demo-hotkey-test`, 합성 엔진·합성 입력, 마이크·오디오·대화 내용·Keychain 없음)는 검사 전용 키 ⌃⇧F16–F19만 등록합니다(처음 기본값 ⌃⇧F18). 단축키 설정은 별도 저장소 `app.maju.Maju.uidemo.hotkey`에만 쓰고 시작과 끝에 지웁니다. 실제 마주가 열려 있으면 검사를 시작하지 않습니다. 테스트 도중 실제 마주가 열리면 이후 전역 키 입력도 차단합니다.
 - 다른 프로세스(`scripts/hotkey-tool.swift hold`)가 조합을 실제로 독점 등록해 충돌을 만듭니다. 처음 실행 때 기본 조합이 점유되어 있으면 "등록하지 못함"이 되고 다른 조합을 차지하지 않는지, 놓은 뒤 **다시 확인**으로 등록되는지 봅니다.
 - 검사용 앞 창(다른 프로세스)이 맨 앞인 채로 조합을 누른 채 있으면 시작이 한 번만 되고, 놓음이 오고, 한 번 더 누르면 정지하는지 봅니다. 마주는 비활성으로 남고, 앞 창은 그 키를 받지 않으며 맨 앞을 잃지 않아야 합니다.
 - 설정 기록기를 접근성으로 누르고 System Events로 조합을 보냅니다. 새 조합으로 바꾸면 이전 조합이 풀리는지, 기록한 키를 누른 채 있어도 통역이 바뀌지 않는지, 기록 중 지금 조합을 누르면 "그대로"인지, ⌘↩는 거절되고 통역이 시작되지 않는지, esc로 취소되는지 봅니다. 켜져 있는 macOS 단축키 ⇧⌘/를 누르면 거절되는지, 다른 앱이 독점한 조합은 그 앱만 받는지도 봅니다.
@@ -291,16 +292,16 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 `scripts/overlay-drag-check.sh`는 비활성 자막 창의 끌리는 곳(머리 줄·빈 곳·이전 번역·지금 번역·원문)과 누름이 먼저인 곳(교정 링크·교정 버튼·복사 메뉴·글자 크기·시작·최신 자막으로·스크롤 막대), 배경 투명도의 실시간 적용과 손쉬운 사용 설정을 데모 pid 에만 보낸 입력으로 봅니다(결과: [docs/ui/overlay-drag-check.log](docs/ui/overlay-drag-check.log), `b36cede` 릴리스 바이너리 67개 통과). 창 끌기는 창 서버가 실제 마우스를 따라 옮기므로 이 검사는 끌기 시작(창 이동 요청)까지만 확인하고, 실제 이동 거리는 보지 않습니다. 위치·크기 기억은 별도 데모 프로세스 셋이 검사 도메인 하나를 나눠 쓰며 툴바·⇧⌘K·⌘↩로 열고, 접근성으로 옮기고 프로세스 안에서 크기를 바꾼 뒤 닫았다 열기·⌘Q 뒤 다시 실행·화면 밖과 깨진 저장값을 봅니다. 머리 줄은 작은 기본 크기와 키운 창에서 이전 번역 줄과 지금 번역의 간격, 조작이 같은 줄 오른쪽인지, 상태 글자가 없는지를 접근성 위치로 잽니다. 실제 마우스의 가장자리 크기 조절과 여러 화면은 이 검사로 보지 못하고 단위 테스트(`OverlayFrameTests`)로만 봅니다.
 - 같은 격리 데모와 검사 전용 키 ⌃⇧F18을 쓰지만 검사용 앞 창을 띄우지 않고 지금 앞의 앱을 그대로 둡니다. 보낼 때마다 데모가 ⌃⇧F18을 독점 등록하고 있는지 확인하므로 키는 앞의 앱에 닿지 않습니다. 실제 마주가 실행 중이면 전역 키는 하나도 보내지 않고, 단축키 단계는 같은 시작 경로를 쓰는 ⌘↩를 데모 pid에만 보내 대신 확인합니다. 사용자가 타이핑 중이면 잠깐 기다리고, 계속되면 그 항목을 SKIP으로 남깁니다. ⌘↩·⇧⌘K는 데모 pid에만 보냅니다.
 - 창을 모두 닫은 처음 실행, 정지 뒤 남음, 이미 떠 있음(위치·크기), 통역 중 직접 닫음, 스위치 끄기(저장·다시 실행), ⌘↩, 가린 마주, 시작 실패를 봅니다. 실제 기본 ⌃⇧↩는 보내지 않습니다.
-- 다른 격리 데모나 `hotkey-check.sh`가 실행 중이면 시작하지 않습니다(검사 키·저장소가 겹침). 실제 마주가 실행 중이면 `MARU_HOTKEY_REAL_DEFAULT=1`을 쓰지 마세요. 데모가 ⌃⇧↩를 등록하지 못하면 그 키가 실제 마주로 갑니다.
+- 다른 격리 데모나 `hotkey-check.sh`가 실행 중이면 시작하지 않습니다(검사 키·저장소가 겹침). 실제 마주가 실행 중이면 `MAJU_HOTKEY_REAL_DEFAULT=1`을 쓰지 마세요. 데모가 ⌃⇧↩를 등록하지 못하면 그 키가 실제 마주로 갑니다.
 
 | 스위트 | 내용 |
 |---|---|
-| `MaruCoreTests` (55) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 지정한 자막만 지우기(`CaptionStore.remove(ids:)`, 나머지 색인 유지), 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
+| `MajuCoreTests` (55) | ② 문구 일치와 네 범위, 안정 UUID 중간→최종, 지정한 자막만 지우기(`CaptionStore.remove(ids:)`, 나머지 색인 유지), 늦은 중간 결과 무시, 빈 최종 결과로 철회, 버전 번역(합치기·오래된 결과 거부), 사전 경계·조사·겹침·후보 병합·일치 위치만 교체, 문맥은 현재 문장만이고 상한은 생략 기호 포함, 교정 채택·기권·오류·시간 초과, **Decision 대기 중이나 재번역 중에 끄면 적용 안 함**, 키 삭제 시 취소. 세션: **시뮬레이션 선 위 네 범위 요청 수**, Live→로컬 즉시 차단, 정지 후 전송 0, 방향 전환 뒤 늦은 최종, Live 종료 실패 → 대기 상태 → 재시작, 입력 끊김, 반복 시작/정지 |
 | `FourModeWireTests` (5, 직렬 + 스위트 간 단일 잠금) | **실제 GeminiBridge**(`LiveInterpreter`→`URLSessionWebSocketTask`, `WordDecision`→`URLSession`)를 `GeminiEndpoint.override`로 127.0.0.1 모의 서버에 연결합니다. 서버 소켓에서 받은 직렬화 프레임과 요청을 범위별로 셉니다. ① 0바이트. ② Decision POST 3건, WS 0. ③ WS 1, setup 1, 오디오 9(태그 1…9 순서), audioStreamEnd 1, POST 0. ④ ③과 POST 3. 모든 Decision 본문에 이전 발화 표식이나 오디오, 키가 없음. 헤더 키와 모델 ID. Live→로컬 전환 뒤 소켓 도착 0. 응답 대기 중 끄기. 기권과 낮은 확신도. 키가 없으면 접속 0 |
-| `MaruUITests` (113) | **전역 단축키(52)**: 검토 뒤 보완(11) — 보통 키 + fn(지구본) 거절·기능 키/방향 키의 fn 은 받음(AppKit `NSEvent` 표시 변환 포함), 범위 밖·특수·수정 키 코드 거절과 저장값의 기본값 대체(자체 점검 줄 포함), 실제 자판 경로에서 깨진 키 코드 표기가 멈추지 않음, ⌃↩ 기록·저장·다시 실행·macOS 단축키 겹침. 그 밖에 기본 ⌃⇧↩와 규칙(맨 키·⇧/⌥ 글자·수정 키 하나·⌘↩ 등 마주 안 단축키·표준 단축키 거절), macOS 단축키 비교(fn 처리), 누름 경계(누른 채 반복 무시, 놓기를 잃어도 2초 뒤 회복), 표기(자판 글자, 특수 키 기호, 설치된 프랑스어·독일어·한글 자판 자료로 바꿔 본 글자, 현재 ASCII 자판), 처음 실행 등록, 이전 빌드 설정 무시, 깨진 저장값, 기본 조합 점유 → 대체 없음, 새 조합 먼저 등록 뒤 이전 해제, 실패한 바꾸기는 쓰던 조합 유지, 다시 실행·끄기 저장, 기본값 되돌리기, 늦은 이벤트 무시, 기록기(취소·거절 후 계속·기록 중 누름은 통역 안 바꿈·기록한 키 누른 채 반복 무시), 종료 해제, 검사용 데모 설정, 문구, 합성 세션 시작/정지와 ⌘↩ 경로. 맑은 유리 자막 글자의 불투명도와 흰 배경에서의 대비. 표본 지우기는 표본 줄만 지우고 그 사이 들어온 실제 자막은 남김. 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김, 말한 쪽 이름). ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위 전송 설명이 서로 다름. 방향 이름(좁은 창 이름 포함)과 단축키, 시작/정지 이름이 모든 창에서 같음. 검수 인자(`--demo-activate`, `--demo-reduce-transparency`)는 `--ui-demo` 없이는 무시. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
+| `MajuUITests` (113) | **전역 단축키(52)**: 검토 뒤 보완(11) — 보통 키 + fn(지구본) 거절·기능 키/방향 키의 fn 은 받음(AppKit `NSEvent` 표시 변환 포함), 범위 밖·특수·수정 키 코드 거절과 저장값의 기본값 대체(자체 점검 줄 포함), 실제 자판 경로에서 깨진 키 코드 표기가 멈추지 않음, ⌃↩ 기록·저장·다시 실행·macOS 단축키 겹침. 그 밖에 기본 ⌃⇧↩와 규칙(맨 키·⇧/⌥ 글자·수정 키 하나·⌘↩ 등 마주 안 단축키·표준 단축키 거절), macOS 단축키 비교(fn 처리), 누름 경계(누른 채 반복 무시, 놓기를 잃어도 2초 뒤 회복), 표기(자판 글자, 특수 키 기호, 설치된 프랑스어·독일어·한글 자판 자료로 바꿔 본 글자, 현재 ASCII 자판), 처음 실행 등록, 이전 빌드 설정 무시, 깨진 저장값, 기본 조합 점유 → 대체 없음, 새 조합 먼저 등록 뒤 이전 해제, 실패한 바꾸기는 쓰던 조합 유지, 다시 실행·끄기 저장, 기본값 되돌리기, 늦은 이벤트 무시, 기록기(취소·거절 후 계속·기록 중 누름은 통역 안 바꿈·기록한 키 누른 채 반복 무시), 종료 해제, 검사용 데모 설정, 문구, 합성 세션 시작/정지와 ⌘↩ 경로. 맑은 유리 자막 글자의 불투명도와 흰 배경에서의 대비. 표본 지우기는 표본 줄만 지우고 그 사이 들어온 실제 자막은 남김. 실행 인자(인자가 없으면 실제 앱 그대로, `--demo-*`는 `--ui-demo` 없이는 무시). 메모리 설정 저장소가 `UserDefaults.standard`를 바꾸지 않음. 데모 `AppModel`: 마이크 없음, Keychain 저장·삭제 거부, 키 없음이면 Live 시작 안 함. 합성 엔진: 같은 UUID로 인식 중 → 최종, 고정 방향 언어만. 합성 ② 세션에서 교정과 재번역이 같은 자막에 적용됨. 자막 표현(인식 중·번역 중·최종·실패, 실패하면 이전 중간 번역 숨김, 말한 쪽 이름). ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위 전송 설명이 서로 다름. 방향 이름(좁은 창 이름 포함)과 단축키, 시작/정지 이름이 모든 창에서 같음. 검수 인자(`--demo-activate`, `--demo-reduce-transparency`)는 `--ui-demo` 없이는 무시. 글자 크기와 배치 기준. 새 자막 따라가기 규칙(내용이 늘어도 유지, 위로 올리면 해제, 다시 내리면 재개) |
 | `CaptureTests` (4) | 실제 AVAudioEngine에서 합성 버퍼를 오프라인으로 렌더링해 오디오 큐의 앱 캡처 콜백과 첫 100 ms 조각 수신을 검증합니다. 스테레오 → 16 kHz 모노, 16비트 다운믹스, CoreAudio 입력 장치의 UID와 경로도 확인합니다. |
 | 진행형 번역 (`ProgressiveDraftTests` 17, `ProgressiveLocalTests`·`ProgressiveLiveTests`·`ProgressiveSessionTests`·`StaleNativeFinalTests` 27, `ProgressiveWireTests` 5) | 절 확정·무효화·겹침 없는 조합, 원문이 같은 최종도 전체 번역, 빈칸·되돌림 없음, 지우기·정지·최종 뒤 늦은 결과, Live 2초 마감(수동 시계), 반복·오래된 Live 번역, 새 Live 번역 우선, 오래된 Live 조각 최종 → 전체 보완, 숫자 문장부호, 언어 팩 없음, **실제 GeminiBridge 소켓에서 네 범위 요청 수 그대로**. 자세히: [docs/PROGRESSIVE.md](docs/PROGRESSIVE.md) §3.5 |
-| `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MARU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역. 설치된 **Cohere Nano·2B**로 자동 방향 영어 질문·단독 "네"·"Yes" → 줄마다 올바른 언어와 번역, ① 전송 없음 |
+| `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MAJU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역. 설치된 **Cohere Nano·2B**로 자동 방향 영어 질문·단독 "네"·"Yes" → 줄마다 올바른 언어와 번역, ① 전송 없음 |
 | LocalKit (`swift test`, 64) | **설치기 15**(127.0.0.1 HTTP: 여러 파일 원자 설치, 설치 뒤 요청 0, 끊긴 전송 Range 이어받기, 서버가 범위 무시, 취소 뒤 이어받기, 마지막 호출자 취소 직후 다시 받기(끝나 가는 작업에 끼지 않고 이전 쓰기가 멈춘 뒤 새로 이어 받음, 쓰는 작업은 늘 하나), 다른 호출자가 남아 있을 때 다시 받기, 동시 호출 한 번만 받기, 한 호출자 취소, 해시 불일치, HTTP 404, 파일 변경 감지(해시 없이), 새 리비전 원자 교체, HTTPS 아닌 주소 거부, 고정 카탈로그·이전 Whisper 기록 형식). **Cohere 언어 처리**(글자 체계, 측정값으로 재확인 판단, 다른 언어 버림, 확률, 바이트 폴백, 점수 없는 결과의 글자 규칙, 취소). **Cohere 같은 스트리밍**(다른 글자 중간 결과 숨김, 재확인 최종, 버린 재확인, 고정 방향). 설치돼 있으면 **실제 Cohere Nano·2B**(자동 대화 5발화와 단독 "네"·"Yes", 고정 방향, 조용한 방, 재확인 루프 = `CoherePipeline` 출력, 중간 결과 취소)와 실제 Whisper 스위트 |
 
 ## 11. 패키징과 서명
@@ -310,9 +311,9 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
    - 링크 단계에 실제 SDK 버전을 적습니다(`scripts/sdk-link-flags.sh`: `-platform_version macos 26.0 <xcrun SDK>`). SwiftPM(CLT)은 배포 대상 26.0 패키지의 `LC_BUILD_VERSION` sdk 를 26.0으로 적어, macOS 27에서도 26 호환 모양으로 그려지기 때문입니다. 검증 단계에서 `xcrun vtool -show-build` 결과(minos 26.0, sdk 27.2)가 사용한 SDK와 같은지 확인합니다.
 2. 번들을 조립합니다. 실행 파일을 `strip -S`하고, `whisper.framework`를 `Contents/Frameworks`에 넣고 rpath `@executable_path/../Frameworks`를 추가합니다. FluidAudio는 실행 파일에 정적으로 들어갑니다. ‘마주’ 아이콘은 [벡터 원본](Artwork/AppIcon.svg)의 [1024px PNG](Artwork/AppIcon.png)에서 각 크기를 생성해 `AppIcon.icns`로 묶습니다. 번들에는 `Info.plist`, `PkgInfo`, 제3자 고지 `THIRD-PARTY-NOTICES.md`와 `licenses/`도 포함합니다. 모델 가중치는 설정에서 내려받습니다.
 3. 모든 파일 시각을 `SOURCE_DATE_EPOCH`(마지막 커밋 시각)로 맞추고 확장 속성을 지웁니다.
-4. 서명은 안쪽부터 합니다: 프레임워크를 먼저, 앱을 나중에. Hardened Runtime(`--options runtime`)을 켜고 `--timestamp=none`, 식별자는 `app.maru.Maru`입니다.
-   - 기본은 **ad-hoc**입니다(`-`). 이 Mac에는 개발자 인증서가 없습니다. ad-hoc에는 Team ID가 없어서 Hardened Runtime 라이브러리 검증이 내장 `whisper.framework`를 거부합니다(실측). 그래서 ad-hoc일 때만 `com.apple.security.cs.disable-library-validation`을 더합니다(`scripts/Maru.adhoc.entitlements`).
-   - `MARU_SIGN_IDENTITY="Developer ID Application: …"`이면 `scripts/Maru.entitlements`(마이크 entitlement만)를 씁니다. 이 경우 공증(notarization)은 따로 하세요.
+4. 서명은 안쪽부터 합니다: 프레임워크를 먼저, 앱을 나중에. Hardened Runtime(`--options runtime`)을 켜고 `--timestamp=none`, 식별자는 `app.maju.Maju`입니다.
+   - 기본은 **ad-hoc**입니다(`-`). 이 Mac에는 개발자 인증서가 없습니다. ad-hoc에는 Team ID가 없어서 Hardened Runtime 라이브러리 검증이 내장 `whisper.framework`를 거부합니다(실측). 그래서 ad-hoc일 때만 `com.apple.security.cs.disable-library-validation`을 더합니다(`scripts/Maju.adhoc.entitlements`).
+   - `MAJU_SIGN_IDENTITY="Developer ID Application: …"`이면 `scripts/Maju.entitlements`(마이크 entitlement만)를 씁니다. 이 경우 공증(notarization)은 따로 하세요.
 5. 검증합니다: `codesign --verify --strict`, 마이크 entitlement, `NSMicrophoneUsageDescription`, 실행 파일 SHA-256(`dist/Maju.sha256`).
 6. `scripts/package.sh --verify-repro`: 빌드 산출물을 지우고 처음부터 다시 빌드한 뒤, 같은 후처리와 서명을 거친 실행 파일의 SHA-256을 비교합니다.
 
@@ -322,6 +323,8 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 
 ## 검증 상태: 실제 / 시뮬레이션 / 미검증
 
+아래 근거 중 이름을 바꾸기 전에 한 실행은 당시 이름 마루(`dist/Maru.app`, `app.maru.Maru`, `MARU_` 환경 변수)로 돌았습니다. 명령은 현재 이름으로 적었습니다.
+
 | 항목 | 상태 | 근거 |
 |---|---|---|
 | 루트 SwiftPM 빌드 (CLT만, Swift 6.4.2) | **실제** | `swift build`, `scripts/package.sh` |
@@ -329,17 +332,17 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | 화면 (메인, 항상 위 자막 창, 메뉴 막대 창, 설정, 준비·오류 안내) | **실제 렌더링 + 합성 자막** | macOS 27 재설계. 별도 번들 식별자로 띄운 격리 데모(`--ui-demo`)를 활성 창으로 캡처했습니다. 밝은/어두운 모양, 520–1320pt 폭, 대기/통역 중, 자막 창(맑은 유리)은 데모가 띄운 흰 문서·색·어두운 배경 창 위에서 데모 창만 겹쳐 찍었고(ScreenCaptureKit, 다른 앱·바탕 화면 제외), 대비 높이기·투명도 줄이기(데모 프로세스 환경 값)도 찍었습니다([docs/UI-REVIEW.md](docs/UI-REVIEW.md), `docs/ui/`). 자막 창 이전 번역 줄은 빠른 차례 표본(`--demo-rapid-turns`)·긴 자막·최소 크기·합성 통역에서 찍었고, 고르는 규칙은 세션 경로(로컬·Live)를 거친 빠른 영/한 차례와 늦은·실패한 번역 재현 테스트로 확인했고, 늦은 번역 표본(`--demo-late-turns`)으로 고치기 전후 자막 창을 찍었습니다. 키보드 단축키·통역 옵션 메뉴·팝오버는 데모에 키 입력과 접근성 동작을 보내 확인했고, 접근성 이름은 접근성 트리로 확인했습니다. 실행 파일 sdk 27.2 기록을 확인했습니다. 자막 내용은 실제 인식 결과가 아닙니다. VoiceOver로 실제로 읽어 보는 것과 시스템 전체 투명도 줄이기·대비 높이기는 하지 않았습니다. |
 | 언어 팩 상태 (고품질 설치됨 / 저지연 내려받기 필요) | **실제** | 이 M6에서 `--self-check`, 다운로드 배너 없음 |
 | Apple 번역 영↔한, 교정 후 재번역 | **실제** | `RealLocalTests` |
-| Whisper large-v3-turbo 인식 → 자막 → 번역 | **실제 (합성 음성)** | `RealLocalTests` (`MARU_REAL_LOCAL=1`), AVSpeechSynthesizer 음성을 메모리에서만 사용 |
+| Whisper large-v3-turbo 인식 → 자막 → 번역 | **실제 (합성 음성)** | `RealLocalTests` (`MAJU_REAL_LOCAL=1`), AVSpeechSynthesizer 음성을 메모리에서만 사용 |
 | 한국어 인식 → 사전 → Decision(GeminiBridge 실제 코드) → 원자 교정 | **실제 클라이언트 + 모의 서버** | Decision 응답은 루프백 모의 서버 |
 | 네 범위 요청 수, 즉시 제한, 응답 대기 중 끄기 | **실제 GeminiBridge 네트워크 코드 + 모의 서버** | `FourModeWireTests` (소켓에서 계수) |
 | 진행형 번역 (긴 발화를 같은 줄에서 앞으로, 최종 전체 번역) | **실제 (합성 음성, 실제 시간)** + Live는 **시뮬레이션 시간표·루프백 서버** | 제품 세션 경로에 Whisper turbo + Apple 번역으로 45 s 영어·39 s 한국어를 실제 시간으로 넣어 이전 커밋과 비교했습니다([docs/PROGRESSIVE.md](docs/PROGRESSIVE.md)). Live 미리보기는 실제 GeminiBridge 클라이언트와 루프백 모의 서버, 수동 시계 테스트로 확인했고 실제 Google Live로는 확인하지 않았습니다. |
-| 세션 로직 전반 (펜싱, 버전, 재시작, 실패 처리) | **시뮬레이션** (주입한 가짜 엔진과 가짜 선) | `MaruCoreTests` |
+| 세션 로직 전반 (펜싱, 버전, 재시작, 실패 처리) | **시뮬레이션** (주입한 가짜 엔진과 가짜 선) | `MajuCoreTests` |
 | 실제 Google Gemini 4 Live / Decision 1 서비스 | **실제 (합성 음성, 1회)** | 2026-12-06. 소유자가 자기 키로 확인하고 사용을 승인한 앱 Keychain 항목으로 실제 GeminiBridge 코드를 공식 엔드포인트에 연결했습니다. 기존 `RealAPITests`는 2/2 통과했습니다. 실서비스 검수 도구(`Packages/GeminiBridge/scripts/live-qa.sh`)로 자동 모드 세션 하나에 영어 질문 → 한국어 답 → 영어 부정 명령을 합성 음성으로 보냈고, 22개 검사가 모두 통과했습니다(확정 원문, 번역, 방향, 질문, 오전 한정, 부정, 15). Decision은 세 경우를 확인했습니다. (1) 올바른 철자 단서 문장을 함께 넣은 두 문장 컨텍스트에서 WordDecision 클라이언트가 Novara→Novera 교체를 채택했습니다. 앱은 후보가 든 한 문장만 보내므로 이것은 화면 자동 교정 전체 흐름의 증명이 아닙니다. (2) 한 문장짜리 도시 이름 Novara는 원시 응답 그대로 유지되었습니다. (3) 후보가 없으면 요청을 보내지 않았습니다. 실제 마이크·사람 목소리, 재연결, 세션 도중 방향 변경은 실서비스에서 확인하지 않았습니다. 자세한 기록: [docs/GEMINI-LIVE-QA.md](docs/GEMINI-LIVE-QA.md) |
-| 전역 단축키 (⌃⇧↩, 설정 기록기) | **실제 OS 등록·키 전달 + 검사 전용 키 + 합성 세션** | 검토 보완 `452cd96`을 패키지한 릴리스 바이너리(`dist/Maru.app` 실행 파일 SHA-256 `92ceb665e8bd6dc8…`, 빌드 67)로 `MARU_HOTKEY_REAL_DEFAULT=1 MARU_DEMO_FROM=dist/Maru.app scripts/hotkey-check.sh`를 돌려 64개 항목을 통과했습니다(실패 0, 건너뜀 2, [docs/ui/hotkey-check.log](docs/ui/hotkey-check.log)). 건너뛴 2개는 이때 실행 중이던 실제 마루(이 기능이 든 빌드 67)가 ⌃⇧↩를 쥐고 있었기 때문입니다. 검사는 ⌃⇧↩로 키를 보내지 않았고, 처음 실행한 데모가 "등록하지 못함: ⌃⇧↩ 다른 앱이 이미 독점 등록함"으로 빼앗지 않는 것만 확인했습니다. 실제 기본 ⌃⇧↩로 처음 실행 등록과 다른 앱이 앞일 때 시작/정지하는 단계는 `3251cbd` 바이너리에서 통과했습니다(66개, 그때는 ⌃⇧↩가 비어 있었음). 검토 보완으로 더한 실제 확인: 깨진 저장값(keyCode 70000)으로 실행한 `--self-check`가 멈추지 않고 ⌃⇧↩로 돌아감(`3251cbd`는 종료 코드 133 SIGTRAP), 기록 중 fn⌃⇧J 거절과 fn이 붙은 ⌃⇧F19 받음, 실제 ⌃↩ 누름이 수정 키 규칙은 통과하고 이 Mac의 macOS 단축키 겹침으로 거절됨. **실제로 한 것**: Carbon 독점 등록·해제, 다른 프로세스의 실제 독점 등록과 충돌(처음 실행 때 "등록하지 못함"과 대체 없음, 기본값 되돌리기 실패 때 쓰던 조합 유지), 다른 앱이 맨 앞인 채 macOS가 전달한 누름·놓음(누른 채 keyDown 5개 중 자동 반복 4개 → 시작 1회, 마루 비활성 유지, 앞 창은 키를 받지 않음), 설정 기록기로 바꾸기·esc 취소·⌘↩ 거절·기록 중 지금 조합·켜진 macOS 단축키(⇧⌘/) 거절, 종료하고 다시 실행해 바꾼 조합·끈 상태 복원, 실제 기본 ⌃⇧↩로 처음 실행 등록과 다른 앱이 앞일 때 시작/정지(선택 단계). 한글 2벌식 입력 소스가 켜진 채로 했습니다. **시뮬레이션**: 통역 세션은 합성 엔진(마이크·오디오 없음), 키 입력은 System Events(fn 은 System Events 로 누를 수 없어 데모 프로세스에만 넣은 키 이벤트), 조합은 ⌃⇧↩ 단계 말고는 검사 전용 F16–F19, 기록기를 여는 동작은 접근성 누르기. **확인하지 않은 것**: 실제 키보드로 누르기와 하드웨어 자동 반복, 실제 마이크·엔진으로 시작, 실제 사용자 앱(`app.maru.Maru`) 프로세스에서의 등록(실행 중인 사용자 마루를 종료하지 않으려고 같은 실행 파일을 다른 번들 식별자의 격리 데모로 실행), VoiceOver로 실제로 읽어 보기, 키 재배치 도구·독점하지 않은 다른 앱 등록과의 실제 충돌. |
+| 전역 단축키 (⌃⇧↩, 설정 기록기) | **실제 OS 등록·키 전달 + 검사 전용 키 + 합성 세션** | 검토 보완 `452cd96`을 패키지한 릴리스 바이너리(`dist/Maju.app` 실행 파일 SHA-256 `92ceb665e8bd6dc8…`, 빌드 67)로 `MAJU_HOTKEY_REAL_DEFAULT=1 MAJU_DEMO_FROM=dist/Maju.app scripts/hotkey-check.sh`를 돌려 64개 항목을 통과했습니다(실패 0, 건너뜀 2, [docs/ui/hotkey-check.log](docs/ui/hotkey-check.log)). 건너뛴 2개는 이때 실행 중이던 실제 마주(이 기능이 든 빌드 67)가 ⌃⇧↩를 쥐고 있었기 때문입니다. 검사는 ⌃⇧↩로 키를 보내지 않았고, 처음 실행한 데모가 "등록하지 못함: ⌃⇧↩ 다른 앱이 이미 독점 등록함"으로 빼앗지 않는 것만 확인했습니다. 실제 기본 ⌃⇧↩로 처음 실행 등록과 다른 앱이 앞일 때 시작/정지하는 단계는 `3251cbd` 바이너리에서 통과했습니다(66개, 그때는 ⌃⇧↩가 비어 있었음). 검토 보완으로 더한 실제 확인: 깨진 저장값(keyCode 70000)으로 실행한 `--self-check`가 멈추지 않고 ⌃⇧↩로 돌아감(`3251cbd`는 종료 코드 133 SIGTRAP), 기록 중 fn⌃⇧J 거절과 fn이 붙은 ⌃⇧F19 받음, 실제 ⌃↩ 누름이 수정 키 규칙은 통과하고 이 Mac의 macOS 단축키 겹침으로 거절됨. **실제로 한 것**: Carbon 독점 등록·해제, 다른 프로세스의 실제 독점 등록과 충돌(처음 실행 때 "등록하지 못함"과 대체 없음, 기본값 되돌리기 실패 때 쓰던 조합 유지), 다른 앱이 맨 앞인 채 macOS가 전달한 누름·놓음(누른 채 keyDown 5개 중 자동 반복 4개 → 시작 1회, 마주 비활성 유지, 앞 창은 키를 받지 않음), 설정 기록기로 바꾸기·esc 취소·⌘↩ 거절·기록 중 지금 조합·켜진 macOS 단축키(⇧⌘/) 거절, 종료하고 다시 실행해 바꾼 조합·끈 상태 복원, 실제 기본 ⌃⇧↩로 처음 실행 등록과 다른 앱이 앞일 때 시작/정지(선택 단계). 한글 2벌식 입력 소스가 켜진 채로 했습니다. **시뮬레이션**: 통역 세션은 합성 엔진(마이크·오디오 없음), 키 입력은 System Events(fn 은 System Events 로 누를 수 없어 데모 프로세스에만 넣은 키 이벤트), 조합은 ⌃⇧↩ 단계 말고는 검사 전용 F16–F19, 기록기를 여는 동작은 접근성 누르기. **확인하지 않은 것**: 실제 키보드로 누르기와 하드웨어 자동 반복, 실제 마이크·엔진으로 시작, 실제 사용자 앱(`app.maju.Maju`) 프로세스에서의 등록(실행 중인 사용자 마주를 종료하지 않으려고 같은 실행 파일을 다른 번들 식별자의 격리 데모로 실행), VoiceOver로 실제로 읽어 보기, 키 재배치 도구·독점하지 않은 다른 앱 등록과의 실제 충돌. |
 | 마이크 캡처와 장치 전환 | **부분 검증** | 실제 장치 목록·경로·형식과 합성 버퍼를 이용한 AVAudioEngine 탭 호출을 확인했습니다. 시작 직후 발생했던 스레드 충돌은 `CaptureTests`에서 수정 전에 재현됐으며 수정 후 같은 테스트가 통과했습니다. 새로 서명한 앱에서 macOS가 마이크 사용 권한을 다시 물을 수 있습니다. |
 | 언어 팩 내려받기 시트 | **미검증** | 이 Mac에는 이미 설치되어 있어 시트가 뜨지 않았습니다 |
 | Cohere Transcribe 2.0 Nano·2B 설치 (제품 설치기) | **실제** | 이 Mac의 모델 폴더에 실제 Hugging Face 고정 리비전에서 설치·검증(Nano 60.7 s, 2B 405.6 s). 실제 내려받기를 강제 종료한 뒤 이어받기 1회. [docs/COHERE.md](docs/COHERE.md) |
-| Cohere 실시간 인식 → 자막 → Apple 번역, 모델 비교 | **실제 (합성 음성, 실제 시간)** | `maru-translation-bench --model`로 Whisper turbo·Nano·2B를 같은 표본·같은 제품 세션에서 2회씩. 네트워크를 막은 상태와 Whisper 없는 모델 폴더에서도 확인. [docs/COHERE.md](docs/COHERE.md) |
+| Cohere 실시간 인식 → 자막 → Apple 번역, 모델 비교 | **실제 (합성 음성, 실제 시간)** | `maju-translation-bench --model`로 Whisper turbo·Nano·2B를 같은 표본·같은 제품 세션에서 2회씩. 네트워크를 막은 상태와 Whisper 없는 모델 폴더에서도 확인. [docs/COHERE.md](docs/COHERE.md) |
 | 모델 내려받기 UI (진행률·취소·이어받기) | **부분 검증** | 설치기 동작은 실제·루프백 테스트로 확인했고, 화면은 격리 데모 캡처(합성 상태)만 봤습니다. 앱 버튼으로 실제 내려받기를 누르지는 않았습니다(모델은 이미 설치됨) |
 | Developer ID 서명과 공증 | **미검증** | 인증서가 없습니다 |
 

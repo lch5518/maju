@@ -1,8 +1,10 @@
 # 진행형 번역 — 긴 발화를 같은 줄에서 앞으로
 
+> 이 문서의 측정과 검사는 앱 이름이 마루(Maru)이던 때 실행했습니다. 명령, 경로, 식별자, 표본 문장은 현재 이름(`maju`·`Maju`·`MAJU_`·`app.maju.Maju`·‘마주’)으로 바꿔 적었습니다. 당시 실행에서는 `maru`·`Maru`·`MARU_`·`app.maru.Maru`·‘마루’였고, 인용한 인식 결과와 확인 창 문구도 그 이름이었습니다.
+
 길게 이어 말해도(문장부호·쉼·무음 없이도) 같은 자막 줄(같은 UUID)에서 번역이 계속 앞으로 가게 하는 동작과 그 근거입니다.
-코드: `Sources/MaruCore/ProgressiveDraft.swift`(순수 계획), `Sources/MaruCore/TranslationScheduler.swift`(비동기 작업·Live 마감),
-`Sources/MaruCore/CaptionStore.swift`(`applyPreview`, Live 번역 출처 구분). 하네스: `Sources/maru-translation-bench`.
+코드: `Sources/MajuCore/ProgressiveDraft.swift`(순수 계획), `Sources/MajuCore/TranslationScheduler.swift`(비동기 작업·Live 마감),
+`Sources/MajuCore/CaptionStore.swift`(`applyPreview`, Live 번역 출처 구분). 하네스: `Sources/maju-translation-bench`.
 
 ## 1. 규칙
 
@@ -70,8 +72,8 @@
 
 ## 2. 측정 방법
 
-- 환경: 이 Mac(Apple M6, macOS 27.2.1), Command Line Tools Swift 6.4.2, release 빌드. 측정 중 마루 앱은 실행 중이 아니었습니다.
-- 표본: `maru-local-bench samples`가 `say`로 만든 같은 WAV(영어 `en-long` 45.3 s, 한국어 `ko-long` 38.8 s, 짧은 대화 9개).
+- 환경: 이 Mac(Apple M6, macOS 27.2.1), Command Line Tools Swift 6.4.2, release 빌드. 측정 중 마주 앱은 실행 중이 아니었습니다.
+- 표본: `maju-local-bench samples`가 `say`로 만든 같은 WAV(영어 `en-long` 45.3 s, 한국어 `ko-long` 38.8 s, 짧은 대화 9개).
   −62 dBFS 결정적 방 잡음을 섞어 **100 ms씩 실제 시간 속도로** 넣었습니다(앞 0.8 s 잡음, 끝난 뒤에도 잡음이 계속).
 - 경로: 제품 `InterpreterSession` → `LocalEngineAdapter`(Whisper large-v3-turbo, Metal) → `CaptionStore` → `TranslationScheduler`
   → `MacTranslatorAdapter`(설치된 Apple 번역). 화면에 보이는 값(저장소의 번역 칸)을 5 ms마다 기록했습니다. 예전 단독 Bench 번역기는
@@ -88,16 +90,16 @@
 
 재현:
 ```sh
-swift run --package-path Packages/LocalKit -c release maru-local-bench samples /tmp/maru-samples
-swift build -c release --product maru-translation-bench
-.build/release/maru-translation-bench local /tmp/maru-samples 2 --out /tmp/local-after.json   # 긴 발화 2회
-.build/release/maru-translation-bench short /tmp/maru-samples                                  # 짧은 발화, 자동·고정
-.build/release/maru-translation-bench live /tmp/maru-samples                                   # Live 모의 시간표
-.build/release/maru-translation-bench edge                                                     # 통제된 가설
+swift run --package-path Packages/LocalKit -c release maju-local-bench samples /tmp/maju-samples
+swift build -c release --product maju-translation-bench
+.build/release/maju-translation-bench local /tmp/maju-samples 2 --out /tmp/local-after.json   # 긴 발화 2회
+.build/release/maju-translation-bench short /tmp/maju-samples                                  # 짧은 발화, 자동·고정
+.build/release/maju-translation-bench live /tmp/maju-samples                                   # Live 모의 시간표
+.build/release/maju-translation-bench edge                                                     # 통제된 가설
 # 로컬 인식 모델 선택 (기본 turbo): --model q5|cohere-2.0-nano|cohere-2.0 — 모델 비교는 docs/COHERE.md
-# 이전: git archive 1dd02f6 | tar -x -C /tmp/before; Sources/maru-translation-bench 를 복사하고 Package.swift 에
-#   .executableTarget(name: "maru-translation-bench", dependencies: ["MaruCore", "MaruEngines", .product(name: "LocalKit", package: "LocalKit")])
-#   를 더한 뒤 같은 명령 (MARU_BENCH_BUILD=before 로 표에 표시)
+# 이전: git archive 1dd02f6 | tar -x -C /tmp/before; Sources/maju-translation-bench 를 복사하고 Package.swift 에
+#   .executableTarget(name: "maju-translation-bench", dependencies: ["MajuCore", "MajuEngines", .product(name: "LocalKit", package: "LocalKit")])
+#   를 더한 뒤 같은 명령 (MAJU_BENCH_BUILD=before 로 표에 표시)
 ```
 
 ## 3. 결과 (2026-12-08, 최종 코드)
@@ -196,7 +198,7 @@ swift build -c release --product maru-translation-bench
   ④에서 반복되는 오래된 Live 번역 → 마감은 처음 앞선 원문부터, 미리보기 중 Decision 0, 최종에서 원문 전체 보완 1 + Decision 1,
   Live 번역 없음 → 정지 때 전체 보완, 서버가 아무 전사도 보내지 않음 → 미리보기 불가, **네 범위 모두 소켓 요청 수 변화 없음**
   (①0바이트, ② Decision 3, ③ WS 1·setup 1·오디오 18·audioStreamEnd 1, ④ ③+Decision 3; 미리보기 문장은 어떤 요청에도 없음).
-- `RealLocalTests.realProgressiveEnglish`(`MARU_REAL_LOCAL=1`): 실제 Whisper turbo + Apple 번역, 4배속 입력. 한 줄, 미리보기 7번,
+- `RealLocalTests.realProgressiveEnglish`(`MAJU_REAL_LOCAL=1`): 실제 Whisper turbo + Apple 번역, 4배속 입력. 한 줄, 미리보기 7번,
   최종 = 직접 전체 번역, 전체 번역 호출 1.
 - `PresentationTests.progressivePreview`: 최종이 전체 번역을 기다리는 동안 "번역 중…" 대신 미리보기 + "번역 갱신 중".
 

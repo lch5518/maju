@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 전역 단축키 OS 수준 검사 (실제 Carbon 등록 · 실제 macOS 키 전달 · 다른 앱이 맨 앞인 상태 · 설정 기록기).
 #
-# - 격리 데모(scripts/ui-demo.sh, 번들 app.maru.Maru.uidemo)를 --demo-hotkey-test 로 띄웁니다. 데모는 검사 전용 키
+# - 격리 데모(scripts/ui-demo.sh, 번들 app.maju.Maju.uidemo)를 --demo-hotkey-test 로 띄웁니다. 데모는 검사 전용 키
 #   ⌃⇧F16–F19 만 등록하고(처음 기본값 ⌃⇧F18), 실제 기본 ⌃⇧↩ 는 등록하지 않습니다.
 #   합성 엔진·합성 입력만 쓰고 마이크·네트워크·Keychain·사용자 설정을 건드리지 않습니다. 단축키 설정은 별도 검사 저장소
-#   app.maru.Maru.uidemo.hotkey 에만 쓰고(다시 실행 검사용), 시작과 끝에 지웁니다.
+#   app.maju.Maju.uidemo.hotkey 에만 쓰고(다시 실행 검사용), 시작과 끝에 지웁니다.
 # - 실제 마주가 실행 중이면 검사 전에 중단하고, 전역 키를 보내기 직전에도 확인합니다.
 # - 키 입력은 System Events 로 보냅니다(실측: 셸 도구의 CGEvent.post 는 macOS 27.2 에서 Carbon 단축키를 일으키지 않음).
 #   보낼 대상 창(검사용 앞 창 또는 데모)이 맨 앞일 때만 보내고, 아니면 보내지 않습니다. 끝나면 원래 앞 앱으로 돌립니다.
@@ -21,13 +21,13 @@
 #       ⑧ 점유를 풀고 '기본값으로' → ⌃⇧F18, 다른 앱이 앞일 때 시작/정지  ⑨ 종료 → 해제, 실제 마주 그대로
 #       ⑩ 실제 기본 ⌃⇧↩ 가 지금 독점 등록 가능한지 한 번 시도하고 곧바로 해제
 # 결과: <출력 폴더>/hotkey-check.log (항목별 PASS/FAIL/SKIP), demo-*.log, front.log, hold-*.log, 스크린샷
-# 사용: scripts/hotkey-check.sh <출력 폴더>      MARU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 실행 파일로 데모를 만듭니다.
+# 사용: scripts/hotkey-check.sh <출력 폴더>      MAJU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 실행 파일로 데모를 만듭니다.
 set -euo pipefail
-if [[ "${MARU_HOTKEY_REAL_DEFAULT:-0}" == 1 ]]; then
+if [[ "${MAJU_HOTKEY_REAL_DEFAULT:-0}" == 1 ]]; then
   echo "실제 통역 단축키 입력 검사는 종료되었습니다. 격리 데모의 검사 전용 키를 사용하세요." >&2
   exit 2
 fi
-if [[ "$(osascript -l JavaScript -e 'ObjC.import("AppKit"); String($.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.maru.Maru").count)')" != 0 ]]; then
+if [[ "$(osascript -l JavaScript -e 'ObjC.import("AppKit"); String($.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.maju.Maju").count)')" != 0 ]]; then
   echo "실제 마주가 실행 중이거나 상태를 확인할 수 없어 단축키 검사를 시작하지 않습니다." >&2
   exit 2
 fi
@@ -37,12 +37,12 @@ mkdir -p "$OUT" .build/ui-demo
 TOOL=.build/ui-demo/hotkey-tool
 swiftc -O -o "$TOOL" scripts/hotkey-tool.swift 2>/dev/null
 for t in ui-windows ui-ax ui-keys; do swiftc -O -o ".build/ui-demo/$t" "scripts/$t.swift" 2>/dev/null; done
-MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
+MAJU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
 LOG="$OUT/hotkey-check.log"; : > "$LOG"
 if ioreg -n Root -d1 | grep -q '"IOConsoleLocked" = Yes'; then
   echo "화면이 잠겨 있어 검사하지 않습니다 (키 입력·창 활성화·접근성이 실제처럼 동작하지 않음)." | tee -a "$LOG"; exit 2
 fi
-STORE=app.maru.Maru.uidemo.hotkey
+STORE=app.maju.Maju.uidemo.hotkey
 defaults delete "$STORE" >/dev/null 2>&1 || true
 say() { echo "$*" | tee -a "$LOG"; }
 FAILS=0 SKIPS=0 PASSES=0
@@ -60,7 +60,7 @@ cleanup() {
   if [[ -n "${PREV:-}" && "$PREV" != -1 ]]; then
     osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PREV) to true" >/dev/null 2>&1 || true
   fi
-  defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true
+  defaults delete app.maju.Maju.uidemo >/dev/null 2>&1 || true
   defaults delete "$STORE" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -80,7 +80,7 @@ hold_proc() { # hold_proc <이름> <키 코드> → HOLD_PID (⌃⇧ + 키를 �
 probe_free() { "$TOOL" probe "$1" "$2" | tee -a "$LOG" | grep -q "status=0 "; }
 launch_demo() { # launch_demo <기록 파일> [추가 인자…] → DEMO
   local log=$1; shift
-  MARU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-hotkey-test --demo-empty --demo-settings --demo-settings-tab=shortcut \
+  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-hotkey-test --demo-empty --demo-settings --demo-settings-tab=shortcut \
     --demo-menu --demo-appearance=light "$@" > "$log" 2>&1 &
   DEMO=$!; disown "$DEMO"; PIDS+=("$DEMO")
   wait_log "$log" "\] (등록|등록하지 못함|꺼짐)" 15 || true
@@ -125,7 +125,7 @@ on run argv
   set k to (item 2 of argv) as integer
   set m to item 3 of argv
   tell application "System Events"
-    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마주가 실행 중이어서 보내지 않음"
+    if exists (first application process whose bundle identifier is "app.maju.Maju") then error "실제 마주가 실행 중이어서 보내지 않음"
     if (unix id of first process whose frontmost is true) is not p then error "대상이 맨 앞이 아니라 보내지 않음"
     if m is "cs" then
       key code k using {control down, shift down}
@@ -150,7 +150,7 @@ on run argv
   set k to (item 2 of argv) as integer
   set n to (item 3 of argv) as integer
   tell application "System Events"
-    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마주가 실행 중이어서 보내지 않음"
+    if exists (first application process whose bundle identifier is "app.maju.Maju") then error "실제 마주가 실행 중이어서 보내지 않음"
     if (unix id of first process whose frontmost is true) is not p then error "대상이 맨 앞이 아니라 보내지 않음"
     try
       key down {control, shift}
@@ -213,13 +213,13 @@ for k in $F16 $F17 $F18 $F19; do
   fi
 done
 
-say "⓪ 깨진 저장값(keyCode 70000)으로 실행: 데모 번들(app.maru.Maru.uidemo 도메인)의 --self-check 는 실제 앱 설정 경로로 읽음"
+say "⓪ 깨진 저장값(keyCode 70000)으로 실행: 데모 번들(app.maju.Maju.uidemo 도메인)의 --self-check 는 실제 앱 설정 경로로 읽음"
 HEX=$(printf '{"keyCode":70000,"modifiers":4608}' | xxd -p | tr -d '\n')
-defaults write app.maru.Maru.uidemo toggleShortcut -data "$HEX"
+defaults write app.maju.Maju.uidemo toggleShortcut -data "$HEX"
 set +e
 .build/ui-demo/MajuUIDemo.app/Contents/MacOS/Maju --self-check > "$OUT/selfcheck-invalid.out" 2>&1; SC=$?
 set -e
-defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true
+defaults delete app.maju.Maju.uidemo >/dev/null 2>&1 || true
 say "  $(grep '^전역 단축키' "$OUT/selfcheck-invalid.out" || echo "(전역 단축키 줄 없음, 종료 코드 $SC)")"
 check "깨진 저장값에서도 멈추지 않음 (종료 코드 0, 이전 빌드는 133 SIGTRAP)" test "$SC" -eq 0
 check "깨진 저장값은 기본 ⌃⇧↩ 로" grep -q "^전역 단축키 (등록 검사 안 함): ⌃⇧↩ (기본)" "$OUT/selfcheck-invalid.out"

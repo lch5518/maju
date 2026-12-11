@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
 //
-// LocalKit — Maru's offline engine: speech recognition on this Mac (whisper.cpp on Metal, or
+// LocalKit — Maju's offline engine: speech recognition on this Mac (whisper.cpp on Metal, or
 // Cohere Transcribe 2.0 / 2.0 Nano on Core ML via FluidAudio) + Apple Translation.
 //
 // whisper.cpp is consumed as the *official* upstream XCFramework attached to the
@@ -13,7 +13,7 @@
 //
 // FluidAudio (Apache-2.0) is pinned to exactly 0.18.6 (commit c95fd7a2, see Package.resolved) with
 // every package trait off (`traits: []`): no NeMo text-processing binary, no TTS, no diarizer —
-// only the ASR sources that contain `CoherePipeline`. Maru never calls FluidAudio's model
+// only the ASR sources that contain `CoherePipeline`. Maju never calls FluidAudio's model
 // downloader; the Core ML weights are installed by `LocalModels` from pinned Hugging Face
 // revisions with SHA-256 checks and are loaded from local paths only.
 import PackageDescription
@@ -39,9 +39,9 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // Benchmark / evidence harness (not a product; run with
-        // `swift run --package-path Packages/LocalKit -c release maru-local-bench`).
+        // `swift run --package-path Packages/LocalKit -c release maju-local-bench`).
         .executableTarget(
-            name: "maru-local-bench",
+            name: "maju-local-bench",
             dependencies: ["LocalKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

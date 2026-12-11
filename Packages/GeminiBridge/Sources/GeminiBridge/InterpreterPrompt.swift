@@ -37,7 +37,7 @@ enum LanguageCode {
 
 /// System instruction for Gemini 4 Live acting as a silent-text interpreter.
 ///
-/// The model replies in audio (the only modality it supports); Maru discards that audio and shows the
+/// The model replies in audio (the only modality it supports); Maju discards that audio and shows the
 /// model's `outputTranscription` as the translation, so the instruction asks for the translation and
 /// nothing else.
 enum InterpreterPrompt {

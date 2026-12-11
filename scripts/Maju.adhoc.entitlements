@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hardened Runtime 에서 마이크 입력 허용 -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- ad-hoc 서명 전용: Team ID 가 없어 포함된 whisper.framework 를 라이브러리 검증이 거부하므로 해제.
+	     Developer ID 로 서명하면 scripts/Maju.entitlements(이 키 없음)를 사용합니다. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

@@ -1,11 +1,13 @@
 # Gemini 실서비스 검증 — Gemini 4 Live · Gemini Decision 1
 
+> 이 문서의 측정과 검사는 앱 이름이 마루(Maru)이던 때 실행했습니다. 명령, 경로, 식별자, 표본 문장은 현재 이름(`maju`·`Maju`·`MAJU_`·`app.maju.Maju`·‘마주’)으로 바꿔 적었습니다. 당시 실행에서는 `maru`·`Maru`·`MARU_`·`app.maru.Maru`·‘마루’였고, 인용한 인식 결과와 확인 창 문구도 그 이름이었습니다.
+
 실제 Google 서비스에 **실제 GeminiBridge 코드**(`LiveInterpreter`, `WordDecision`, `URLSessionLiveTransport`, `URLSessionDecisionTransport`)를 연결해 돌린 결과입니다. 입력은 합성 음성뿐입니다. 실제 마이크나 주변 소리는 쓰지 않았고, 모델이 돌려준 음성은 재생하지 않았습니다.
 
 | 항목 | 값 |
 |---|---|
 | 실행 시각 | 2026-12-06 15:04:48Z 시작 (현지 18:04, UTC+3). Keychain 승인 대기 뒤 Decision 2건, Live 세션은 15:06:35Z–15:06:56Z |
-| 코드 | 브랜치 `maru-actual-google`, 기준 `a1bf942` + 검수 도구 커밋 `a7e6b78`. GeminiBridge 라이브러리 소스는 `a1bf942`와 같습니다(수정 없음) |
+| 코드 | 브랜치 `maju-actual-google`, 기준 `a1bf942` + 검수 도구 커밋 `a7e6b78`. GeminiBridge 라이브러리 소스는 `a1bf942`와 같습니다(수정 없음) |
 | 기기 | Apple M6 Mac, macOS 27.2.1 (26B7131), Command Line Tools Swift 6.4.2 |
 | 모델 | Live `gemini-4-live`(setup에는 `models/gemini-4-live`), Decision `gemini-decision-1` |
 | 엔드포인트 | `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`, `POST https://generativelanguage.googleapis.com/v1beta/decisions` (모두 공식 기본값이고 override 없음) |
@@ -95,9 +97,9 @@
 
 ## 5. 키 처리와 기록 범위
 
-- 키는 Maru가 저장한 로그인 Keychain 항목(서비스 `app.maru.Maru.gemini`, 계정 `gemini-api-key`) 하나에서만 읽었습니다. 소유자가 자기 키임을 확인하고 사용을 승인했습니다. 항목은 바꾸거나 지우지 않았고, 다른 자격 증명은 열지 않았습니다.
+- 키는 Maju가 저장한 로그인 Keychain 항목(서비스 `app.maju.Maju.gemini`, 계정 `gemini-api-key`) 하나에서만 읽었습니다. 소유자가 자기 키임을 확인하고 사용을 승인했습니다. 항목은 바꾸거나 지우지 않았고, 다른 자격 증명은 열지 않았습니다.
 - `/usr/bin/security find-generic-password … -w`의 출력이 파이프로 곧바로 `GeminiLiveQA`의 stdin에 들어갑니다. 키는 명령 인수, 환경 변수, 셸 변수, 파일, 화면 출력 어디에도 놓이지 않습니다. `GeminiLiveQA`는 터미널 stdin을 거부합니다.
-- 이번 실행에서 `/usr/bin/security`의 Keychain 읽기 때 SecurityAgent 확인 창("security"가 `app.maru.Maru.gemini` 사용 요청)이 한 번 떴고, 소유자가 승인했습니다. 앞선 승인은 1회용이었습니다. 키는 실행당 한 번만 읽습니다.
+- 이번 실행에서 `/usr/bin/security`의 Keychain 읽기 때 SecurityAgent 확인 창("security"가 `app.maju.Maju.gemini` 사용 요청)이 한 번 떴고, 소유자가 승인했습니다. 앞선 승인은 1회용이었습니다. 키는 실행당 한 번만 읽습니다.
 - 출력되는 모든 줄과 보고서는 키의 12자 연속 구간 하나라도 들어 있으면 가리고, 종료 코드 3으로 끝나며, 보고서를 쓰지 않습니다. 이번 실행에서는 걸린 것이 없었습니다(종료 코드 0).
 - `CFNETWORK_DIAGNOSTICS`가 설정되어 있으면 실행을 거부합니다. 스크립트도 이 변수를 지웁니다. URLSession 연결은 ephemeral이고 cache와 cookie를 쓰지 않습니다.
 - 기록은 허용 목록 방식입니다.
@@ -112,14 +114,14 @@
 Packages/GeminiBridge/scripts/live-qa.sh --dry-run
 
 # 실제 서비스 (과금됨): Decision 2건 + Live 세션 1회(약 20 s 오디오)
-MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh --report "$TMPDIR/maru-live-qa.json"
+MAJU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh --report "$TMPDIR/maju-live-qa.json"
 #   --skip-live / --skip-decision 으로 한쪽만 실행
 ```
-- `MARU_GEMINI_LIVE_QA=1`이 없으면 키를 읽지 않고 종료 코드 2로 끝납니다.
+- `MAJU_GEMINI_LIVE_QA=1`이 없으면 키를 읽지 않고 종료 코드 2로 끝납니다.
 - `/usr/bin/security`가 항목을 읽도록 "항상 허용"되어 있지 않으면 SecurityAgent 창이 뜹니다.
 - 종료 코드: 0 = 모든 검사 통과, 1 = 검사 실패, 2 = 사용법이나 환경 오류, 3 = 비밀 감시 위반.
 - 보고서(JSON, 0600)에는 위 허용 목록만 들어 있습니다.
-- `GeminiLiveQA`는 GeminiBridge 패키지의 실행 타깃입니다. 제품(product)으로 내보내지 않으므로 앱에 링크되지 않습니다(`scripts/package.sh`는 `--product Maru`만 빌드합니다).
+- `GeminiLiveQA`는 GeminiBridge 패키지의 실행 타깃입니다. 제품(product)으로 내보내지 않으므로 앱에 링크되지 않습니다(`scripts/package.sh`는 `--product Maju`만 빌드합니다).
 
 ## 7. 알려진 한계
 
@@ -134,5 +136,5 @@ MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh --report "$TMPDIR
   - `interimInputTranscription`·offset·`languageCode`가 오는 조건
   - 행 확정 전에 `stop()`을 부르는 경우(stopGrace 1 s 안에서만 기다림)
 - 발화 사이에 `turnComplete`를 기다렸습니다. 사람이 번역이 끝나기 전에 다음 말을 시작하는 빠른 주고받기는 실서비스에서 재지 않았습니다.
-- `gemini-4-live`는 AUDIO 응답만 지원하므로 번역 음성이 생성되고 과금됩니다. Maru는 그 음성을 재생하지 않고 버립니다.
+- `gemini-4-live`는 AUDIO 응답만 지원하므로 번역 음성이 생성되고 과금됩니다. Maju는 그 음성을 재생하지 않고 버립니다.
 - Decision에서 임계값(0.75) 근처의 확신도는 이번 표본에 없었습니다.

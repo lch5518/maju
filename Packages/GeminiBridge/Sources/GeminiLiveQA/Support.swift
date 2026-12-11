@@ -94,7 +94,7 @@ enum QAFailure: Error, CustomStringConvertible {
 enum Speech {
     static func synthesize(_ text: String, voice: String) throws -> [Float] {
         let directory = FileManager.default.temporaryDirectory
-            .appending(path: "maru-live-qa-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "maju-live-qa-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: directory) }

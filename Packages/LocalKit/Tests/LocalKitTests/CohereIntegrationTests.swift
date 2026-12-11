@@ -3,16 +3,16 @@ import Testing
 @testable import LocalKit
 
 /// Real Cohere Transcribe 2.0 Nano / 2.0 (2B) through FluidAudio's CoherePipeline on Core ML.
-/// Runs when the model is installed in ~/Library/Application Support/Maru/Models (set
-/// MARU_SKIP_INTEGRATION=1 to skip). Audio is synthesized with `say` straight to 16 kHz files.
+/// Runs when the model is installed in ~/Library/Application Support/Maju/Models (set
+/// MAJU_SKIP_INTEGRATION=1 to skip). Audio is synthesized with `say` straight to 16 kHz files.
 enum CohereIntegration {
     static func enabled(_ m: LocalModel) -> Bool {
-        ProcessInfo.processInfo.environment["MARU_SKIP_INTEGRATION"] == nil && LocalModels.installed(m)
+        ProcessInfo.processInfo.environment["MAJU_SKIP_INTEGRATION"] == nil && LocalModels.installed(m)
     }
     static var any: Bool { enabled(.cohereNano) || enabled(.cohere2B) }
     static var installed: [LocalModel] { [.cohereNano, .cohere2B].filter(enabled) }
 
-    /// Kana / Han / accented Latin — anything Maru must never show as an EN/KO caption.
+    /// Kana / Han / accented Latin — anything Maju must never show as an EN/KO caption.
     static func hasOtherScript(_ s: String) -> Bool { ScriptGuess.classify(s) == .other }
 }
 
@@ -25,8 +25,8 @@ struct CohereIntegrationTests {
         try await rec.start(model: model, language: nil) { log.record($0) }
         var seed: UInt64 = 31
         let lines: [(String, String, String)] = [
-            ("Hi Yuna, can we move the Maru demo to Thursday, March fifteenth at 10 a.m.?", "Samantha", "q"),
-            ("네, 3월 15일 목요일 오전 10시에 마루 데모 가능합니다.", "Yuna", "reply"),
+            ("Hi Yuna, can we move the Maju demo to Thursday, March fifteenth at 10 a.m.?", "Samantha", "q"),
+            ("네, 3월 15일 목요일 오전 10시에 마주 데모 가능합니다.", "Yuna", "reply"),
             ("네.", "Yuna", "ne"),
             ("아직 열다섯 개는 보내지 마세요.", "Yuna", "neg"),
             ("Yes.", "Samantha", "yes"),

@@ -150,16 +150,16 @@ struct ModelCatalogTests {
         #expect(LocalModel.default == .turbo)
     }
 
-    @Test func defaultDirectoryIsSharedMaruModels() {
-        guard ProcessInfo.processInfo.environment["MARU_MODELS_DIR"] == nil else { return }
-        #expect(LocalModels.directory.path.hasSuffix("Library/Application Support/Maru/Models"))
+    @Test func defaultDirectoryIsSharedMajuModels() {
+        guard ProcessInfo.processInfo.environment["MAJU_MODELS_DIR"] == nil else { return }
+        #expect(LocalModels.directory.path.hasSuffix("Library/Application Support/Maju/Models"))
         #expect(LocalModels.path(.turbo).lastPathComponent == "ggml-large-v3-turbo.bin")
         #expect(LocalModels.path(.cohereNano).lastPathComponent == "cohere-transcribe-2.0-nano-coreml-q8-574e8aa")
         #expect(LocalModels.path(.cohere2B).lastPathComponent == "cohere-transcribe-2.0-coreml-f16-7768a33")
     }
 
     @Test func streamingDigest() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("maru-digest-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("maju-digest-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let f = dir.appendingPathComponent("x.bin")

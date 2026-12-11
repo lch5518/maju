@@ -10,11 +10,11 @@
 # - ui-mouse 는 실제 마우스 버튼이 모두 놓여 있고 실제 입력이 1.5초 쉴 때만 누릅니다. 사용자가 버튼을 누르고 있는 순간
 #   끌기가 시작되면 창 서버가 데모 창을 사용자의 실제 마우스에 붙이기 때문입니다(실측). 쉬지 않으면 그 동작은 "건너뜀".
 # - 투명도는 데모가 자막 창 뒤에 띄운 배경 창(흰 문서 칸) 위를 데모 창만 찍어(ScreenCaptureKit) 상대 휘도로 잽니다.
-# - 위치·크기 기억(5)은 별도 프로세스 셋이 검사 도메인 app.maru.Maru.uidemo.frame 하나를 나눠 씁니다(--demo-remember-frame,
+# - 위치·크기 기억(5)은 별도 프로세스 셋이 검사 도메인 app.maju.Maju.uidemo.frame 하나를 나눠 씁니다(--demo-remember-frame,
 #   시작·끝에 지움). 옮기기는 접근성 위치 설정, 크기는 데모 프로세스 안의 실제 창 setFrame(--demo-overlay-resize)입니다:
 #   이 창은 접근성 크기 설정을 받지 않고, pid 로 보낸 가장자리 끌기는 창 이동이 됩니다(실측). 그래서 실제 마우스의
 #   가장자리 크기 조절(라이브 리사이즈)과 여러 화면(음수 좌표·화면 분리)은 이 검사로 보지 못하고 단위 테스트로만 봅니다.
-# 사용: scripts/overlay-drag-check.sh <출력 폴더>   MARU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 실행 파일로.
+# 사용: scripts/overlay-drag-check.sh <출력 폴더>   MAJU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 실행 파일로.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${1:?출력 폴더}
@@ -25,9 +25,9 @@ PASS=0 FAIL=0
 check() { if [[ "$2" == "$3" ]]; then PASS=$((PASS + 1)); say "PASS $1: $2"; else FAIL=$((FAIL + 1)); say "FAIL $1: $2 (기대 $3)"; fi; }
 T=.build/ui-demo
 for t in ui-windows ui-ax ui-keys ui-mouse ui-capture ui-luma; do swiftc -O -o "$T/$t" "scripts/$t.swift" 2>/dev/null; done
-MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
+MAJU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
 APP=$T/MajuUIDemo.app/Contents/MacOS/Maju ERR="$OUT/demo-stderr.log"
-say "실행 파일: ${MARU_DEMO_FROM:-디버그 빌드} · $(sw_vers -productVersion) · $(date '+%F %T')"
+say "실행 파일: ${MAJU_DEMO_FROM:-디버그 빌드} · $(sw_vers -productVersion) · $(date '+%F %T')"
 
 launch() {
   # PRE: 맨 앞에 둘 사용자 기본값 인자 쌍(-키 값). AppKit 은 '-' 로 시작하는 인자 다음 인자를 그 값으로 짝지어 읽어서,
@@ -43,7 +43,7 @@ finish() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; }
 trap finish EXIT
 geom() { $T/ui-windows "$PID" | grep ' 자막$' | cut -d' ' -f2-5 || true; }
 # 자막 창 안의 요소는 자막 창에서만, 설정 컨트롤은 창 제목과 상관없이 컨트롤 이름으로 찾습니다(AXW=).
-ax() { MARU_AX_WINDOW=${AXW-자막} $T/ui-ax "$PID" "$@"; }
+ax() { MAJU_AX_WINDOW=${AXW-자막} $T/ui-ax "$PID" "$@"; }
 moves() { grep -c 'Window move' "$ERR" || true; }
 wins() { $T/ui-windows "$PID" | wc -l | tr -d ' '; }
 # 누를 점은 동작 직전에 다시 계산합니다: "win <x> <y>"(창 왼쪽 위에서, 음수는 오른쪽·아래 끝에서),
@@ -152,7 +152,7 @@ done
 check "투명도 줄이기: 30%·95% 모두 불투명 바탕(판 밝기 같음)" "${L[30]}" "${L[95]}"
 
 say "== 5. 위치·크기 기억: 보통 여는 경로(툴바·⇧⌘K·⌘↩ 시작)로 열고, 닫았다 열기·⌘Q 뒤 다시 실행 (별도 프로세스 셋)"
-FD=app.maru.Maru.uidemo.frame
+FD=app.maju.Maju.uidemo.frame
 defaults delete "$FD" >/dev/null 2>&1 || true
 # 주 화면: 전체 높이 SH, 보이는 영역 VX VY VW VH (왼쪽 위 기준 pt)
 read -r _ _ _ SH VX VY VW VH <<<"$($T/ui-windows screens | head -1)"
@@ -243,6 +243,6 @@ check "긴 번역(글자 2배)은 줄바꿈되고 머리 줄 바로 아래에서
 check "교정 링크·'교정 1건' 버튼이 그대로 있음" "$(ax frame Kubernetes >/dev/null && ax frame '사전 교정 1건, 교정 전후 보기' >/dev/null && echo 예)" 예
 finish
 
-defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true
+defaults delete app.maju.Maju.uidemo >/dev/null 2>&1 || true
 say "결과: PASS $PASS · FAIL $FAIL"
 [[ $FAIL == 0 ]]

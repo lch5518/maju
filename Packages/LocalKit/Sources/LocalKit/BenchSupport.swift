@@ -1,6 +1,6 @@
 import Foundation
 
-/// Package-internal hooks used by the `maru-local-bench` evidence harness (not public API).
+/// Package-internal hooks used by the `maju-local-bench` evidence harness (not public API).
 package enum LocalBench {
     package struct EngineInfo: Sendable {
         package let model: String

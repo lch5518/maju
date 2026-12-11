@@ -8,7 +8,7 @@ pid=${1:?pass the isolated demo PID}
 osascript -l JavaScript - "$pid" <<'JS'
 function run([pid]) {
     const p = Application('System Events').processes.whose({unixId: Number(pid)})[0]
-    if (p.bundleIdentifier() !== 'app.maru.Maru.uidemo') throw Error('Isolated Maju demo required')
+    if (p.bundleIdentifier() !== 'app.maju.Maju.uidemo') throw Error('Isolated Maju demo required')
     const items = p.menuBars[0].menuBarItems[1].menus[0].menuItems.name()
     if (items.filter(x => x === '설정…' || x === 'Settings…').length !== 1) throw Error('Expected one Settings command')
 }
@@ -41,7 +41,7 @@ JS
     echo "Settings did not reach the front" >&2
     return 1
 }
-from_panel() { MARU_AX_WINDOW="메뉴 막대 창 (데모 미리보기)" ax press "설정…"; }
+from_panel() { MAJU_AX_WINDOW="메뉴 막대 창 (데모 미리보기)" ax press "설정…"; }
 away() {
     osascript -e 'tell application "Finder" to activate'
     for _ in {1..20}; do [[ $(ax frontmost) == false ]] && return 0; sleep 0.1; done

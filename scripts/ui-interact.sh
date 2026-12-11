@@ -8,12 +8,12 @@ cd "$(dirname "$0")/.."
 OUT=${1:?출력 폴더}
 mkdir -p "$OUT" .build/ui-demo
 for t in ui-windows ui-keys ui-ax; do swiftc -O -o ".build/ui-demo/$t" "scripts/$t.swift" 2>/dev/null; done
-MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
+MAJU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
 LOG="$OUT/interact.log"; : > "$LOG"
 say() { echo "$*" | tee -a "$LOG"; }
 
 launch() {
-  MARU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-activate "$@" >/dev/null 2>&1 &
+  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-activate "$@" >/dev/null 2>&1 &
   sleep 3
   PID=$(pgrep -n -f "MajuUIDemo.app/Contents/MacOS/Maju")
   read -r WID X Y W H _ <<<"$(.build/ui-demo/ui-windows "$PID" | awk '$6=="마주"' | head -1)"
@@ -52,5 +52,5 @@ say "4) 교정 전/후 팝오버 (키보드로도 닿는 '교정 N건' 버튼)"
 .build/ui-demo/ui-ax "$PID" press "사전 교정 1건, 교정 전후 보기" >>"$LOG"; sleep 1
 region interact-correction-popover
 finish
-defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true
+defaults delete app.maju.Maju.uidemo >/dev/null 2>&1 || true
 say "완료: $OUT"

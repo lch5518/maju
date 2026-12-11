@@ -3,7 +3,7 @@
 #
 # 사용:
 #   scripts/package.sh                 # dist/Maju.app (ad-hoc 서명)
-#   MARU_SIGN_IDENTITY="Developer ID Application: …" scripts/package.sh
+#   MAJU_SIGN_IDENTITY="Developer ID Application: …" scripts/package.sh
 #
 # 재현성
 #   - 버전/빌드 번호와 모든 파일 시각은 마지막 커밋(SOURCE_DATE_EPOCH)에서 유도
@@ -15,18 +15,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-DIST="${MARU_DIST:-$ROOT/dist}"
+DIST="${MAJU_DIST:-$ROOT/dist}"
 APP="$DIST/Maju.app"
-IDENTITY="${MARU_SIGN_IDENTITY:--}"
+IDENTITY="${MAJU_SIGN_IDENTITY:--}"
 # ad-hoc 서명은 Team ID 가 없어 Hardened Runtime 라이브러리 검증이 포함 프레임워크를 거부하므로
 # ad-hoc 일 때만 disable-library-validation 이 추가된 entitlements 를 사용합니다.
-if [[ "$IDENTITY" == "-" ]]; then ENTITLEMENTS=scripts/Maru.adhoc.entitlements; else ENTITLEMENTS=scripts/Maru.entitlements; fi
+if [[ "$IDENTITY" == "-" ]]; then ENTITLEMENTS=scripts/Maju.adhoc.entitlements; else ENTITLEMENTS=scripts/Maju.entitlements; fi
 VERIFY_REPRO=0
 [[ "${1:-}" == "--verify-repro" ]] && VERIFY_REPRO=1
 
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 1767225600)}"
 export ZERO_AR_DATE=1
-VERSION="${MARU_VERSION:-$(cat VERSION 2>/dev/null || echo 0.1.0)}"
+VERSION="${MAJU_VERSION:-$(cat VERSION 2>/dev/null || echo 0.1.0)}"
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 STAMP="$(date -u -r "$SOURCE_DATE_EPOCH" +%Y%m%d%H%M.%S)"
 
@@ -114,7 +114,7 @@ if [[ -d "$APP/Contents/Frameworks" ]]; then
   done
 fi
 codesign --force --options runtime --timestamp=none \
-  --identifier app.maru.Maru \
+  --identifier app.maju.Maju \
   --entitlements "$ENTITLEMENTS" \
   --sign "$IDENTITY" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
@@ -152,7 +152,7 @@ if [[ $VERIFY_REPRO == 1 ]]; then
   BIN2="$(build)"
   prepare_binary "$BIN2" "$TMP/Maju.2" "$HAS_FW"
   for f in "$TMP/Maju.1" "$TMP/Maju.2"; do
-    codesign --force --options runtime --timestamp=none --identifier app.maru.Maru \
+    codesign --force --options runtime --timestamp=none --identifier app.maju.Maju \
       --entitlements "$ENTITLEMENTS" --sign - "$f" 2>/dev/null
   done
   H1="$(shasum -a 256 "$TMP/Maju.1" | cut -d' ' -f1)"

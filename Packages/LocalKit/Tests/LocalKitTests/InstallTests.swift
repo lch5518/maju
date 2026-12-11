@@ -12,7 +12,7 @@ final class LoopbackFileServer: @unchecked Sendable {
     struct Request: Sendable { let path: String; let range: Int64? }
 
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "maru.test.http")
+    private let queue = DispatchQueue(label: "maju.test.http")
     private let files: [String: Data]
     let requests = Mutex<[Request]>([])
     /// path → bytes to send before dropping the connection (applies once).
@@ -132,7 +132,7 @@ enum InstallFixture {
     }
 
     static func tempRoot() -> URL {
-        let u = FileManager.default.temporaryDirectory.appendingPathComponent("maru-install-\(UUID().uuidString)", isDirectory: true)
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("maju-install-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }

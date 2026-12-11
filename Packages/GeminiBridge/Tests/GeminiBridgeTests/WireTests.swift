@@ -135,7 +135,7 @@ import Testing
         #expect(LanguageCode.normalize("ja") == nil)
         #expect(LanguageCode.normalize(nil) == nil)
         #expect(LanguageCode.normalize("") == nil)
-        #expect(LanguageCode.detect("안녕하세요 Maru") == "ko")
+        #expect(LanguageCode.detect("안녕하세요 Maju") == "ko")
         #expect(LanguageCode.detect("Hello there") == "en")
         #expect(LanguageCode.detect("123 !") == nil)
     }

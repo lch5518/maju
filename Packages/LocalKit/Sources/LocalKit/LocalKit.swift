@@ -116,7 +116,7 @@ public enum LocalKitError: Error, LocalizedError, Sendable, Equatable {
     }
 }
 
-/// Language identifiers used across Maru: "en", "ko", or nil for automatic EN/KO detection.
+/// Language identifiers used across Maju: "en", "ko", or nil for automatic EN/KO detection.
 enum LanguageCode {
     static let supported: Set<String> = ["en", "ko"]
 

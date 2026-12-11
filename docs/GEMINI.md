@@ -66,7 +66,7 @@ public enum GeminiBridgeError: Error, Equatable  // 키·오디오·전사 텍�
 | https://aistudio.google.com/api-reference/live (및 `/api-reference/live/bidi-generate-content`) | WSS 엔드포인트, `setup`·`realtimeInput.audio`·`audioStreamEnd`·`clientContent`, 서버 메시지 `setupComplete`·`serverContent`(`inputTranscription`, `interimInputTranscription`, `outputTranscription`, `turnComplete`, `generationComplete`, `interrupted`)·`goAway.timeLeft`·`sessionResumptionUpdate.newHandle/resumable`·`voiceActivity`, `realtimeInputConfig.activityHandling = NO_INTERRUPTION`, `setup.model` 형식 `models/{model}` |
 | https://aistudio.google.com/docs/live-api/capabilities | native audio 모델은 **AUDIO 응답 modality만** 지원하고, 텍스트는 output audio transcription으로 얻음. 입력은 16-bit LE PCM이며 16 kHz가 기본. 지원 언어에 `en`·`ko` 포함 |
 | https://aistudio.google.com/docs/live-api/session-management | 압축 없이 audio-only 세션은 15분, 연결은 약 10분, resumption handle은 2시간 유효, resume 시 모델 외 설정 변경 가능, `contextUpdate` WebSocket 형태 `{"contextUpdate":{"systemInstruction":{...}}}`, `contextWindowCompression.slidingWindow` |
-| https://aistudio.google.com/docs/live-api/live-translate | 전용 번역 모델 `gemini-4-live-translate`의 `translationConfig`. Maru는 지시대로 `gemini-4-live`와 시스템 프롬프트를 사용하므로 이 필드는 보내지 않음 |
+| https://aistudio.google.com/docs/live-api/live-translate | 전용 번역 모델 `gemini-4-live-translate`의 `translationConfig`. Maju는 지시대로 `gemini-4-live`와 시스템 프롬프트를 사용하므로 이 필드는 보내지 않음 |
 | https://aistudio.google.com/docs/decisions-api.md (및 `/docs/models/gemini-decision-1`) | `POST /v1beta/decisions`, `x-goog-api-key`, `model`/`input`/`questions`, `type:"choice"`, `instructions`, `criteria`(옵션ID→설명), 응답 `answers[key].choice/confidence/probabilities`. 옵션은 2~255개, 옵션 키는 1~128자이고 UTF-8 바이트순으로 정렬되며 동률이면 알파벳순 첫 키. 기권 필드는 없으며, 문서는 클라이언트 쪽 임계값 사용을 권장. timeout은 문서에 없음 |
 | https://aistudio.google.com/docs/rate-limits | Live TPM(Free 65k), Decision RPM/TPM(Free 200/50k) |
 | github.com/googleapis/go-genai `live.go` | 공식 Go SDK는 WebSocket upgrade 요청에 `header.Set("x-goog-api-key", apiKey)`를 넣고 URL에 키를 넣지 않음. 서버 프레임을 종류(text/binary)와 무관하게 JSON으로 해석. 헤더 인증을 기본으로 정한 근거 |
@@ -198,7 +198,7 @@ public enum GeminiBridgeError: Error, Equatable  // 키·오디오·전사 텍�
 Packages/GeminiBridge/scripts/test.sh                 # = swift test (+ CLT 환경 우회)
 Packages/GeminiBridge/scripts/test.sh --sanitize=thread
 Packages/GeminiBridge/scripts/live-qa.sh --dry-run    # 실서비스 검수용 합성 음성만 확인 (키·네트워크 없음)
-MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google 호출(과금), docs/GEMINI-LIVE-QA.md §6
+MAJU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google 호출(과금), docs/GEMINI-LIVE-QA.md §6
 ```
 이 머신에는 Xcode 없이 Command Line Tools만 있습니다(Swift 6.4.2, macOS 27.2.1). 이 환경의 SwiftPM은 Swift Testing 매크로 플러그인을 스스로 찾지 못합니다. 그래서 스크립트가 `-Xswiftc -load-plugin-library -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib`를 붙입니다. XCTest는 CLT에 없으므로 Swift Testing을 사용합니다.
 
@@ -253,6 +253,6 @@ MARU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh   # 실제 Google
   - `goAway` 최소 시간
   - WebSocket close code 표
 - offset이 없으면 늦은 입력 배정과 replay 판정은 시간·텍스트 휴리스틱에 의존합니다. 예를 들어 재연결 직후 몇 초 안에 직전 확정 문장을 사용자가 일부러 똑같이 다시 말하면 replay로 오인할 수 있습니다. offset이 오면 정확합니다.
-- Gemini 4 Live는 AUDIO 응답만 지원하므로 번역 음성이 생성되고 그 토큰이 과금됩니다. Maru는 그 오디오를 받자마자 버립니다. 전용 `gemini-4-live-translate` 모델은 지시에 따라 쓰지 않았습니다.
+- Gemini 4 Live는 AUDIO 응답만 지원하므로 번역 음성이 생성되고 그 토큰이 과금됩니다. Maju는 그 오디오를 받자마자 버립니다. 전용 `gemini-4-live-translate` 모델은 지시에 따라 쓰지 않았습니다.
 - `gemini-4-live`는 proactive audio가 항상 켜져 있습니다. 모델이 일부 입력에 응답하지 않을 수 있습니다. 그런 행은 원문만 남은 채 12초 뒤 확정됩니다.
 - 압축을 켜서 15분 세션 제한을 풀었습니다. 약 10분인 연결 수명은 `goAway`와 resume으로 넘깁니다.
