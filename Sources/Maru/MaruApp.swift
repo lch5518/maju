@@ -27,7 +27,7 @@ struct MaruApp: App {
     private static let demo = LaunchOptions.current.demo
 
     var body: some Scene {
-        Window("마루 통역", id: WindowID.main) {
+        Window("마주 통역", id: WindowID.main) {
             MainView()
                 .demoPresenter()
                 .demoAccessibility()
@@ -66,7 +66,7 @@ struct MaruApp: App {
                 .environment(model)
         } label: {
             Image(systemName: model.isRunning ? "waveform.circle.fill" : "waveform.circle")
-                .accessibilityLabel(model.isRunning ? "마루 통역 중" : "마루 대기")
+                .accessibilityLabel(model.isRunning ? "마주 통역 중" : "마주 대기")
         }
         .menuBarExtraStyle(.window)
 
@@ -89,10 +89,10 @@ enum CaptionReveal: String, Sendable {
     case alreadyVisible = "이미 보임(그대로)"
     case restored = "최소화에서 되살림"
     case opened = "열기"
-    case openedFromHidden = "가린 마루에서 자막 창만 열기"
+    case openedFromHidden = "가린 마주에서 자막 창만 열기"
 }
 
-/// 단축키로 시작할 때 항상 위 자막 창을 보이게 합니다. 마루를 활성화하거나 메인 창을 앞으로 가져오지 않습니다
+/// 단축키로 시작할 때 항상 위 자막 창을 보이게 합니다. 마주를 활성화하거나 메인 창을 앞으로 가져오지 않습니다
 /// (다른 앱이 앞이면 그 앱이 계속 키 입력을 받음). 이미 보이면 아무것도 하지 않아 위치·크기·초점이 그대로입니다.
 @MainActor
 enum CaptionWindow {
@@ -104,7 +104,7 @@ enum CaptionWindow {
         let captions = window
         let hidden = NSApp.isHidden
         if hidden {
-            // ⌘H 로 가린 마루: 창 하나를 앞으로 내면 macOS 가 앱의 창을 모두 되살리므로(실측), 메인 창·설정 창은
+            // ⌘H 로 가린 마주: 창 하나를 앞으로 내면 macOS 가 앱의 창을 모두 되살리므로(실측), 메인 창·설정 창은
             // 미리 내려 가린 채로 둡니다. 메뉴 막대 아이콘 같은 제목 없는 창은 건드리지 않습니다.
             for other in NSApp.windows where other !== captions && other.level == .normal && other.styleMask.contains(.titled) {
                 other.orderOut(nil)
@@ -115,7 +115,7 @@ enum CaptionWindow {
         } else if let captions, captions.isVisible {
             return .alreadyVisible
         }
-        // 마루 안(⌘↩)에서 열면 자막 창이 키 창을 가져가지 않도록 앞의 키 창(메인 창 등)을 되돌립니다.
+        // 마주 안(⌘↩)에서 열면 자막 창이 키 창을 가져가지 않도록 앞의 키 창(메인 창 등)을 되돌립니다.
         let key = NSApp.isActive ? NSApp.keyWindow : nil
         openWindow(id: WindowID.captions)
         if let key { DispatchQueue.main.async { key.makeKey() } }
@@ -232,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 검수하는 창을 활성 창으로: 메뉴 막대 창 미리보기 > 설정 > 메인 창 (자막 창은 실제로도 보통 비활성).
             let demo = LaunchOptions.current.demo
             let title = demo?.openMenuPreview == true ? DemoPresenter.menuPreviewTitle
-                : (demo?.openSettings == true ? nil : "마루 통역")
+                : (demo?.openSettings == true ? nil : "마주 통역")
             if let title {
                 NSApp.windows.first { $0.title == title }?.makeKeyAndOrderFront(nil)
             } else {

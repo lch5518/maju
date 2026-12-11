@@ -6,7 +6,7 @@
 //   hotkey-tool quit <pid>                             그 프로세스 하나에만 종료 요청(Apple 이벤트, applicationWillTerminate 가 불림)
 //   hotkey-tool frontmost                              지금 맨 앞 앱의 pid
 //   hotkey-tool listen <초> <키 코드>                   듣기 전용 세션 이벤트 탭으로 그 키의 keyDown(자동 반복 표시)/keyUp 을 기록
-//                                                     (검사 도구에만 쓰며, 이 셸을 띄운 앱의 입력 모니터링 허용이 필요. 마루는 쓰지 않음)
+//                                                     (검사 도구에만 쓰며, 이 셸을 띄운 앱의 입력 모니터링 허용이 필요. 마주는 쓰지 않음)
 // 다른 앱에 키를 보내거나 다른 앱의 단축키를 바꾸지 않습니다.
 import AppKit
 import Carbon.HIToolbox
@@ -21,7 +21,7 @@ final class FrontDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         let w = NSWindow(contentRect: NSRect(x: 160, y: 160, width: 480, height: 120),
                          styleMask: [.titled], backing: .buffered, defer: false)
-        w.title = "마루 단축키 검사 (앞 창)"
+        w.title = "마주 단축키 검사 (앞 창)"
         let label = NSTextField(labelWithString: "검사 중입니다. 잠시 뒤 저절로 닫힙니다. 키를 누르지 마세요.")
         label.frame = NSRect(x: 20, y: 46, width: 440, height: 24)
         w.contentView?.addSubview(label)

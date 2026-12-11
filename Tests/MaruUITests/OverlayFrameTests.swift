@@ -97,10 +97,10 @@ struct OverlayFrameTests {
 
     @Test("--demo-remember-frame · --demo-overlay-resize: --ui-demo 와 함께일 때만, 검사 도메인은 실제 앱 도메인과 다름")
     func demoOptions() {
-        #expect(LaunchOptions.parse(["Maru", "--demo-remember-frame", "--demo-overlay-resize=700x320"]).demo == nil)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo"]).demo?.rememberFrame == false)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo"]).demo?.overlayResize == nil)
-        let d = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-remember-frame", "--demo-overlay-resize=700x320"]).demo
+        #expect(LaunchOptions.parse(["Maju", "--demo-remember-frame", "--demo-overlay-resize=700x320"]).demo == nil)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo"]).demo?.rememberFrame == false)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo"]).demo?.overlayResize == nil)
+        let d = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-remember-frame", "--demo-overlay-resize=700x320"]).demo
         #expect(d?.rememberFrame == true && d?.overlayResize == CGSize(width: 700, height: 320))
         #expect(OverlayFrame.testStoreName.hasPrefix("app.maru.Maru.uidemo.") && OverlayFrame.testStoreName != "app.maru.Maru")
     }

@@ -2,7 +2,7 @@
 # 격리 데모(scripts/ui-demo.sh)를 장면별로 띄워 그 프로세스의 창만 screencapture -l 로 찍습니다.
 # 사용자 앱이나 다른 창은 건드리지 않고, 키 입력·클릭을 보내지 않습니다. 장면마다 데모 프로세스를 끝냅니다.
 # 사용: scripts/ui-shots.sh <출력 폴더> [장면 이름…]
-#   MARU_DEMO_FROM=dist/Maru.app 이면 패키지한 릴리스 바이너리로 찍습니다(문서 스크린샷은 이것으로 찍음).
+#   MARU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 바이너리로 찍습니다(문서 스크린샷은 이것으로 찍음).
 #   --demo-backdrop 장면(자막 창)은 데모가 띄운 배경 창과 자막 창을 실제 화면 위치 그대로 겹쳐 찍습니다
 #   (scripts/ui-capture.swift: ScreenCaptureKit 으로 데모 프로세스의 창만 포함. 다른 앱 창·바탕 화면은 들어가지 않음).
 #   자막 창은 실제로도 보통 비활성 창이라 이 장면은 데모를 앞으로 가져오지 않습니다(사용자 앱의 포커스를 빼앗지 않음).

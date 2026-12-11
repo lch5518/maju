@@ -54,13 +54,14 @@ public struct KeychainItem: Sendable {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw Failure.empty }
         let data = Data(trimmed.utf8)
-        let update: [String: Any] = [kSecValueData as String: data]
+        let update: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrLabel as String: "Maju – Gemini API 키"
+        ]
         var status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
-            var add = baseQuery
-            add[kSecValueData as String] = data
+            var add = baseQuery.merging(update) { _, saved in saved }
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-            add[kSecAttrLabel as String] = "Maru – Gemini API 키"
             status = SecItemAdd(add as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw Failure.status(status) }

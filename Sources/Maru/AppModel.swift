@@ -209,7 +209,7 @@ final class AppModel {
     var overlayOpen = false {
         didSet { if overlayOpen != oldValue { shortcut.log?("자막 창 \(overlayOpen ? "열림" : "닫힘") · " + Self.focusDescription()) } }
     }
-    /// 단축키(전역 단축키, 마루 안 ⌘↩·"통역" 메뉴)로 통역을 시작할 때 자막 창을 보이게 할지 (설정 › 단축키, 기본 켬).
+    /// 단축키(전역 단축키, 마주 안 ⌘↩·"통역" 메뉴)로 통역을 시작할 때 자막 창을 보이게 할지 (설정 › 단축키, 기본 켬).
     /// 전역 단축키 켜기/끄기와 따로 저장합니다 (끈 경우에만 `Self.captionsOffKey` 에 씀).
     var showsCaptionsOnShortcutStart: Bool {
         didSet {
@@ -218,7 +218,7 @@ final class AppModel {
         }
     }
     static let captionsOffKey = "shortcutStartCaptionsOff"
-    /// 자막 창을 보이게 하는 동작. 앱 장면(MaruCommands)이 연결하며 마루를 활성화하지 않습니다 (테스트는 가짜).
+    /// 자막 창을 보이게 하는 동작. 앱 장면(MaruCommands)이 연결하며 마주를 활성화하지 않습니다 (테스트는 가짜).
     @ObservationIgnored var revealCaptions: (() -> CaptionReveal)?
     /// 설정 창에서 보이는 탭 (메뉴 막대 창의 "바꾸기…"가 단축키 탭을 바로 열 수 있도록 모델에 둠).
     var settingsTab: SettingsTab
@@ -384,7 +384,7 @@ final class AppModel {
         guard await session.start(), showsCaptionsOnShortcutStart else { return }
         let result = revealCaptions?()
         shortcut.log?("자막 창 보이기: \(result?.rawValue ?? "연결 없음") · " + Self.focusDescription())
-        if shortcut.log != nil { // 검사 기록: 자막 창이 열린 뒤의 키 창 (마루 안 ⌘↩ 는 앞의 키 창 유지)
+        if shortcut.log != nil { // 검사 기록: 자막 창이 열린 뒤의 키 창 (마주 안 ⌘↩ 는 앞의 키 창 유지)
             Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(500))
                 self?.shortcut.log?("키 창: \(NSApp.keyWindow?.title ?? "없음")")
@@ -408,7 +408,7 @@ final class AppModel {
     /// 검사 기록용: 이 앱이 활성인지와 맨 앞 앱.
     private static func focusDescription() -> String {
         let front = NSWorkspace.shared.frontmostApplication
-        return "마루 활성=\(NSApp?.isActive ?? false) · 맨 앞=\(front?.localizedName ?? "?")(\(front?.processIdentifier ?? -1))"
+        return "마주 활성=\(NSApp?.isActive ?? false) · 맨 앞=\(front?.localizedName ?? "?")(\(front?.processIdentifier ?? -1))"
     }
 
     /// `--demo-hotkey-test`: 단축키 기록과 세션 단계 변화를 표준 출력으로 남깁니다 (scripts/hotkey-check.sh 가 읽음).

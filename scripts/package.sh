@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Maru.app 패키징 — 재현 가능한 릴리스 빌드 + 번들 조립 + Hardened Runtime 서명.
+# Maju.app 패키징 — 재현 가능한 릴리스 빌드 + 번들 조립 + Hardened Runtime 서명.
 #
 # 사용:
-#   scripts/package.sh                 # dist/Maru.app (ad-hoc 서명)
+#   scripts/package.sh                 # dist/Maju.app (ad-hoc 서명)
 #   MARU_SIGN_IDENTITY="Developer ID Application: …" scripts/package.sh
 #
 # 재현성
@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 DIST="${MARU_DIST:-$ROOT/dist}"
-APP="$DIST/Maru.app"
+APP="$DIST/Maju.app"
 IDENTITY="${MARU_SIGN_IDENTITY:--}"
 # ad-hoc 서명은 Team ID 가 없어 Hardened Runtime 라이브러리 검증이 포함 프레임워크를 거부하므로
 # ad-hoc 일 때만 disable-library-validation 이 추가된 entitlements 를 사용합니다.
@@ -40,10 +40,10 @@ done
 read -r -a LINK_FLAGS <<<"$(scripts/sdk-link-flags.sh | tr '\n' ' ')"
 
 build() {
-  swift build -c release --arch arm64 --product Maru "${LINK_FLAGS[@]}" \
+  swift build -c release --arch arm64 --product Maju "${LINK_FLAGS[@]}" \
     -Xswiftc -file-prefix-map -Xswiftc "$ROOT=." \
     -Xcc -ffile-prefix-map="$ROOT=." >&2
-  echo "$(swift build -c release --arch arm64 --show-bin-path)/Maru"
+  echo "$(swift build -c release --arch arm64 --show-bin-path)/Maju"
 }
 
 say "툴체인: $(swift --version 2>&1 | head -1)"
@@ -75,7 +75,7 @@ if (( ${#FRAMEWORKS[@]} )); then
     ditto --norsrc "$fw" "$APP/Contents/Frameworks/$(basename "$fw")"
   done
 fi
-prepare_binary "$BIN" "$APP/Contents/MacOS/Maru" "$HAS_FW"
+prepare_binary "$BIN" "$APP/Contents/MacOS/Maju" "$HAS_FW"
 # SwiftPM 리소스 번들(있으면)
 find "$BIN_DIR" -maxdepth 1 -name '*.bundle' -print0 | sort -z | while IFS= read -r -d '' b; do
   ditto --norsrc "$b" "$APP/Contents/Resources/$(basename "$b")"
@@ -88,6 +88,12 @@ for f in licenses/*.txt; do install -m 0644 "$f" "$APP/Contents/Resources/licens
 
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" scripts/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
+for strings in Resources/*.lproj/InfoPlist.strings; do
+  plutil -lint "$strings" >/dev/null
+  language_dir="$(basename "$(dirname "$strings")")"
+  mkdir -p "$APP/Contents/Resources/$language_dir"
+  install -m 0644 "$strings" "$APP/Contents/Resources/$language_dir/InfoPlist.strings"
+done
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 say "아이콘 생성"
@@ -114,8 +120,8 @@ codesign --force --options runtime --timestamp=none \
 codesign --verify --strict --verbose=2 "$APP"
 
 say "검증"
-xcrun vtool -show-build "$APP/Contents/MacOS/Maru" | awk '/minos|sdk/ {printf "    %s %s\n", $1, $2}'
-SDK_STAMP="$(xcrun vtool -show-build "$APP/Contents/MacOS/Maru" | awk '$1=="sdk" {print $2}')"
+xcrun vtool -show-build "$APP/Contents/MacOS/Maju" | awk '/minos|sdk/ {printf "    %s %s\n", $1, $2}'
+SDK_STAMP="$(xcrun vtool -show-build "$APP/Contents/MacOS/Maju" | awk '$1=="sdk" {print $2}')"
 [[ "$SDK_STAMP" == "$(xcrun --sdk macosx --show-sdk-version)" ]] \
   || { echo "오류: 실행 파일 SDK($SDK_STAMP)가 사용한 SDK와 다릅니다" >&2; exit 1; }
 codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - | grep -q 'audio-input' \
@@ -125,7 +131,7 @@ plutil -extract NSMicrophoneUsageDescription raw "$APP/Contents/Info.plist" >/de
 codesign -dv "$APP" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Signature|Runtime Version)' || true
 
 say "번들 실행 점검: 깨끗한 환경에서 --self-check (dyld·서명·프레임워크 로드 회귀 감지)"
-if ! env -i HOME="$HOME" PATH=/usr/bin:/bin "$APP/Contents/MacOS/Maru" --self-check > "$DIST/.selfcheck.out" 2>&1; then
+if ! env -i HOME="$HOME" PATH=/usr/bin:/bin "$APP/Contents/MacOS/Maju" --self-check > "$DIST/.selfcheck.out" 2>&1; then
   echo "오류: 번들 실행 실패 — $DIST/.selfcheck.out" >&2
   sed -n 1,20p "$DIST/.selfcheck.out" >&2
   exit 3
@@ -133,24 +139,24 @@ fi
 grep -E '^(번들|로컬 모델|Cohere 런타임|언어 팩 \[고품질\]|전역 단축키)' "$DIST/.selfcheck.out" | sed 's/^/    /'
 rm -f "$DIST/.selfcheck.out"
 
-HASH="$(shasum -a 256 "$APP/Contents/MacOS/Maru" | cut -d' ' -f1)"
-echo "$HASH  Maru.app/Contents/MacOS/Maru" > "$DIST/Maru.sha256"
+HASH="$(shasum -a 256 "$APP/Contents/MacOS/Maju" | cut -d' ' -f1)"
+echo "$HASH  Maju.app/Contents/MacOS/Maju" > "$DIST/Maju.sha256"
 say "실행 파일 SHA-256: $HASH"
 
 if [[ $VERIFY_REPRO == 1 ]]; then
   say "재현성 확인: 빌드 산출물을 지우고 처음부터 다시 빌드"
   TMP="$(mktemp -d)"
   # 첫 번째 결과: 번들의 서명된 실행 파일과 같은 처리를 한 단독 사본
-  prepare_binary "$BIN" "$TMP/Maru.1" "$HAS_FW"
+  prepare_binary "$BIN" "$TMP/Maju.1" "$HAS_FW"
   rm -rf "$BIN_DIR" "$ROOT/.build/out/Intermediates.noindex"
   BIN2="$(build)"
-  prepare_binary "$BIN2" "$TMP/Maru.2" "$HAS_FW"
-  for f in "$TMP/Maru.1" "$TMP/Maru.2"; do
+  prepare_binary "$BIN2" "$TMP/Maju.2" "$HAS_FW"
+  for f in "$TMP/Maju.1" "$TMP/Maju.2"; do
     codesign --force --options runtime --timestamp=none --identifier app.maru.Maru \
       --entitlements "$ENTITLEMENTS" --sign - "$f" 2>/dev/null
   done
-  H1="$(shasum -a 256 "$TMP/Maru.1" | cut -d' ' -f1)"
-  H2="$(shasum -a 256 "$TMP/Maru.2" | cut -d' ' -f1)"
+  H1="$(shasum -a 256 "$TMP/Maju.1" | cut -d' ' -f1)"
+  H2="$(shasum -a 256 "$TMP/Maju.2" | cut -d' ' -f1)"
   rm -rf "$TMP"
   if [[ "$H1" == "$H2" ]]; then say "재현성 OK ($H1)"; else echo "재현성 불일치: $H1 vs $H2" >&2; exit 2; fi
 fi

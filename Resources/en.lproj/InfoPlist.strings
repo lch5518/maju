@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Maju";
+"CFBundleName" = "Maju";
+"NSMicrophoneUsageDescription" = "Maju uses your selected microphone to interpret conversations. Audio stays on this Mac in local mode. Gemini Live sends audio to Google. Maju does not save recordings.";

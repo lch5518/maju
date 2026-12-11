@@ -15,8 +15,8 @@ say() { echo "$*" | tee -a "$LOG"; }
 launch() {
   MARU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-activate "$@" >/dev/null 2>&1 &
   sleep 3
-  PID=$(pgrep -n -f "MaruUIDemo.app/Contents/MacOS/Maru")
-  read -r WID X Y W H _ <<<"$(.build/ui-demo/ui-windows "$PID" | awk '$6=="마루"' | head -1)"
+  PID=$(pgrep -n -f "MajuUIDemo.app/Contents/MacOS/Maju")
+  read -r WID X Y W H _ <<<"$(.build/ui-demo/ui-windows "$PID" | awk '$6=="마주"' | head -1)"
 }
 shot() { screencapture -x -o -l "$WID" "$OUT/$1.png"; say "  → $1.png"; }
 region() { screencapture -x -R "$X,$Y,$W,$H" "$OUT/$1.png"; say "  → $1.png (창 영역)"; }

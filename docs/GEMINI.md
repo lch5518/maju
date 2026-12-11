@@ -1,6 +1,6 @@
 # GeminiBridge — Gemini 4 Live 통역 · Gemini Decision 1 단어 결정
 
-Maru 앱의 클라우드 엔진입니다. 독립 SwiftPM 라이브러리이며 위치는 `Packages/GeminiBridge`, product와 module 이름은 `GeminiBridge`입니다. macOS 14 이상에서 동작하고 외부 의존성은 없습니다. 루트 SwiftPM 앱이 `.package(path: "Packages/GeminiBridge")`로 링크합니다.
+마주 앱의 클라우드 엔진입니다. 독립 SwiftPM 라이브러리이며 위치는 `Packages/GeminiBridge`, product와 module 이름은 `GeminiBridge`입니다. macOS 14 이상에서 동작하고 외부 의존성은 없습니다. 루트 SwiftPM 앱이 `.package(path: "Packages/GeminiBridge")`로 링크합니다.
 
 | 항목 | 값 |
 |---|---|
@@ -189,7 +189,7 @@ public enum GeminiBridgeError: Error, Equatable  // 키·오디오·전사 텍�
 - 앱 전용 Keychain은 UI 담당입니다. 라이브러리는 자격 증명 저장소를 찾지 않습니다.
 - 실제 API 테스트는 두 가지입니다.
   - `RealAPITests`: 이미 설정된 `GEMINI_API_KEY`나 `GOOGLE_API_KEY`만 읽고 값을 출력하지 않습니다.
-  - 실서비스 검수 도구 `GeminiLiveQA`(`scripts/live-qa.sh`): Maru의 Keychain 항목 하나를 `/usr/bin/security`가 읽어 파이프로 stdin에 넘깁니다. 키는 인수·환경 변수·파일·출력에 놓이지 않고, 출력과 보고서는 키 조각 검사를 거칩니다. 자세한 내용은 [GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md) §5에 있습니다.
+  - 실서비스 검수 도구 `GeminiLiveQA`(`scripts/live-qa.sh`): 마주의 Keychain 항목 하나를 `/usr/bin/security`가 읽어 파이프로 stdin에 넘깁니다. 키는 인수·환경 변수·파일·출력에 놓이지 않고, 출력과 보고서는 키 조각 검사를 거칩니다. 자세한 내용은 [GEMINI-LIVE-QA.md](GEMINI-LIVE-QA.md) §5에 있습니다.
 
 ## 7. 테스트와 검증 증거
 

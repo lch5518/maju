@@ -1,4 +1,4 @@
-# Maru 로컬 엔진 — LocalKit
+# 마주 로컬 엔진 — LocalKit
 
 > Cohere Transcribe 2.0 Nano·2B(Core ML, FluidAudio) 선택형 모델의 설치·인식 경로·측정은 [COHERE.md](COHERE.md)에 있습니다. 이 문서는 Whisper(whisper.cpp) 모델을 다룹니다.
 
@@ -6,7 +6,7 @@ Maru의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국�
 
 - 패키지: `Packages/LocalKit` (product/module `LocalKit`, swift-tools-version 6.2, macOS 26+)
 - 기본 모델: **`turbo` = whisper large-v3-turbo (F16)**. `q5` = 같은 모델의 q5_0 양자화본. 자동 다운그레이드는 없습니다.
-- 모델 위치: `~/Library/Application Support/Maru/Models` (모든 Maru 빌드가 공유)
+- 모델 위치: `~/Library/Application Support/Maru/Models` (이전 마루 빌드와 공유)
 - 이 문서의 수치는 모두 **이 Mac(Apple M6, 32 GB, macOS 27.2.1, Command Line Tools 전용 Swift 6.4.2)** 에서 실제 Metal 인식기와 실제 Apple Translation으로 측정했습니다. 입력은 `say`로 만든 **합성 음성**입니다(아래 "검증되지 않은 것" 참고).
 
 ## 요약 — 기본값과 근거
@@ -43,11 +43,11 @@ Maru의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국�
 
 - `swift build` / `swift run`: 그대로 동작합니다. SwiftPM이 `.build/<config>/whisper.framework`를 실행 파일 옆에 두고 `@loader_path` rpath를 넣습니다.
 - `.app` 번들(UI 담당, 실제 적용·검증됨):
-  1. `cp -R .build/<config>/whisper.framework Maru.app/Contents/Frameworks/`
-  2. `install_name_tool -add_rpath @executable_path/../Frameworks Maru.app/Contents/MacOS/Maru`
+  1. `cp -R .build/<config>/whisper.framework Maju.app/Contents/Frameworks/`
+  2. `install_name_tool -add_rpath @executable_path/../Frameworks Maju.app/Contents/MacOS/Maju`
   3. framework를 먼저 서명한 뒤 앱을 서명합니다. Developer ID 배포 시 같은 identity와 `--options runtime --timestamp`를 씁니다. ad-hoc + Hardened Runtime 조합에서는 Team ID가 달라 library validation이 framework를 거부하므로, ad-hoc 빌드에만 `com.apple.security.cs.disable-library-validation`을 넣습니다.
 - 빌드 부트스트랩: 첫 `swift build` 때 65.8 MB XCFramework를 GitHub에서 받습니다(체크섬 고정).
-- 비샌드박스 앱을 전제합니다. 모델 폴더를 다른 Maru 빌드와 공유하기 때문입니다.
+- 비샌드박스 앱을 전제합니다. 모델 폴더를 다른 마주 빌드와 공유하기 때문입니다.
 - **종료 안전성**: 캐시된 whisper 컨텍스트가 살아 있는 채로 프로세스가 끝나면 ggml의 정적 Metal 디바이스 소멸자가 `GGML_ASSERT([rsets->data count] == 0)`로 SIGABRT(exit 134)를 냈습니다(QA 재현). LocalKit은 첫 모델 로드 때 `atexit` 훅을 등록합니다. 이 훅은 진행 중 디코드를 abort하고 끝나기를 기다린 뒤 컨텍스트를 해제합니다. atexit는 LIFO이므로 framework의 정적 소멸자보다 먼저 실행됩니다. `stop()` 후 종료와 **듣는 중 `exit(0)`** 모두 exit 0으로 확인했습니다(`maru-local-bench stop`, `quit-while-listening`). UI에 별도 종료 훅은 필요 없습니다.
 
 ### 콜드/웜 로드 (실측)

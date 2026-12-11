@@ -8,7 +8,7 @@ pid=${1:?pass the isolated demo PID}
 osascript -l JavaScript - "$pid" <<'JS'
 function run([pid]) {
     const p = Application('System Events').processes.whose({unixId: Number(pid)})[0]
-    if (p.bundleIdentifier() !== 'app.maru.Maru.uidemo') throw Error('Isolated Maru demo required')
+    if (p.bundleIdentifier() !== 'app.maru.Maru.uidemo') throw Error('Isolated Maju demo required')
     const items = p.menuBars[0].menuBarItems[1].menus[0].menuItems.name()
     if (items.filter(x => x === '설정…' || x === 'Settings…').length !== 1) throw Error('Expected one Settings command')
 }
@@ -56,12 +56,12 @@ away
 from_panel
 expect_front
 [[ $(settings_id) == "$first" ]]
-ax close "마루 통역"
+ax close "마주 통역"
 ax hide
 from_panel
 expect_front
 [[ $(settings_id) == "$first" ]]
-[[ $("$scratch/ui-windows" "$pid") != *" 마루 통역"* ]]
+[[ $("$scratch/ui-windows" "$pid") != *" 마주 통역"* ]]
 ax close "로컬 모델"
 [[ -z $(settings_id) ]]
 "$scratch/ui-keys" "$pid" cmd+comma

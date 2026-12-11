@@ -5,30 +5,30 @@
 #   ⌃⇧F16–F19 만 등록하고(처음 기본값 ⌃⇧F18), 실제 기본 ⌃⇧↩ 는 등록하지 않습니다.
 #   합성 엔진·합성 입력만 쓰고 마이크·네트워크·Keychain·사용자 설정을 건드리지 않습니다. 단축키 설정은 별도 검사 저장소
 #   app.maru.Maru.uidemo.hotkey 에만 쓰고(다시 실행 검사용), 시작과 끝에 지웁니다.
-# - 실제 마루가 실행 중이면 검사 전에 중단하고, 전역 키를 보내기 직전에도 확인합니다.
+# - 실제 마주가 실행 중이면 검사 전에 중단하고, 전역 키를 보내기 직전에도 확인합니다.
 # - 키 입력은 System Events 로 보냅니다(실측: 셸 도구의 CGEvent.post 는 macOS 27.2 에서 Carbon 단축키를 일으키지 않음).
 #   보낼 대상 창(검사용 앞 창 또는 데모)이 맨 앞일 때만 보내고, 아니면 보내지 않습니다. 끝나면 원래 앞 앱으로 돌립니다.
 # - 이 셸을 띄운 앱에 손쉬운 사용·System Events 자동화 허용이 필요합니다(입력 모니터링은 ②의 참고 계수에만).
-#   검사 도구에만 필요하며 마루 기능에는 필요 없습니다.
+#   검사 도구에만 필요하며 마주 기능에는 필요 없습니다.
 #
 # 순서: ① 다른 프로세스가 ⌃⇧F18 독점 → 처음 실행한 데모는 '등록하지 못함'(다른 조합으로 바꾸지 않음) → 놓은 뒤 다시 확인
-#       ② 다른 앱(검사용 앞 창)이 맨 앞인 채 ⌃⇧F18 을 누른 채 있기 → 시작 1회·놓음, 다시 → 정지 (마루는 비활성 유지)
+#       ② 다른 앱(검사용 앞 창)이 맨 앞인 채 ⌃⇧F18 을 누른 채 있기 → 시작 1회·놓음, 다시 → 정지 (마주는 비활성 유지)
 #       ③ 설정 기록기: ⌃⇧F19 로 바꿈(새 조합 등록 뒤 F18 해제) → 지금 조합을 누르면 '그대로'(통역 안 바뀜)
-#          → ⌘↩ 는 마루 안 단축키라 거절(통역 안 바뀜) → esc 취소 → macOS 단축키 ⇧⌘/ (참고)
+#          → ⌘↩ 는 마주 안 단축키라 거절(통역 안 바뀜) → esc 취소 → macOS 단축키 ⇧⌘/ (참고)
 #       ④ 다른 앱이 독점한 ⌃⇧F17 을 기록하려 누름 → 그 앱만 받고 데모는 그대로, esc 취소
 #       ⑤ 다른 프로세스가 ⌃⇧F18 독점 중 '기본값으로' → 실패, ⌃⇧F19 는 다른 앱이 앞일 때 그대로 시작/정지
 #       ⑥ 종료 → F19 해제, 다시 실행 → 저장된 ⌃⇧F19 등록  ⑦ 끄기 → 해제, 다시 실행해도 꺼짐, 켜기 → 등록
-#       ⑧ 점유를 풀고 '기본값으로' → ⌃⇧F18, 다른 앱이 앞일 때 시작/정지  ⑨ 종료 → 해제, 실제 마루 그대로
+#       ⑧ 점유를 풀고 '기본값으로' → ⌃⇧F18, 다른 앱이 앞일 때 시작/정지  ⑨ 종료 → 해제, 실제 마주 그대로
 #       ⑩ 실제 기본 ⌃⇧↩ 가 지금 독점 등록 가능한지 한 번 시도하고 곧바로 해제
 # 결과: <출력 폴더>/hotkey-check.log (항목별 PASS/FAIL/SKIP), demo-*.log, front.log, hold-*.log, 스크린샷
-# 사용: scripts/hotkey-check.sh <출력 폴더>      MARU_DEMO_FROM=dist/Maru.app 이면 패키지한 릴리스 실행 파일로 데모를 만듭니다.
+# 사용: scripts/hotkey-check.sh <출력 폴더>      MARU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 실행 파일로 데모를 만듭니다.
 set -euo pipefail
 if [[ "${MARU_HOTKEY_REAL_DEFAULT:-0}" == 1 ]]; then
   echo "실제 통역 단축키 입력 검사는 종료되었습니다. 격리 데모의 검사 전용 키를 사용하세요." >&2
   exit 2
 fi
 if [[ "$(osascript -l JavaScript -e 'ObjC.import("AppKit"); String($.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.maru.Maru").count)')" != 0 ]]; then
-  echo "실제 마루가 실행 중이거나 상태를 확인할 수 없어 단축키 검사를 시작하지 않습니다." >&2
+  echo "실제 마주가 실행 중이거나 상태를 확인할 수 없어 단축키 검사를 시작하지 않습니다." >&2
   exit 2
 fi
 cd "$(dirname "$0")/.."
@@ -110,11 +110,11 @@ bring_front() { # bring_front <pid> <demo|front>
   done
   return 1
 }
-# 키를 보낸 뒤 맨 앞 확인: 검사용 앞 창이면 PASS, 마루 데모면 FAIL(포커스를 가져감), 다른 앱이면 SKIP(사용자 조작).
+# 키를 보낸 뒤 맨 앞 확인: 검사용 앞 창이면 PASS, 마주 데모면 FAIL(포커스를 가져감), 다른 앱이면 SKIP(사용자 조작).
 front_after() {
   local now; now=$("$TOOL" frontmost)
   if [[ "$now" == "$FP" ]]; then say "  PASS  $1"; PASSES=$((PASSES + 1))
-  elif [[ "$now" == "$DEMO" ]]; then say "  FAIL  $1 (마루 데모가 맨 앞)"; FAILS=$((FAILS + 1))
+  elif [[ "$now" == "$DEMO" ]]; then say "  FAIL  $1 (마주 데모가 맨 앞)"; FAILS=$((FAILS + 1))
   else skip "$1 (맨 앞이 다른 앱 pid $now 로 바뀜: 검사 밖의 조작)"; fi
 }
 # 대상 pid 가 맨 앞일 때만 System Events 로 키 하나. 수정 키: cs(⌃⇧) | cmd(⌘) | sc(⇧⌘) | ctrl(⌃) | none
@@ -125,7 +125,7 @@ on run argv
   set k to (item 2 of argv) as integer
   set m to item 3 of argv
   tell application "System Events"
-    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마루가 실행 중이어서 보내지 않음"
+    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마주가 실행 중이어서 보내지 않음"
     if (unix id of first process whose frontmost is true) is not p then error "대상이 맨 앞이 아니라 보내지 않음"
     if m is "cs" then
       key code k using {control down, shift down}
@@ -150,7 +150,7 @@ on run argv
   set k to (item 2 of argv) as integer
   set n to (item 3 of argv) as integer
   tell application "System Events"
-    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마루가 실행 중이어서 보내지 않음"
+    if exists (first application process whose bundle identifier is "app.maru.Maru") then error "실제 마주가 실행 중이어서 보내지 않음"
     if (unix id of first process whose frontmost is true) is not p then error "대상이 맨 앞이 아니라 보내지 않음"
     try
       key down {control, shift}
@@ -172,7 +172,7 @@ end run
 AS
 }
 # 데모 기록에서 지금 데모가 쥐고 있는 조합이 <표기>인지 (마지막 등록·바꿈·해제 기록 기준).
-# 데모가 쥐고 있지 않은 조합은 다른 프로세스(예: 실행 중인 실제 마루)가 받으므로 절대 보내지 않습니다.
+# 데모가 쥐고 있지 않은 조합은 다른 프로세스(예: 실행 중인 실제 마주)가 받으므로 절대 보내지 않습니다.
 demo_holds() { # demo_holds <기록 파일> <표기>
   local last; last=$(grep -E "\] (등록: |바꿈: |등록하지 못함: |꺼짐: |종료: )" "$1" | tail -1)
   [[ "$last" == *"] 등록: $2" || "$last" == *"→ $2 ("* ]]
@@ -192,8 +192,8 @@ background_tap() { # background_tap <기록 파일> <키 코드> <시작|정지>
   local target; [[ $action == 시작 ]] && target="세션 running" || target="세션 idle"
   for _ in {1..50}; do [[ $(count "$log" "누름 → $action") -gt $before ]] && break; sleep 0.1; done
   sleep 0.6
-  check "$what: 누름 → $action 1회 (마루 비활성, 맨 앞은 검사용 앞 창)" \
-    bash -c "[[ \$(grep -c '누름 → $action · 마루 활성=false · 맨 앞=hotkey-tool($FP)' '$log') -eq \$(( $before + 1 )) ]]"
+  check "$what: 누름 → $action 1회 (마주 비활성, 맨 앞은 검사용 앞 창)" \
+    bash -c "[[ \$(grep -c '누름 → $action · 마주 활성=false · 맨 앞=hotkey-tool($FP)' '$log') -eq \$(( $before + 1 )) ]]"
   check "$what: $target" bash -c "awk '/누름 → $action/{f=1; ok=0} f && /$target/{ok=1} END{exit !ok}' '$log'"
   front_after "$what: 누른 뒤에도 맨 앞은 검사용 앞 창"
 }
@@ -217,7 +217,7 @@ say "⓪ 깨진 저장값(keyCode 70000)으로 실행: 데모 번들(app.maru.Ma
 HEX=$(printf '{"keyCode":70000,"modifiers":4608}' | xxd -p | tr -d '\n')
 defaults write app.maru.Maru.uidemo toggleShortcut -data "$HEX"
 set +e
-.build/ui-demo/MaruUIDemo.app/Contents/MacOS/Maru --self-check > "$OUT/selfcheck-invalid.out" 2>&1; SC=$?
+.build/ui-demo/MajuUIDemo.app/Contents/MacOS/Maju --self-check > "$OUT/selfcheck-invalid.out" 2>&1; SC=$?
 set -e
 defaults delete app.maru.Maru.uidemo >/dev/null 2>&1 || true
 say "  $(grep '^전역 단축키' "$OUT/selfcheck-invalid.out" || echo "(전역 단축키 줄 없음, 종료 코드 $SC)")"
@@ -261,7 +261,7 @@ else
   wait_log "$D1" "세션 running" 5 || true
   sleep 0.4
   check "누른 채 있기: 누름 → 시작 정확히 1회" test "$(count "$D1" "누름 → 시작")" -eq 1
-  check "누를 때 마루는 비활성, 맨 앞은 검사용 앞 창" grep -q "누름 → 시작 · 마루 활성=false · 맨 앞=hotkey-tool($FP)" "$D1"
+  check "누를 때 마주는 비활성, 맨 앞은 검사용 앞 창" grep -q "누름 → 시작 · 마주 활성=false · 맨 앞=hotkey-tool($FP)" "$D1"
   check "놓음 이벤트를 받음" grep -q "\] 놓음" "$D1"
   check "세션 starting → running" grep -q "세션 running" "$D1"
   check "앞 창은 F18 키를 받지 않음 (단축키가 가져감)" bash -c "! grep -q 'code=$F18' '$OUT/front.log'"
@@ -299,10 +299,10 @@ if start_recording "$D1"; then
   elif start_recording "$D1"; then
     S=$(count "$D1" "세션 starting")
     tap "$DEMO" $RET cmd 2>>"$LOG" || say "  (키 입력 거부)"
-    wait_log "$D1" "바꾸지 않음: ⌘↩ 마루 안 단축키와 같음" 3 || true
+    wait_log "$D1" "바꾸지 않음: ⌘↩ 마주 안 단축키와 같음" 3 || true
     sleep 0.5
-    check "기록 중 ⌘↩: '마루 안 단축키와 같음'으로 거절, 메뉴의 통역 시작으로 가지 않음" \
-      bash -c "grep -q '바꾸지 않음: ⌘↩ 마루 안 단축키와 같음 (통역 시작/정지 ⌘↩)' '$D1' && [[ \$(grep -c '세션 starting' '$D1') -eq $S ]]"
+    check "기록 중 ⌘↩: '마주 안 단축키와 같음'으로 거절, 메뉴의 통역 시작으로 가지 않음" \
+      bash -c "grep -q '바꾸지 않음: ⌘↩ 마주 안 단축키와 같음 (통역 시작/정지 ⌘↩)' '$D1' && [[ \$(grep -c '세션 starting' '$D1') -eq $S ]]"
     shot "단축키" settings-shortcut-rejected.png
     tap "$DEMO" $ESC none 2>>"$LOG" || say "  (키 입력 거부)"
     wait_log "$D1" "기록 취소 · ⌃⇧F19 계속 사용 중" 3 || true

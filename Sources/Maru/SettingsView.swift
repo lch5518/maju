@@ -197,7 +197,7 @@ private struct ModelSettings: View {
             } header: {
                 Text("음성 인식 모델 (이 Mac에서 처리)")
             } footer: {
-                Text("선택한 모델은 다음 시작부터 사용됩니다. 실행 중이면 정지 후 다시 시작하세요. Cohere 모델은 14개 언어를 알아듣지만 마루는 영어·한국어만 자막으로 보입니다. 2B는 매개변수 수이며 내려받는 파일은 4.26 GB입니다.")
+                Text("선택한 모델은 다음 시작부터 사용됩니다. 실행 중이면 정지 후 다시 시작하세요. Cohere 모델은 14개 언어를 알아듣지만 마주는 영어·한국어만 자막으로 보입니다. 2B는 매개변수 수이며 내려받는 파일은 4.26 GB입니다.")
             }
             Section("설치") {
                 ForEach(LocalModel.allCases, id: \.self) { m in
@@ -301,7 +301,7 @@ private struct KeySettings: View {
             } header: {
                 Text("Gemini API 키")
             } footer: {
-                Text("키는 이 Mac의 로그인 Keychain(항목 이름 “Maru – Gemini API 키”)에만 저장되며 화면·로그에 다시 표시하지 않습니다. Gemini Live와 Gemini 교정에만 쓰이고, 완전 로컬은 키 없이 동작합니다.")
+                Text("키는 이 Mac의 로그인 키체인에만 저장되며 화면·로그에 다시 표시하지 않습니다. Gemini Live와 Gemini 교정에만 쓰이고, 완전 로컬은 키 없이 동작합니다.")
             }
         }
         .formStyle(.grouped)

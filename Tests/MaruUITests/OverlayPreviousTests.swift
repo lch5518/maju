@@ -106,9 +106,9 @@ struct OverlayPreviousLineTests {
 
     @Test("--demo-rapid-turns: --ui-demo 와 함께일 때만, 빠른 차례 표본을 메모리에 넣고 표본 지우기로 모두 지움")
     func rapidTurnsDemo() {
-        #expect(LaunchOptions.parse(["Maru", "--demo-rapid-turns"]).demo == nil)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo"]).demo?.rapidTurns == false)
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-rapid-turns", "--demo-overlay"])
+        #expect(LaunchOptions.parse(["Maju", "--demo-rapid-turns"]).demo == nil)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo"]).demo?.rapidTurns == false)
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-rapid-turns", "--demo-overlay"])
         #expect(options.demo?.rapidTurns == true)
         let saved = Preferences.store
         Preferences.store = .volatile(Preferences.seed(for: options.demo!))
@@ -123,9 +123,9 @@ struct OverlayPreviousLineTests {
 
     @Test("--demo-late-turns: --ui-demo 와 함께일 때만, 늦은 번역 표본을 메모리에 넣고 표본 지우기로 모두 지움")
     func lateTurnsDemo() {
-        #expect(LaunchOptions.parse(["Maru", "--demo-late-turns"]).demo == nil)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo"]).demo?.lateTurns == false)
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-late-turns", "--demo-overlay"])
+        #expect(LaunchOptions.parse(["Maju", "--demo-late-turns"]).demo == nil)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo"]).demo?.lateTurns == false)
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-late-turns", "--demo-overlay"])
         #expect(options.demo?.lateTurns == true)
         let saved = Preferences.store
         Preferences.store = .volatile(Preferences.seed(for: options.demo!))

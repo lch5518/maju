@@ -1,6 +1,8 @@
 # 화면 검토 (UI-REVIEW)
 
-macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 마루의 네 화면(메인 창, 항상 위 자막 창, 메뉴 막대 창, 설정)을 하나의 컴포넌트 어휘로 다시 만들었습니다.
+macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 마주의 네 화면(메인 창, 항상 위 자막 창, 메뉴 막대 창, 설정)을 하나의 컴포넌트 어휘로 다시 만들었습니다.
+
+이전 버전의 화면 캡처와 검사 기록에는 당시 앱 이름인 ‘마루’가 표시됩니다.
 이 문서에는 바꾼 이유와 설계, 실제로 확인한 것과 확인하지 못한 것을 적습니다.
 
 - 기준: `587a729`(이전 화면) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, 그 뒤 `5e18414` 에서 자막 창을 맑은 유리로 바꾼 커밋(§3.3, §3.7), 그 뒤 `913a57f` 위에서 자막 창에 이전 번역 한 줄을 넣은 커밋(§3.3.1), 그 뒤 `2af8944` 위에서 자막 창을 머리 줄 하나로 낮추고 위치·크기를 기억하게 한 커밋(§3.3, §3.3.2)
@@ -43,7 +45,7 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 
 ### 3.1 메인 창
 ```
-●●●  [● 통역 시작]  마루 통역        [ 자동 감지 | 영어 → 한국어 | 한국어 → 영어 ]        [⧉] [☰⌄]
+●●●  [● 통역 시작]  마주 통역        [ 자동 감지 | 영어 → 한국어 | 한국어 → 영어 ]        [⧉] [☰⌄]
                     대기
  ──────────────────────────────── (내용이 툴바 아래로 지나감) ────────────────────────────────
  영어     좋은 아침입니다. 오늘 와 주셔서 감사합니다.
@@ -113,13 +115,13 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
 - **격리**: 데모는 메모리에만 저장합니다. `--demo-remember-frame` 이면 검사 도메인 `app.maru.Maru.uidemo.frame`에만 써서 별도 프로세스 사이(종료 → 다시 실행)를 검사합니다. 테스트는 메모리 저장소를 씁니다.
 
 ### 3.4 메뉴 막대 창
-macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → (전역 단축키가 등록되었거나 등록하지 못했을 때만) "다른 앱에서도 ⌃⇧↩" 한 줄과 **바꾸기…** 링크 → 방향 세그먼트 → 묶인 줄(처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 1개 → 메뉴 항목처럼 보이는 동작(메인 창 열기, 자막 창 보기/닫기 ⇧⌘K, 설정… ⌘,, 마루 종료 ⌘Q). 마우스를 올리면 강조되고 키보드 초점을 받습니다.
+macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → (전역 단축키가 등록되었거나 등록하지 못했을 때만) "다른 앱에서도 ⌃⇧↩" 한 줄과 **바꾸기…** 링크 → 방향 세그먼트 → 묶인 줄(처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 1개 → 메뉴 항목처럼 보이는 동작(메인 창 열기, 자막 창 보기/닫기 ⇧⌘K, 설정… ⌘,, 마주 종료 ⌘Q). 마우스를 올리면 강조되고 키보드 초점을 받습니다.
 
 ### 3.5 설정
 - 모든 탭이 `Form(.grouped)`: 이름 왼쪽, 값·컨트롤 오른쪽(키트의 Popup, Toggle, Info Button, Radio 줄). 색 상자, 타일, 번호를 없앴습니다.
 - 일반: 통역(방향 세그먼트, 처리 엔진 팝업, Gemini 교정 스위치, 네트워크 범위 줄 + ⓘ), 입력(마이크 팝업, 입력 경로), 자막 글자 크기(눈금 슬라이더, 기본).
 - 개인정보: 네 범위를 같은 줄 모양으로 나열하고 현재 범위에 체크. 범위마다 실제로 전송되는 것을 한 줄씩.
-- 단축키: 다른 앱에서도 시작/정지 스위치, 단축키 칸(누르면 기록, 테두리 단추에 지금 조합), 취소(기록 중에만), 기본값, 상태 줄(기호만 상태 색, 글자는 본문색이라 4.5:1 유지), 마지막 결과 한 줄, 규칙·겹침 안내, 마루 안 ⌘↩. 묶인 Form 의 스위치가 이름 없는 `AXCheckBox` 로 나와(실측) VoiceOver 이름을 직접 붙였습니다.
+- 단축키: 다른 앱에서도 시작/정지 스위치, 단축키 칸(누르면 기록, 테두리 단추에 지금 조합), 취소(기록 중에만), 기본값, 상태 줄(기호만 상태 색, 글자는 본문색이라 4.5:1 유지), 마지막 결과 한 줄, 규칙·겹침 안내, 마주 안 ⌘↩. 묶인 Form 의 스위치가 이름 없는 `AXCheckBox` 로 나와(실측) VoiceOver 이름을 직접 붙였습니다.
 - 탭 기호: 일반 `gearshape`, 단축키 `keyboard`, 로컬 모델 `cpu`, 언어 팩 `character.bubble`, Gemini `key`, 이름 사전 `character.book.closed`, 개인정보 `hand.raised`. 데모 안내는 데모일 때만 맨 위 한 줄입니다.
 
 ### 3.6 Liquid Glass 적용 범위
@@ -265,7 +267,7 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 
 ### 5.5 격리 방법
 - `--ui-demo`: 합성 대본·입력·번역·Decision 만 씁니다. 설정은 메모리 전용, Keychain·마이크·모델·네트워크를 쓰지 않고 메뉴 막대 아이콘을 넣지 않습니다.
-- `scripts/ui-demo.sh`: 번들 식별자 `app.maru.Maru.uidemo` 로 따로 묶어 실행합니다. `MARU_DEMO_FROM=dist/Maru.app` 이면 패키지한 릴리스 바이너리를 그대로 씁니다.
+- `scripts/ui-demo.sh`: 번들 식별자 `app.maru.Maru.uidemo` 로 따로 묶어 실행합니다. `MARU_DEMO_FROM=dist/Maju.app` 이면 패키지한 릴리스 바이너리를 그대로 씁니다.
 - 검수 인자(모두 `--ui-demo` 와 함께일 때만): `--demo-activate`(활성 창 모양), `--demo-backdrop`(자막 창 바로 뒤에 흰 문서·색·어두운 배경 창), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 프로세스의 SwiftUI 환경에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음), `--demo-settings-tab=…`.
 - 자막 창 장면은 `scripts/ui-capture.swift`(ScreenCaptureKit)로 **데모 프로세스의 창만** 실제 화면 위치 그대로 겹쳐 찍습니다. 다른 앱 창·바탕 화면·메뉴 막대는 들어가지 않습니다. 창이 나타나는 중(반투명)이거나 덜 모였으면 다시 찍습니다(실측: 장면을 이어 찍다가 반투명한 한 장이 나옴). 자막 창은 실제로도 보통 비활성 창이라 이 장면은 데모를 앞으로 가져오지 않습니다.
 - 데모는 창 상태 복원을 끕니다(등록 도메인 값이라 디스크에 쓰지 않음). 강제 종료한 데모의 창 상태가 남아 메인 창이 열리지 않거나 크기가 무시되는 것을 실측했습니다.
@@ -273,9 +275,9 @@ VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: �
 
 ### 5.6 다시 찍는 방법
 ```sh
-scripts/package.sh                                        # dist/Maru.app (sdk 27.2 확인 포함)
-MARU_DEMO_FROM=dist/Maru.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 27개 (자막 창만: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
-MARU_DEMO_FROM=dist/Maru.app scripts/ui-interact.sh /tmp/maru-interact  # 키보드·메뉴·팝오버·접근성 트리
+scripts/package.sh                                        # dist/Maju.app (sdk 27.2 확인 포함)
+MARU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maru-shots     # 장면 27개 (자막 창만: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
+MARU_DEMO_FROM=dist/Maju.app scripts/ui-interact.sh /tmp/maru-interact  # 키보드·메뉴·팝오버·접근성 트리
 ```
 화면이 잠기거나 잠자기에 들면 창이 그려지지 않아 캡처가 비거나 비활성 모양이 됩니다. 이 작업 중 실제로 그렇게 되어 어두운 모양 메인 창, 설정 › 개인정보(어두운 모양), 투명도 줄이기 메인 창은 최종 스크린샷을 문서에 넣지 못했습니다(장면은 `ui-shots.sh` 에 있음).
 

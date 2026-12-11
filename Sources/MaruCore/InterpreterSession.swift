@@ -14,7 +14,7 @@ public enum SessionError: LocalizedError, Equatable, Sendable {
         case .missingKey:
             "Gemini API 키가 필요합니다. 설정 › Gemini 에서 키를 저장하세요."
         case .microphoneDenied:
-            "마이크 권한이 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 Maru 를 허용하세요."
+            "마이크 권한이 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 마주(Maju)를 허용하세요."
         case .noInputDevice:
             "사용할 수 있는 마이크가 없습니다."
         case .modelNotInstalled(let name):

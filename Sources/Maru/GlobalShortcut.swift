@@ -425,7 +425,7 @@ enum ShortcutText {
     static func problem(_ p: ShortcutProblem) -> String {
         switch p {
         case .needsModifiers: "⌃ 또는 ⌘ 를 포함해 수정 키를 두 개 이상 누르세요 (두 키 조합은 ⌃↩ 만. 그 밖에는 글자 입력·다른 앱 명령과 겹침)"
-        case .maruShortcut(let name): "마루 안 단축키와 같음 (\(name))"
+        case .maruShortcut(let name): "마주 안 단축키와 같음 (\(name))"
         case .standardShortcut(let name): "macOS 표준 단축키와 같음 (\(name))"
         case .macOSShortcut: "macOS 키보드 단축키에서 사용 중"
         case .otherApp: "다른 앱이 이미 독점 등록함"

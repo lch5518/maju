@@ -20,7 +20,7 @@ struct MainView: View {
             .safeAreaBar(edge: .top) { NoticeStack(width: width) }
             .safeAreaBar(edge: .bottom) { PrivacyBar(layout: layout) }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .navigationTitle("마루 통역")
+            .navigationTitle("마주 통역")
             .navigationSubtitle(SessionStatus.subtitle(model))
             .toolbar { MainToolbar(layout: layout) }
             .toolbar(removing: layout == .compact ? .title : nil)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 자막 창 끌기 영역·배경 투명도·위치와 크기 기억·머리 줄 배치 검사 (격리 데모만. 실제 마루·실제 커서·다른 앱·시스템 설정은 건드리지 않음).
+# 자막 창 끌기 영역·배경 투명도·위치와 크기 기억·머리 줄 배치 검사 (격리 데모만. 실제 마주·실제 커서·다른 앱·시스템 설정은 건드리지 않음).
 #
 # - 마우스는 데모 pid 에만 보냅니다(scripts/ui-mouse.swift, CGEvent.postToPid). 데모를 앞으로 가져오지 않아
 #   자막 창은 처음부터 끝까지 비활성 창이고, 누름은 AppKit 의 "비활성 창 첫 누름" 경로로 들어갑니다.
@@ -14,7 +14,7 @@
 #   시작·끝에 지움). 옮기기는 접근성 위치 설정, 크기는 데모 프로세스 안의 실제 창 setFrame(--demo-overlay-resize)입니다:
 #   이 창은 접근성 크기 설정을 받지 않고, pid 로 보낸 가장자리 끌기는 창 이동이 됩니다(실측). 그래서 실제 마우스의
 #   가장자리 크기 조절(라이브 리사이즈)과 여러 화면(음수 좌표·화면 분리)은 이 검사로 보지 못하고 단위 테스트로만 봅니다.
-# 사용: scripts/overlay-drag-check.sh <출력 폴더>   MARU_DEMO_FROM=dist/Maru.app 이면 패키지한 릴리스 실행 파일로.
+# 사용: scripts/overlay-drag-check.sh <출력 폴더>   MARU_DEMO_FROM=dist/Maju.app 이면 패키지한 릴리스 실행 파일로.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${1:?출력 폴더}
@@ -26,7 +26,7 @@ check() { if [[ "$2" == "$3" ]]; then PASS=$((PASS + 1)); say "PASS $1: $2"; els
 T=.build/ui-demo
 for t in ui-windows ui-ax ui-keys ui-mouse ui-capture ui-luma; do swiftc -O -o "$T/$t" "scripts/$t.swift" 2>/dev/null; done
 MARU_DEMO_PREPARE_ONLY=1 scripts/ui-demo.sh
-APP=$T/MaruUIDemo.app/Contents/MacOS/Maru ERR="$OUT/demo-stderr.log"
+APP=$T/MajuUIDemo.app/Contents/MacOS/Maju ERR="$OUT/demo-stderr.log"
 say "실행 파일: ${MARU_DEMO_FROM:-디버그 빌드} · $(sw_vers -productVersion) · $(date '+%F %T')"
 
 launch() {
@@ -112,7 +112,7 @@ finish
 
 say "== 3. 배경 투명도: 설정 › 일반 › 자막 창 배경 투명도 (열려 있는 자막 창에 바로 적용)"
 launch --demo-overlay --demo-backdrop --demo-settings --demo-correction-last
-MAIN=$($T/ui-windows "$PID" | grep ' 마루 통역$' | cut -d' ' -f1)
+MAIN=$($T/ui-windows "$PID" | grep ' 마주 통역$' | cut -d' ' -f1)
 check "슬라이더 접근성 이름·값·켜짐(기본 80%)" "$(AXW= ax value '자막 창 배경 투명도')" "0.8 | 80% | 켜짐"
 # shot: 찍기 직전 자막 창 위치를 다시 읽고 자막 창 영역만 찍습니다(데모 창만). BW: 배경 창의 흰 문서 칸이 자막 창 왼쪽에서 덮는 너비.
 # plate: 흰 문서 칸 위, 글자 없는 아래 여백 띠의 가장 밝은 픽셀 = 흰 바탕이 유리 판을 지나 보이는 밝기.
@@ -183,13 +183,13 @@ check "닫았다 열기 → 바꾼 크기 그대로" "$(geom)" "100 150 700 320"
 check "⌘Q 종료" "$(quit)" 종료
 launch_closed --demo-correction-last
 check "또 다시 실행: 자막 창을 열지 않음" "$(geom)" ""
-M0=$($T/ui-windows "$PID" | grep ' 마루 통역' | cut -d' ' -f2-5)
+M0=$($T/ui-windows "$PID" | grep ' 마주 통역' | cut -d' ' -f2-5)
 $T/ui-keys "$PID" cmd+return; sleep 2
 check "⌘↩ 통역 시작(단축키 경로)으로 열림 → 저장한 자리·크기" "$(geom)" "100 150 700 320"
 check "데모는 맨 앞이 아님(다른 앱 포커스 그대로)" "$(ax frontmost)" false
 sleep 8
 check "합성 자막이 8초 동안 바뀌어도 창이 되돌아가지 않음" "$(geom)" "100 150 700 320"
-check "메인 창 위치·크기는 그대로" "$($T/ui-windows "$PID" | grep ' 마루 통역' | cut -d' ' -f2-5)" "$M0"
+check "메인 창 위치·크기는 그대로" "$($T/ui-windows "$PID" | grep ' 마주 통역' | cut -d' ' -f2-5)" "$M0"
 check "⌘Q 종료" "$(quit)" 종료
 # 저장값이 화면 밖·깨진 값이면 (주 화면 하나에서 볼 수 있는 경우만. 여러 화면·음수 좌표는 단위 테스트)
 fit() { defaults write "$FD" overlayFrame -string "$1"; launch_closed --demo-empty; $T/ui-keys "$PID" cmd+shift+k; sleep 1.5; geom; finish; }

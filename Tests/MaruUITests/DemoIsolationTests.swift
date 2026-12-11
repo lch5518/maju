@@ -8,7 +8,7 @@ import Testing
 struct LaunchOptionsTests {
     @Test("인자가 없으면 실제 앱 그대로 (데모 아님, 표본 없음)")
     func none() {
-        let o = LaunchOptions.parse(["Maru"])
+        let o = LaunchOptions.parse(["Maju"])
         #expect(o.demo == nil)
         #expect(!o.sampleCaptions)
         #expect(!o.isDemo)
@@ -16,19 +16,19 @@ struct LaunchOptionsTests {
 
     @Test("--demo-captions 만으로는 격리 데모가 켜지지 않음")
     func sampleOnly() {
-        let o = LaunchOptions.parse(["Maru", "--demo-captions"])
+        let o = LaunchOptions.parse(["Maju", "--demo-captions"])
         #expect(o.sampleCaptions)
         #expect(o.demo == nil)
     }
 
     @Test("--demo-* 인자는 --ui-demo 없이는 무시")
     func demoFlagsNeedUIDemo() {
-        #expect(LaunchOptions.parse(["Maru", "--demo-scope=4", "--demo-running"]).demo == nil)
+        #expect(LaunchOptions.parse(["Maju", "--demo-scope=4", "--demo-running"]).demo == nil)
     }
 
     @Test("'=' 형식과 띄어 쓴 형식 모두 읽음")
     func values() {
-        let o = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=2", "--demo-direction=ko-en",
+        let o = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-scope=2", "--demo-direction=ko-en",
                                      "--demo-appearance=dark", "--demo-size=520x760",
                                      "--demo-overlay-scale", "1.5", "--demo-missing=model,mic,bogus",
                                      "--demo-overlay-transparency=0.55", "--demo-correction-last",
@@ -46,18 +46,18 @@ struct LaunchOptionsTests {
 
     @Test("접근성·활성화 검수 인자는 --ui-demo 와 함께일 때만, 기본은 꺼짐")
     func accessibilityFlags() {
-        let on = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-reduce-transparency", "--demo-increase-contrast",
+        let on = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-reduce-transparency", "--demo-increase-contrast",
                                       "--demo-activate"]).demo!
         #expect(on.reduceTransparency && on.increaseContrast && on.activate)
-        let off = LaunchOptions.parse(["Maru", "--ui-demo"]).demo!
+        let off = LaunchOptions.parse(["Maju", "--ui-demo"]).demo!
         #expect(!off.reduceTransparency && !off.increaseContrast && !off.activate)
-        #expect(LaunchOptions.parse(["Maru", "--demo-reduce-transparency", "--demo-increase-contrast",
+        #expect(LaunchOptions.parse(["Maju", "--demo-reduce-transparency", "--demo-increase-contrast",
                                      "--demo-activate"]).demo == nil)
     }
 
     @Test("잘못된 값은 기본값 유지")
     func invalid() {
-        let d = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=9", "--demo-size=wide",
+        let d = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-scope=9", "--demo-size=wide",
                                      "--demo-direction=sideways"]).demo!
         #expect(d.scope == .localOnly)
         #expect(d.mainSize == nil)
@@ -124,7 +124,7 @@ struct DemoIsolationTests {
 
     @Test("자막 창 배경 투명도: 모델에서 바꾸면 저장되고 다음 실행(새 모델)이 그대로 읽음, 범위 밖 저장값은 범위 안으로")
     func overlayTransparencyPersists() {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-overlay-transparency=0.4"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-overlay-transparency=0.4"])
         withVolatilePreferences(Preferences.seed(for: options.demo!)) {
             let model = AppModel(options: options)
             #expect(model.overlayTransparency == 0.4)
@@ -138,7 +138,7 @@ struct DemoIsolationTests {
 
     @Test("자막 창 배경 투명도: 고른 적 없으면 새 기본 80%, 예전 기본 70% 를 직접 고른 저장값은 그대로, '기본'은 80%")
     func overlayTransparencyDefault() {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo"])
         withVolatilePreferences(Preferences.seed(for: options.demo!)) {
             let model = AppModel(options: options)
             #expect(model.overlayTransparency == 0.8)
@@ -152,7 +152,7 @@ struct DemoIsolationTests {
 
     @Test("교정이 지금 자막인 표본: 영어 최종 → 사전 교정 1건이 적용된 한국어 최종")
     func correctionLastSample() {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-correction-last"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-correction-last"])
         let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
         let captions = model.session.store.captions
         #expect(captions.count == 2)
@@ -162,7 +162,7 @@ struct DemoIsolationTests {
 
     @Test("데모 AppModel: 마이크 없음, 키 저장·삭제 거부, 합성 상태만 보고")
     func demoModel() throws {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=2", "--demo-missing=model"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-scope=2", "--demo-missing=model"])
         try withVolatilePreferences(Preferences.seed(for: options.demo!)) {
             let model = AppModel(options: options)
             #expect(model.isDemo)
@@ -186,7 +186,7 @@ struct DemoIsolationTests {
 
     @Test("표본 지우기는 표본 줄만 지우고, 그 사이 들어온 실제 자막은 남김 (전체 지우기와 별개)")
     func clearSamplesKeepsRealRows() {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo"])
         let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
         let samples = model.session.store.captions.map(\.id)
         #expect(samples.count == 4)
@@ -207,7 +207,7 @@ struct DemoIsolationTests {
 
     @Test("합성 통역을 바로 시작하는 데모는 표본 없이 빈 화면에서 시작 (같은 대본이 겹쳐 보이지 않음)")
     func runningDemoStartsEmpty() {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-running"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-running"])
         let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
         #expect(model.session.store.captions.isEmpty)
         #expect(!model.showsSampleNotice)
@@ -216,7 +216,7 @@ struct DemoIsolationTests {
 
     @Test("키 없음 데모: 교정은 켜지지 않고 Live 는 시작하지 않음")
     func demoWithoutKey() async throws {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-scope=4", "--demo-no-key", "--demo-empty"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-scope=4", "--demo-no-key", "--demo-empty"])
         let model = withVolatilePreferences(Preferences.seed(for: options.demo!)) { AppModel(options: options) }
         #expect(!model.hasKey)
         #expect(!model.session.decisionEnabled)

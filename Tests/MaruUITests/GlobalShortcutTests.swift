@@ -58,7 +58,7 @@ private func makeShortcut(_ fake: FakeRegistrar, store: PreferenceStore = .volat
 
 @Suite("전역 단축키 조합·규칙·표기")
 struct ShortcutKeyTests {
-    @Test("기본은 ⌃⇧↩ (Control-Shift-Return): 마루 안 ⌘↩ 와 다르고 규칙을 통과")
+    @Test("기본은 ⌃⇧↩ (Control-Shift-Return): 마주 안 ⌘↩ 와 다르고 규칙을 통과")
     func defaultCombo() {
         #expect(dflt.keyCode == UInt32(kVK_Return))
         #expect(dflt.modifiers == ctrl | shift)
@@ -78,7 +78,7 @@ struct ShortcutKeyTests {
         }
     }
 
-    @Test("규칙: 마루 안 단축키(⌘↩ 등)와 흔한 macOS 표준 단축키는 이름과 함께 거절")
+    @Test("규칙: 마주 안 단축키(⌘↩ 등)와 흔한 macOS 표준 단축키는 이름과 함께 거절")
     func protectsInApp() {
         #expect(ShortcutPolicy.problem(combo(kVK_Return, cmd)) == .maruShortcut("통역 시작/정지 ⌘↩"))
         #expect(ShortcutPolicy.problem(combo(kVK_ANSI_1, cmd)) == .maruShortcut("방향 자동 감지 ⌘1"))
@@ -606,7 +606,7 @@ struct ShortcutSessionTests {
 
     @Test("격리 데모는 전역 단축키를 등록하지 않음 (activate 해도 그대로, 설정도 바꿀 수 없음)")
     func demoDoesNotRegister() async {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo"])
         await withVolatilePreferences(Preferences.seed(for: options.demo!)) {
             let model = AppModel(options: options)
             #expect(model.shortcut.status == .notInThisProcess)
@@ -619,13 +619,13 @@ struct ShortcutSessionTests {
 
     @Test("--demo-hotkey-test 는 검사 전용 조합·별도 저장소만 씀 (activate 전에는 등록하지 않음)")
     func hotKeyTestDemo() async {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-hotkey-test"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-hotkey-test"])
         await withVolatilePreferences(Preferences.seed(for: options.demo!)) {
             let model = AppModel(options: options)
             #expect(model.shortcut.configuration == .hotKeyTest)
             #expect(model.shortcut.status == .pending)
         }
-        let real = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-hotkey-test", "--demo-hotkey-real-default"])
+        let real = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-hotkey-test", "--demo-hotkey-real-default"])
         await withVolatilePreferences(Preferences.seed(for: real.demo!)) {
             #expect(AppModel(options: real).shortcut.configuration == .hotKeyTestRealDefault)
         }
@@ -633,17 +633,17 @@ struct ShortcutSessionTests {
 
     @Test("검사 인자는 --ui-demo (그리고 --demo-hotkey-test) 와 함께일 때만, 기본은 꺼짐")
     func launchFlags() {
-        #expect(LaunchOptions.parse(["Maru", "--demo-hotkey-test"]).demo == nil)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo"]).demo?.hotKeyTest == false)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo", "--demo-hotkey-test"]).demo?.hotKeyTest == true)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo", "--demo-hotkey-real-default"]).demo?.hotKeyRealDefault == false)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo", "--demo-hotkey-test", "--demo-hotkey-real-default"]).demo?.hotKeyRealDefault == true)
-        #expect(LaunchOptions.parse(["Maru", "--ui-demo", "--demo-settings-tab=shortcut"]).demo?.settingsTab == .shortcut)
+        #expect(LaunchOptions.parse(["Maju", "--demo-hotkey-test"]).demo == nil)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo"]).demo?.hotKeyTest == false)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo", "--demo-hotkey-test"]).demo?.hotKeyTest == true)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo", "--demo-hotkey-real-default"]).demo?.hotKeyRealDefault == false)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo", "--demo-hotkey-test", "--demo-hotkey-real-default"]).demo?.hotKeyRealDefault == true)
+        #expect(LaunchOptions.parse(["Maju", "--ui-demo", "--demo-settings-tab=shortcut"]).demo?.settingsTab == .shortcut)
     }
 
     @Test("합성 세션: 누름 → 시작, 누른 채 반복·처리 중 누름은 무시, 다시 누름 → 정지, ⌘↩ 경로도 그대로")
     func pressTogglesDemoSession() async throws {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-empty"])
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-empty"])
         try await withVolatilePreferences(Preferences.seed(for: options.demo!)) {
             let model = AppModel(options: options)
             let fake = FakeRegistrar()
@@ -897,7 +897,7 @@ struct ShortcutCaptionsTests {
     }
 
     private func demoStore(_ args: [String] = [], extra: [String: Any] = [:]) -> (LaunchOptions, PreferenceStore) {
-        let options = LaunchOptions.parse(["Maru", "--ui-demo", "--demo-empty"] + args)
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-empty"] + args)
         return (options, .volatile(Preferences.seed(for: options.demo!).merging(extra) { $1 }))
     }
 

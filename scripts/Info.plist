@@ -10,11 +10,11 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Maru</string>
+	<string>Maju</string>
 	<key>CFBundleName</key>
-	<string>Maru</string>
+	<string>Maju</string>
 	<key>CFBundleExecutable</key>
-	<string>Maru</string>
+	<string>Maju</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.maru.Maru</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -27,6 +27,8 @@
 	<string>__BUILD__</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
@@ -36,8 +38,8 @@
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>마루는 마주 앉은 대화를 통역하기 위해 선택한 마이크의 소리를 듣습니다. 오디오는 파일로 저장하지 않으며, 로컬 모드에서는 이 Mac 밖으로 나가지 않습니다. Gemini Live(③④)를 켠 경우에만 Google로 전송됩니다.</string>
+	<string>마주는 선택한 마이크로 두 사람의 대화를 듣고 통역합니다. 오디오는 파일로 저장하지 않으며, 로컬 모드에서는 이 Mac 밖으로 나가지 않습니다. Gemini Live(③④)를 켠 경우에만 Google로 전송됩니다.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Maru — 영어↔한국어 대면 통역</string>
+	<string>Maju — 영어↔한국어 대면 통역</string>
 </dict>
 </plist>

@@ -6,12 +6,12 @@ import MaruCore
 import MaruEngines
 import Translation
 
-/// `Maru --self-check`: 실제 준비 상태를 한 번 출력하고 종료합니다 (QA 용).
+/// `Maju --self-check`: 실제 준비 상태를 한 번 출력하고 종료합니다 (QA 용).
 /// 대화 내용·오디오·키 값은 출력하지 않습니다 (키는 존재 여부만).
 enum SelfCheck {
     static func runAndExit() -> Never {
         Task.detached {
-            var lines: [String] = ["마루 자체 점검", "번들: \(Bundle.main.bundleIdentifier ?? "(번들 없음)")"]
+            var lines: [String] = ["마주 자체 점검", "번들: \(Bundle.main.bundleIdentifier ?? "(번들 없음)")"]
             let en = Locale.Language(identifier: "en"), ko = Locale.Language(identifier: "ko")
             if #available(macOS 26.4, *) {
                 for (name, strategy) in [("고품질", TranslationSession.Strategy.highFidelity), ("저지연", .lowLatency)] {
@@ -45,7 +45,7 @@ enum SelfCheck {
             lines.append("마이크 권한: \(perm)")
             lines.append("Gemini 키 (Keychain 항목 존재): \(KeychainItem.geminiKey.exists ? "예" : "아니오")")
             for s in NetworkScope.allCases { lines.append("범위 \(s.badge) \(s.title): \(s.detail)") }
-            // 전역 단축키는 등록하지 않고 저장된 선택과 macOS 키보드 단축키만 비교합니다 (실행 중인 마루의 단축키를 건드리지 않음).
+            // 전역 단축키는 등록하지 않고 저장된 선택과 macOS 키보드 단축키만 비교합니다 (실행 중인 마주의 단축키를 건드리지 않음).
             lines.append(await MainActor.run { shortcutLine() })
             print(lines.joined(separator: "\n"))
             exit(0)

@@ -43,7 +43,7 @@ struct DemoPresenter: ViewModifier {
     @MainActor
     private static func applyMainSize(_ size: CGSize) -> Bool {
         let window = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
-            ?? NSApp.windows.first { $0.title.hasPrefix("마루 통역") }
+            ?? NSApp.windows.first { $0.title.hasPrefix("마주 통역") }
         guard let window, window.isVisible else { return false }
         if window.contentLayoutRect.size == size || window.contentRect(forFrameRect: window.frame).size == size { return true }
         window.setContentSize(size)

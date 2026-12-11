@@ -64,7 +64,7 @@ struct MenuBarView: View {
                 PanelAction("설정…", shortcut: "⌘,") {
                     SettingsWindow.show(using: openSettings)
                 }
-                PanelAction("마루 종료", shortcut: "⌘Q") { NSApp.terminate(nil) }
+                PanelAction("마주 종료", shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }
         .padding(14)
@@ -73,7 +73,7 @@ struct MenuBarView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("마루 통역")
+            Text("마주 통역")
                 .font(.headline)
             Spacer()
             HStack(spacing: 5) {
@@ -103,7 +103,7 @@ private struct GlobalShortcutLine: View {
                         ink: status.isUnavailable ? Theme.text : Theme.textSecondary)
                 .accessibilityLabel(Self.spoken(status) ?? line)
                 .help(status.isUnavailable ? "설정 › 단축키에서 다른 조합을 기록하거나 끌 수 있습니다"
-                                           : "마루가 실행 중이면 다른 앱을 쓰는 중에도 이 조합으로 시작/정지합니다")
+                                           : "마주가 실행 중이면 다른 앱을 쓰는 중에도 이 조합으로 시작/정지합니다")
             Spacer(minLength: 4)
             Button("바꾸기…", action: openShortcutSettings)
                 .buttonStyle(.link)

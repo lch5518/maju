@@ -22,7 +22,7 @@ struct HotKeyCombo: Hashable, Sendable, Codable {
         self.modifiers = modifiers & Self.modifierMask
     }
 
-    /// 기본 조합: ⌃⇧↩ (Control-Shift-Return). 마루 안의 ⌘↩ 와 다르고, 글자 입력과 겹치지 않습니다.
+    /// 기본 조합: ⌃⇧↩ (Control-Shift-Return). 마주 안의 ⌘↩ 와 다르고, 글자 입력과 겹치지 않습니다.
     static let defaultToggle = HotKeyCombo(keyCode: UInt32(kVK_Return), modifiers: control | shift)
     /// 직접 고를 수 있는 유일한 두 키 조합: ⌃↩ (Control-Return). 기본값은 아닙니다.
     static let controlReturn = HotKeyCombo(keyCode: UInt32(kVK_Return), modifiers: control)
@@ -222,7 +222,7 @@ enum KeyboardLayout {
 enum ShortcutProblem: Equatable, Sendable {
     /// ⌃ 또는 ⌘ 를 포함한 수정 키 두 개 이상이 아님 (수정 키 없음·⇧/⌥ 만·수정 키 하나: 글자 입력·편집·다른 앱 명령과 겹침).
     case needsModifiers
-    /// 마루 안 단축키와 같음 (이름).
+    /// 마주 안 단축키와 같음 (이름).
     case maruShortcut(String)
     /// macOS 표준 단축키와 같음 (이름).
     case standardShortcut(String)
@@ -241,7 +241,7 @@ enum ShortcutProblem: Equatable, Sendable {
     case functionModifier
 }
 
-/// 기록한 조합을 쓸 수 있는지: 맨 글자·⇧ 글자 입력, 마루 안 단축키(⌘↩ 등), 흔한 표준 단축키를 막습니다.
+/// 기록한 조합을 쓸 수 있는지: 맨 글자·⇧ 글자 입력, 마주 안 단축키(⌘↩ 등), 흔한 표준 단축키를 막습니다.
 enum ShortcutPolicy {
     struct Reserved: Sendable {
         let combo: HotKeyCombo
@@ -252,7 +252,7 @@ enum ShortcutPolicy {
     private static let cmd = HotKeyCombo.command, shift = HotKeyCombo.shift
     private static let opt = HotKeyCombo.option, ctrl = HotKeyCombo.control
 
-    /// 가상 키 위치 기준(미국 배열). 마루 메뉴(MaruCommands, 최신 자막으로)와 흔한 macOS 표준 단축키.
+    /// 가상 키 위치 기준(미국 배열). 마주 메뉴(MaruCommands, 최신 자막으로)와 흔한 macOS 표준 단축키.
     static let reserved: [Reserved] = {
         func r(_ key: Int, _ mods: UInt32, _ name: String, maru: Bool = true) -> Reserved {
             Reserved(combo: HotKeyCombo(keyCode: UInt32(key), modifiers: mods), name: name, maru: maru)
@@ -287,7 +287,7 @@ enum ShortcutPolicy {
         ]
     }()
 
-    /// 쓸 수 있으면 nil. 순서: 실제 키 → 마루·표준 단축키 → ⌃↩ 예외 → 수정 키 규칙.
+    /// 쓸 수 있으면 nil. 순서: 실제 키 → 마주·표준 단축키 → ⌃↩ 예외 → 수정 키 규칙.
     static func problem(_ combo: HotKeyCombo) -> ShortcutProblem? {
         guard KeyNames.isSupported(combo.keyCode) else { return .unsupportedKey }
         if let hit = reserved.first(where: { $0.combo == combo }) {
