@@ -9,7 +9,8 @@
 # account gemini-api-key) by /usr/bin/security and piped straight into the QA process's stdin. It is never
 # in an argument, an environment variable, a shell variable, a file, or any output; the QA process scrubs
 # every printed byte and the report. If /usr/bin/security is not yet allowed to read the item, macOS shows
-# a SecurityAgent dialog for "security" asking to use "app.maju.Maju.gemini".
+# a SecurityAgent dialog for "security" asking to use "app.maju.Maju.gemini". Choose "Allow" (never
+# "Always Allow") so other processes cannot silently read the item through /usr/bin/security.
 set -euo pipefail
 setopt no_xtrace no_verbose
 cd "${0:A:h}/.."

@@ -359,4 +359,4 @@ $B rtf q5 /tmp/maju-samples; $B translate
 $B short turbo /tmp/maju-samples; $B ne turbo /tmp/maju-samples   # 짧은 응답 표 / 잡음 시드 20개 반복
 ```
 
-환경 변수: `MAJU_MODELS_DIR`(모델 폴더 재지정, 테스트용), `MAJU_WHISPER_LOG=1`(whisper/ggml 로그 출력), `MAJU_LANG_DEBUG=1`(EN/KO 확률과 이중 디코드 점수 출력).
+환경 변수: `MAJU_MODELS_DIR`(모델 폴더 재지정, DEBUG 빌드·테스트용), `MAJU_WHISPER_LOG=1`(whisper/ggml 로그 출력), `MAJU_LANG_DEBUG=1`(EN/KO 확률과 이중 디코드 점수 출력).

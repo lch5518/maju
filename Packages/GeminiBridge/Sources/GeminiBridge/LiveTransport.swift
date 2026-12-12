@@ -46,6 +46,7 @@ public struct URLSessionLiveTransport: LiveTransport {
 
 final class URLSessionLiveConnection: NSObject, LiveConnection, URLSessionWebSocketDelegate, @unchecked Sendable {
     private let lock = NSLock()
+    private let apiKey: String?
     private var openContinuation: CheckedContinuation<Void, any Error>?
     private var openResult: Result<Void, GeminiBridgeError>?
     private var closeFrame: (code: Int, reason: String?)?
@@ -61,6 +62,7 @@ final class URLSessionLiveConnection: NSObject, LiveConnection, URLSessionWebSoc
 
     init(request: URLRequest, maximumMessageSize: Int) {
         Self.liveInstances.withLock { $0 += 1 }
+        self.apiKey = request.value(forHTTPHeaderField: "x-goog-api-key")
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
         // Idle gaps between server messages are normal during silence; timeouts are enforced by the caller.
@@ -154,10 +156,10 @@ final class URLSessionLiveConnection: NSObject, LiveConnection, URLSessionWebSoc
         if let error = error as? GeminiBridgeError { return error }
         if let task, task.closeCode != .invalid {
             let reason = task.closeReason.flatMap { String(data: $0, encoding: .utf8) }
-            return .fromClose(code: task.closeCode.rawValue, reason: reason, key: nil)
+            return .fromClose(code: task.closeCode.rawValue, reason: reason, key: apiKey)
         }
         if let frame = lock.withLock({ closeFrame }) {
-            return .fromClose(code: frame.code, reason: frame.reason, key: nil)
+            return .fromClose(code: frame.code, reason: frame.reason, key: apiKey)
         }
         return .connectionFailed(Redactor.describe(error))
     }

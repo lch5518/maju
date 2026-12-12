@@ -113,11 +113,13 @@ enum ModelCatalog {
 /// date changes. `installed` never hashes and never touches the network (a few `stat` calls), so it is
 /// safe on the main thread and on every UI refresh. Hashing happens once, while the bytes stream in.
 public enum LocalModels {
-    /// `~/Library/Application Support/Maju/Models` (override with `MAJU_MODELS_DIR` for tests).
+    /// `~/Library/Application Support/Maju/Models` (override with `MAJU_MODELS_DIR` in DEBUG builds for tests).
     public static var directory: URL {
+        #if DEBUG
         if let override = ProcessInfo.processInfo.environment["MAJU_MODELS_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
+        #endif
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return base.appendingPathComponent("Maju/Models", isDirectory: true)

@@ -176,7 +176,7 @@ public enum GeminiBridgeError: Error, Equatable  // 키·오디오·전사 텍�
 - `WordDecisionOptions`로 임계값, timeout, 컨텍스트 길이, 후보 수를 조정할 수 있습니다.
 
 ## 6. 개인정보·보안
-- 키는 `x-goog-api-key` 헤더로만 보냅니다(`LiveConfiguration.keyPlacement`의 기본값 `.header`). URLSession 진단 정보나 URLError에 URL이 실려도 키가 노출되지 않습니다. 문서의 raw 예제처럼 `?key=`가 필요하면 `.query`를 고를 수 있습니다.
+- 키는 `x-goog-api-key` 헤더로만 보냅니다. URLSession 진단 정보나 URLError에 URL이 실려도 키가 노출되지 않습니다.
 - 라이브러리에는 `print`/`NSLog`/`os_log`/`Logger` 호출이 하나도 없습니다(`grep`으로 확인). 키, 오디오, 단어를 어디에도 기록하지 않습니다.
 - 전송 오류는 URL을 빼고 설명합니다(`Redactor.describe`). 오류 타입의 연관값에는 키도 전사 텍스트도 넣지 않습니다.
 - 세션은 ephemeral이며 URL cache와 cookie storage를 쓰지 않습니다.

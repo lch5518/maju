@@ -48,15 +48,6 @@ public enum LiveStatus: Sendable, Equatable, CustomStringConvertible {
 
 /// Tunables for `LiveInterpreter`. Defaults are the shipping values.
 public struct LiveConfiguration: Sendable {
-    public enum KeyPlacement: Sendable {
-        /// `x-goog-api-key` request header on the WebSocket upgrade, as the official Go SDK
-        /// (googleapis/go-genai live.go) sends it. Keeps the key out of the URL, so it cannot surface in
-        /// URL-bearing diagnostics.
-        case header
-        /// `?key=` query parameter, as shown in the Live API documentation's raw WebSocket example.
-        case query
-    }
-
     public enum DirectionChange: Sendable {
         /// Send a Gemini 4 Live `contextUpdate` with the new system instruction (no audio gap).
         case contextUpdate
@@ -65,7 +56,6 @@ public struct LiveConfiguration: Sendable {
     }
 
     public var session = LiveSessionOptions()
-    public var keyPlacement: KeyPlacement = .header
     public var directionChange: DirectionChange = .contextUpdate
     public var connectTimeout: TimeInterval = 10
     public var setupTimeout: TimeInterval = 10
@@ -191,10 +181,11 @@ public actor LiveInterpreter {
                 guard gen == generation, phase == .connecting else { throw GeminiBridgeError.cancelled }
             }
         }
-        report(.failed(reason: describe(lastError)))
+        let safeError = lastError.redacting(key: key)
+        report(.failed(reason: describe(safeError)))
         teardown()
         phase = .failed
-        throw lastError
+        throw safeError
     }
 
     /// Appends microphone samples (mono, 16 kHz, Float32, in capture order). Never blocks on the network.
@@ -268,18 +259,13 @@ public actor LiveInterpreter {
 
     private func makeRequest() throws -> URLRequest {
         let endpoint = GeminiEndpoint.live
-        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false),
-              let scheme = components.scheme?.lowercased(), scheme == "wss" || scheme == "ws" else {
+        guard let components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), scheme == "wss" || scheme == "ws",
+              let url = components.url else {
             throw GeminiBridgeError.invalidEndpoint
         }
-        if configuration.keyPlacement == .query {
-            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "key", value: key)]
-        }
-        guard let url = components.url else { throw GeminiBridgeError.invalidEndpoint }
         var request = URLRequest(url: url)
-        if configuration.keyPlacement == .header {
-            request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
-        }
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         return request
     }
 

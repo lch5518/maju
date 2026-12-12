@@ -56,16 +56,14 @@ public struct KeychainItem: Sendable {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw Failure.empty }
         let data = Data(trimmed.utf8)
-        let update: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrLabel as String: "Maju – Gemini API 키"
-        ]
-        var status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            var add = baseQuery.merging(update) { _, saved in saved }
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-            status = SecItemAdd(add as CFDictionary, nil)
-        }
+        // 기존 항목을 갱신하지 않고 지운 뒤 새로 추가합니다.
+        // 다른 프로세스가 같은 이름의 항목을 미리 만들어 둔 경우에도 현재 앱만 신뢰하는 기본 ACL로 저장합니다.
+        try delete()
+        var add = baseQuery
+        add[kSecValueData as String] = data
+        add[kSecAttrLabel as String] = "Maju – Gemini API 키"
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else { throw Failure.status(status) }
     }
 

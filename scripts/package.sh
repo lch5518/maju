@@ -19,8 +19,15 @@ DIST="${MAJU_DIST:-$ROOT/dist}"
 APP="$DIST/Maju.app"
 IDENTITY="${MAJU_SIGN_IDENTITY:--}"
 # ad-hoc 서명은 Team ID 가 없어 Hardened Runtime 라이브러리 검증이 포함 프레임워크를 거부하므로
-# ad-hoc 일 때만 disable-library-validation 이 추가된 entitlements 를 사용합니다.
-if [[ "$IDENTITY" == "-" ]]; then ENTITLEMENTS=scripts/Maju.adhoc.entitlements; else ENTITLEMENTS=scripts/Maju.entitlements; fi
+# ad-hoc 일 때만 disable-library-validation 이 추가된 entitlements 와 --timestamp=none 을 사용합니다.
+# Developer ID 서명은 공증(notarization)에 보안 타임스탬프(--timestamp)가 필요합니다.
+if [[ "$IDENTITY" == "-" ]]; then
+  ENTITLEMENTS=scripts/Maju.adhoc.entitlements
+  TIMESTAMP_FLAG="--timestamp=none"
+else
+  ENTITLEMENTS=scripts/Maju.entitlements
+  TIMESTAMP_FLAG="--timestamp"
+fi
 VERIFY_REPRO=0
 [[ "${1:-}" == "--verify-repro" ]] && VERIFY_REPRO=1
 
@@ -110,10 +117,10 @@ say "서명 (${IDENTITY/#-/ad-hoc}, Hardened Runtime, 마이크 entitlement)"
 # 안쪽부터: 포함된 프레임워크 → 앱
 if [[ -d "$APP/Contents/Frameworks" ]]; then
   find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0 | sort -z | while IFS= read -r -d '' fw; do
-    codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$fw"
+    codesign --force --options runtime "$TIMESTAMP_FLAG" --sign "$IDENTITY" "$fw"
   done
 fi
-codesign --force --options runtime --timestamp=none \
+codesign --force --options runtime "$TIMESTAMP_FLAG" \
   --identifier app.maju.Maju \
   --entitlements "$ENTITLEMENTS" \
   --sign "$IDENTITY" "$APP"

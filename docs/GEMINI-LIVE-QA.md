@@ -118,7 +118,7 @@ MAJU_GEMINI_LIVE_QA=1 Packages/GeminiBridge/scripts/live-qa.sh --report "$TMPDIR
 #   --skip-live / --skip-decision 으로 한쪽만 실행
 ```
 - `MAJU_GEMINI_LIVE_QA=1`이 없으면 키를 읽지 않고 종료 코드 2로 끝납니다.
-- `/usr/bin/security`가 항목을 읽도록 "항상 허용"되어 있지 않으면 SecurityAgent 창이 뜹니다.
+- SecurityAgent 확인 창이 뜨면 반드시 **허용(1회)**만 누르고 **항상 허용**은 누르지 마세요. `/usr/bin/security`를 항상 허용하면 같은 계정의 다른 프로세스도 확인 없이 키를 읽을 수 있습니다.
 - 종료 코드: 0 = 모든 검사 통과, 1 = 검사 실패, 2 = 사용법이나 환경 오류, 3 = 비밀 감시 위반.
 - 보고서(JSON, 0600)에는 위 허용 목록만 들어 있습니다.
 - `GeminiLiveQA`는 GeminiBridge 패키지의 실행 타깃입니다. 제품(product)으로 내보내지 않으므로 앱에 링크되지 않습니다(`scripts/package.sh`는 `--product Maju`만 빌드합니다).

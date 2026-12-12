@@ -63,6 +63,19 @@ public enum GeminiBridgeError: Error, Sendable, Equatable {
         }
         return .closed(code: code, reason: cleaned)
     }
+
+    /// Returns a copy with any echoed API key removed from free-text associated values.
+    func redacting(key: String) -> GeminiBridgeError {
+        guard !key.isEmpty else { return self }
+        switch self {
+        case .closed(let code, let reason):
+            return .closed(code: code, reason: reason.map { Redactor.shortReason($0, key: key) })
+        case .connectionFailed(let reason):
+            return .connectionFailed(Redactor.shortReason(reason, key: key))
+        default:
+            return self
+        }
+    }
 }
 
 extension GeminiBridgeError: LocalizedError {

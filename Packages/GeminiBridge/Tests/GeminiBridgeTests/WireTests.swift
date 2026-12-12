@@ -166,5 +166,8 @@ import Testing
         #expect(GeminiBridgeError.fromHTTP(status: 503, code: nil).isRetryable)
         let urlError = URLError(.timedOut, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "wss://x.test/?key=\(dummyKey)")!])
         #expect(!Redactor.describe(urlError).contains(dummyKey))
+        let echoedClose = GeminiBridgeError.closed(code: 1007, reason: "rejected \(dummyKey) here").redacting(key: dummyKey)
+        #expect(echoedClose == .closed(code: 1007, reason: "rejected ••• here"))
+        #expect(echoedClose.errorDescription?.contains(dummyKey) == false)
     }
 }

@@ -364,6 +364,23 @@ import Testing
         #expect(server.requests.allSatisfy { $0.url?.absoluteString.contains(dummyKey) == false })
     }
 
+    @Test func startRedactsEchoedKeyFromThrownError() async {
+        let server = MockLiveServer()
+        server.failNextConnects([.closed(code: 1007, reason: "invalid token \(dummyKey) rejected")])
+        let interpreter = LiveInterpreter(transport: server, configuration: fastConfiguration())
+        let recorder = Recorder()
+        do {
+            try await interpreter.start(key: dummyKey, language: nil, onUpdate: recorder.onUpdate, onStatusChange: recorder.onStatus)
+            Issue.record("expected start to throw")
+        } catch let error as GeminiBridgeError {
+            #expect(error == .closed(code: 1007, reason: "invalid token ••• rejected"))
+            #expect(error.errorDescription?.contains(dummyKey) == false)
+        } catch {
+            Issue.record("unexpected error type: \(error)")
+        }
+        #expect(recorder.statusTexts.allSatisfy { !$0.contains(dummyKey) })
+    }
+
     @Test func publicDefaultInitAndStringStatusOverloadCompile() async {
         let interpreter = LiveInterpreter()
         await interpreter.push([0, 0]) // ignored while idle
