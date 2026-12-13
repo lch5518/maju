@@ -4,6 +4,7 @@ import SwiftUI
 /// 메뉴 막대 창. 메인 창·설정과 같은 컨트롤을 같은 이름으로 씁니다.
 /// 시작/정지 → 방향 → (처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 → 창 열기.
 struct MenuBarView: View {
+    var dismissPopover: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -22,7 +23,7 @@ struct MenuBarView: View {
             if let line = ShortcutText.menuLine(model.shortcut.status) {
                 GlobalShortcutLine(line: line, status: model.shortcut.status) {
                     model.settingsTab = .shortcut
-                    SettingsWindow.show(using: openSettings)
+                    openSettingsFromMenuBar()
                 }
             }
             DirectionPicker(stretch: true)
@@ -55,20 +56,38 @@ struct MenuBarView: View {
             Divider()
             VStack(spacing: 0) {
                 PanelAction("메인 창 열기") {
-                    openWindow(id: WindowID.main)
                     NSApp.activate()
+                    dismissPopover?()
+                    if let open = model.openMainFromMenuBar { open() } else { MainWindow.show(using: openWindow, activateBundle: true) }
                 }
                 PanelAction(model.overlayOpen ? "자막 창 닫기" : "자막 창 보기", shortcut: "⇧⌘K") {
-                    if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
+                    dismissPopover?()
+                    if let toggle = model.toggleCaptionsWindow {
+                        toggle()
+                    } else if model.overlayOpen {
+                        dismissWindow(id: WindowID.captions)
+                    } else {
+                        openWindow(id: WindowID.captions)
+                    }
                 }
                 PanelAction("설정…", shortcut: "⌘,") {
-                    SettingsWindow.show(using: openSettings)
+                    openSettingsFromMenuBar()
                 }
                 PanelAction("마주 종료", shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }
         .padding(14)
         .frame(width: 360)
+    }
+
+    private func openSettingsFromMenuBar() {
+        NSApp.activate()
+        dismissPopover?()
+        if let open = model.openSettingsWindow {
+            open()
+        } else {
+            SettingsWindow.show(using: openSettings)
+        }
     }
 
     private var header: some View {

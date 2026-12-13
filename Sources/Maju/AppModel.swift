@@ -220,6 +220,14 @@ final class AppModel {
     static let captionsOffKey = "shortcutStartCaptionsOff"
     /// 자막 창을 보이게 하는 동작. 앱 장면(MajuCommands)이 연결하며 마주를 활성화하지 않습니다 (테스트는 가짜).
     @ObservationIgnored var revealCaptions: (() -> CaptionReveal)?
+    /// 메인 창을 열거나 앞으로 가져오는 동작. 앱 장면(MajuCommands)이 연결합니다 (Dock 클릭·초기 복원 보호).
+    @ObservationIgnored var revealMain: (() -> Void)?
+    /// 메뉴 막대 팝업에서 메인 창 열기 (다른 앱이 앞일 때도 번들 활성화 포함).
+    @ObservationIgnored var openMainFromMenuBar: (() -> Void)?
+    /// 자막 창 열기/닫기 토글. 메뉴 막대 팝업(`NSPopover`)에서 SwiftUI 씬 액션을 부르기 위해 연결합니다.
+    @ObservationIgnored var toggleCaptionsWindow: (() -> Void)?
+    /// 설정 창 열기. 메뉴 막대 팝업(`NSPopover`)에서 SwiftUI 씬 액션을 부르기 위해 연결합니다.
+    @ObservationIgnored var openSettingsWindow: (() -> Void)?
     /// 설정 창에서 보이는 탭 (메뉴 막대 창의 "바꾸기…"가 단축키 탭을 바로 열 수 있도록 모델에 둠).
     var settingsTab: SettingsTab
     /// 실행 인자로 넣은 표본 자막. 남아 있는 동안 "실제 인식 아님" 띠를 보여 줍니다.

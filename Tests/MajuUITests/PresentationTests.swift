@@ -287,3 +287,60 @@ struct ClearGlassTests {
         }
     }
 }
+
+@Suite("Dock 재열기와 메뉴 막대 아이콘")
+struct DockAndMenuBarTests {
+    @Test("Dock 아이콘 클릭 시 메인 창이 닫혀 있거나 최소화·숨김 상태면(자막 창만 떠 있어도) 메인 창을 염")
+    func dockReopenRules() {
+        // 창이 모두 닫힘
+        #expect(MainWindowReopen.shouldRevealMain(mainWindowExists: false, mainWindowVisible: false, mainWindowMiniaturized: false, hasVisibleWindows: false))
+        // 메인 창은 닫혔지만 자막 창만 열려 있어 hasVisibleWindows == true 인 경우
+        #expect(MainWindowReopen.shouldRevealMain(mainWindowExists: false, mainWindowVisible: false, mainWindowMiniaturized: false, hasVisibleWindows: true))
+        #expect(MainWindowReopen.shouldRevealMain(mainWindowExists: true, mainWindowVisible: false, mainWindowMiniaturized: false, hasVisibleWindows: true))
+        // 메인 창이 Dock 으로 최소화되어 있는 경우
+        #expect(MainWindowReopen.shouldRevealMain(mainWindowExists: true, mainWindowVisible: false, mainWindowMiniaturized: true, hasVisibleWindows: false))
+        #expect(MainWindowReopen.shouldRevealMain(mainWindowExists: true, mainWindowVisible: true, mainWindowMiniaturized: true, hasVisibleWindows: true))
+        // 메인 창이 이미 보이고 최소화도 안 되어 있으면 macOS 기본 활성화에 맡김
+        #expect(!MainWindowReopen.shouldRevealMain(mainWindowExists: true, mainWindowVisible: true, mainWindowMiniaturized: false, hasVisibleWindows: true))
+    }
+
+    @Test("메뉴 막대 아이콘: 마주 두 말풍선 템플릿 이미지(1x/2x/3x), 대기(윤곽선) vs 통역 중(채움 + 가운데 렌즈 비움)")
+    @MainActor
+    func menuBarTemplateIcon() throws {
+        let idle = MenuBarIcon.image(running: false)
+        let running = MenuBarIcon.image(running: true)
+        #expect(idle.isTemplate)
+        #expect(running.isTemplate)
+        #expect(idle.size == MenuBarIcon.size)
+        #expect(running.size == MenuBarIcon.size)
+        #expect(idle.representations.count == 3)
+        #expect(running.representations.count == 3)
+
+        func opaqueCount(in image: NSImage) throws -> (total: Int, centerAlpha: CGFloat) {
+            let rep = try #require(image.representations.compactMap { $0 as? NSBitmapImageRep }.first { $0.pixelsWide == Int(MenuBarIcon.size.width) * 2 })
+            var count = 0
+            for y in 0..<rep.pixelsHigh {
+                for x in 0..<rep.pixelsWide {
+                    if (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+                        count += 1
+                    }
+                }
+            }
+            let center = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.alphaComponent ?? 1
+            return (count, center)
+        }
+
+        let idleStats = try opaqueCount(in: idle)
+        let runningStats = try opaqueCount(in: running)
+        #expect(idleStats.total > 80)
+        #expect(runningStats.total > idleStats.total) // 통역 중은 채운 기호
+        #expect(runningStats.centerAlpha < 0.05)      // 겹치는 가운데 렌즈는 비움 (evenOdd)
+    }
+
+    @Test("상단 메뉴 막대 아이콘은 좌클릭과 우클릭 모두 팝업을 염")
+    @MainActor
+    func statusBarAcceptsLeftAndRightClicks() {
+        #expect(StatusBarController.acceptedClicks.contains(.leftMouseDown))
+        #expect(StatusBarController.acceptedClicks.contains(.rightMouseDown))
+    }
+}

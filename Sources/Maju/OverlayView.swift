@@ -165,7 +165,7 @@ private struct OverlayControls: View {
                 }
                 .disabled(model.overlayScale >= AppModel.scaleRange.upperBound)
                 OverlayIconButton(symbol: "macwindow", label: "메인 창 보기") {
-                    openWindow(id: WindowID.main)
+                    MainWindow.show(using: openWindow, activateBundle: true)
                 }
             }
             .foregroundStyle(ink.text)

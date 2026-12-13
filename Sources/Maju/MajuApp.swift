@@ -24,8 +24,6 @@ struct MajuApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     /// 앱 프로세스에 하나. 전역 단축키 등록·해제를 앱 생명 주기에 묶으려고 AppDelegate 가 소유합니다.
     private var model: AppModel { delegate.model }
-    /// 데모에서는 메뉴 막대 아이콘을 넣지 않습니다 (사용자가 실행 중인 앱 아이콘과 헷갈리지 않도록).
-    @ViewState private var showsMenuBarExtra = !LaunchOptions.current.isDemo
 
     private static let demo = LaunchOptions.current.demo
 
@@ -39,6 +37,7 @@ struct MajuApp: App {
         }
         .windowToolbarStyle(.unified)
         .defaultSize(Self.demo?.mainSize ?? CGSize(width: 980, height: 720))
+        .defaultLaunchBehavior(.presented)
         .commands { MajuCommands(model: model) }
 
         // 항상 위에 떠 있는 자막 창. 마지막 위치·크기로 다시 열립니다(OverlayFrame). 앱을 시작할 때 저절로 열리지는 않습니다.
@@ -63,16 +62,6 @@ struct MajuApp: App {
         }
         .restorationBehavior(.disabled)
 
-        MenuBarExtra(isInserted: $showsMenuBarExtra) {
-            MenuBarView()
-                .demoAccessibility()
-                .environment(model)
-        } label: {
-            Image(systemName: model.isRunning ? "waveform.circle.fill" : "waveform.circle")
-                .accessibilityLabel(model.isRunning ? "마주 통역 중" : "마주 대기")
-        }
-        .menuBarExtraStyle(.window)
-
         Settings {
             SettingsView()
                 .background(SettingsWindowReader())
@@ -85,6 +74,82 @@ struct MajuApp: App {
 enum WindowID {
     static let main = "main"
     static let captions = "captions"
+}
+
+/// Dock 아이콘 재열기(reopen) 시 메인 창을 열어야 하는지 판단하는 순수 규칙.
+enum MainWindowReopen {
+    /// 메인 창이 없거나 닫혀 있거나 최소화되어 있으면(자막 창만 떠 있어도) 메인 창을 엽니다.
+    static func shouldRevealMain(mainWindowExists: Bool,
+                                 mainWindowVisible: Bool,
+                                 mainWindowMiniaturized: Bool,
+                                 hasVisibleWindows: Bool) -> Bool {
+        !mainWindowExists || !mainWindowVisible || mainWindowMiniaturized || !hasVisibleWindows
+    }
+}
+
+/// 메인 창을 열거나 앞으로 가져옵니다 (Dock 아이콘 클릭, 메뉴 막대 창, 자막 창에서 공통 사용).
+@MainActor
+enum MainWindow {
+    static var window: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
+            ?? NSApp.windows.first { $0.title.hasPrefix("마주 통역") && $0.level == .normal }
+    }
+
+    static var needsReveal: Bool {
+        let current = window
+        return MainWindowReopen.shouldRevealMain(
+            mainWindowExists: current != nil,
+            mainWindowVisible: current?.isVisible ?? false,
+            mainWindowMiniaturized: current?.isMiniaturized ?? false,
+            hasVisibleWindows: current?.isVisible ?? false
+        )
+    }
+
+    static func show(using openWindow: OpenWindowAction?, activateBundle: Bool = false) {
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        NSApp.activate()
+        if let window, window.isVisible {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            if activateBundle { ensureBundleActivated(window: window) }
+            return
+        }
+        if let window, window.isMiniaturized {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+            if activateBundle { ensureBundleActivated(window: window) }
+            return
+        }
+        if let openWindow {
+            openWindow(id: WindowID.main)
+        } else if let window {
+            window.makeKeyAndOrderFront(nil)
+        }
+        // SwiftUI openWindow 가 다음 런루프에 창을 만들거나 복원하는 경우에도 앞으로 가져옵니다.
+        DispatchQueue.main.async {
+            if NSApp.isHidden { NSApp.unhide(nil) }
+            NSApp.activate()
+            if let window = Self.window {
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                window.makeKeyAndOrderFront(nil)
+                if activateBundle { ensureBundleActivated(window: window) }
+            }
+        }
+    }
+
+    private static func ensureBundleActivated(window: NSWindow) {
+        guard !NSApp.isActive, Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = false
+        configuration.allowsRunningApplicationSubstitution = false
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { [weak window] _, error in
+            Task { @MainActor [weak window] in
+                guard error == nil, let window, window.isVisible, NSApp.isActive else { return }
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
+    }
 }
 
 /// 단축키로 시작할 때 자막 창을 보이게 한 결과 (검사 기록용).
@@ -131,10 +196,17 @@ struct MajuCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
-        // 메뉴 명령은 창을 모두 닫아도 남아 있으므로 단축키 시작의 자막 창 열기를 여기서 연결합니다.
+        // 메뉴 명령은 창을 모두 닫아도 남아 있으므로 단축키 시작·Dock 재열기·메뉴 막대 팝업 액션을 여기서 연결합니다.
         let _ = model.revealCaptions = { [openWindow] in CaptionWindow.reveal(using: openWindow) }
+        let _ = model.revealMain = { [openWindow] in MainWindow.show(using: openWindow) }
+        let _ = model.openMainFromMenuBar = { [openWindow] in MainWindow.show(using: openWindow, activateBundle: true) }
+        let _ = model.toggleCaptionsWindow = { [openWindow, dismissWindow, model] in
+            if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
+        }
+        let _ = model.openSettingsWindow = { [openSettings] in SettingsWindow.show(using: openSettings) }
         CommandMenu("통역") {
             Button(model.isRunning ? "통역 정지" : "통역 시작") {
                 let event = NSApp.currentEvent
@@ -202,6 +274,8 @@ struct MajuCommands: Commands {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 앱 프로세스의 모델. 테스트는 AppDelegate 를 만들지 않으므로 전역 단축키를 등록하지 않습니다.
     let model = AppModel()
+    /// 상단 메뉴 막대 아이콘과 팝업 창 (데모에서는 만들지 않음).
+    private var statusBar: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `swift run` 처럼 번들 없이 실행해도 일반 앱처럼 보이게 합니다.
@@ -220,7 +294,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if demo.activate { Self.activateForScreenshot() }
             return
         }
+        statusBar = StatusBarController(model: model)
         NSApp.activate()
+        // 이전 종료 때 메인 창을 닫아 두어 macOS 상태 복원이 빈 상태로 띄운 경우에도 메인 창을 엽니다.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, MainWindow.needsReveal else { return }
+            self.openMainWindow()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !LaunchOptions.current.isDemo else { return true }
+        let current = MainWindow.window
+        if MainWindowReopen.shouldRevealMain(
+            mainWindowExists: current != nil,
+            mainWindowVisible: current?.isVisible ?? false,
+            mainWindowMiniaturized: current?.isMiniaturized ?? false,
+            hasVisibleWindows: flag
+        ) {
+            openMainWindow()
+            return false
+        }
+        return true
+    }
+
+    private func openMainWindow() {
+        if let revealMain = model.revealMain {
+            revealMain()
+        } else {
+            MainWindow.show(using: nil)
+        }
     }
 
     /// 스크린샷용 활성화. 셸에서 바로 실행한 프로세스는 `activate()` 요청이 거절될 수 있어 예전 방식도 함께 씁니다.
@@ -250,6 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        statusBar?.shutdown()
         model.shortcut.shutdown()
         CarbonHotKeyRegistrar.shared.removeAll()
     }
