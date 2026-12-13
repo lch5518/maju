@@ -1,53 +1,55 @@
-# 화면 검토 (UI-REVIEW)
+**English** · [한국어](ko/UI-REVIEW.md)
 
-macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 마주의 네 화면(메인 창, 항상 위 자막 창, 메뉴 막대 창, 설정)을 하나의 컴포넌트 어휘로 다시 만들었습니다.
+# UI Review (UI-REVIEW)
 
-이전 버전의 화면 캡처와 검사 기록(`docs/ui/*.log`, `ax-main.txt`)에는 당시 앱 이름인 ‘마루(Maru)’가 그대로 남아 있습니다. 본문의 명령·경로·식별자는 현재 이름으로 적었으며, 이름을 바꾸기 전 실행은 `dist/Maru.app`, `app.maru.Maru.uidemo`, `MARU_` 환경 변수로 돌았습니다.
-이 문서에는 바꾼 이유와 설계, 실제로 확인한 것과 확인하지 못한 것을 적습니다.
+Maju's four surfaces (main window, always-on-top caption window, menu bar popover, and Settings) were rebuilt with a single component vocabulary aligned with the macOS 27 design system (Apple macOS 27 UI Kit, HIG, Liquid Glass).
 
-- 기준: `587a729`(이전 화면) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, 그 뒤 `5e18414` 에서 자막 창을 맑은 유리로 바꾼 커밋(§3.3, §3.7), 그 뒤 `913a57f` 위에서 자막 창에 이전 번역 한 줄을 넣은 커밋(§3.3.1), 그 뒤 `2af8944` 위에서 자막 창을 머리 줄 하나로 낮추고 위치·크기를 기억하게 한 커밋(§3.3, §3.3.2)
-- 환경: macOS 27.2, Swift 6.4.2(Command Line Tools), SDK 27.2, Retina 화면이라 스크린샷 2px = 1pt
-- 범위: `Sources/Maju`(SwiftUI 앱), `Tests/MajuUITests`, `scripts/`. MajuCapture·MajuEngines·LocalKit·GeminiBridge 는 바꾸지 않았습니다. MajuCore 에는 이전 번역 줄을 고르는 순수 규칙(`OverlayCaptions`, §3.3.1) 하나만 더했고 저장소·세션 동작은 그대로입니다.
-- 스크린샷은 모두 격리 데모(`--ui-demo`)의 실제 창입니다. 합성 대본만 쓰고 실제 오디오와 사용자 설정은 쓰지 않습니다.
+Representative screenshots from the earlier build (`docs/ui/`) still display the previous app name, Maru (‘마루’). Commands, paths, and identifiers in this document use the current name; pre-rename runs used `dist/Maru.app`, `app.maru.Maru.uidemo`, and `MARU_` environment variables. To keep repository size down, `docs/ui/` retains only 5 representative screenshots (`main-light.png`, `overlay-clear-light.png`, `menu-light.png`, `settings-light.png`, `settings-light-models.png`); all other inspection scenes and run logs can be regenerated using the scripts in §5.6.
+This document records the rationale, design, what was actually verified, and what remains unverified.
 
-## 1. 무엇이 문제였고 무엇을 바꿨나
+- Baseline: `587a729` (previous UI) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, followed by the commit switching the caption window to clear glass on top of `5e18414` (§3.3, §3.7), then the commit adding the single-line previous translation to the caption window on top of `913a57f` (§3.3.1), then the commit collapsing the caption window header to a single row and remembering position/size on top of `2af8944` (§3.3, §3.3.2)
+- Environment: macOS 27.2, Swift 6.4.2 (Command Line Tools), SDK 27.2, Retina display (screenshots are 2px = 1pt)
+- Scope: `Sources/Maju` (SwiftUI app), `Tests/MajuUITests`, `scripts/`. `MajuCapture`, `MajuEngines`, `LocalKit`, and `GeminiBridge` were not modified. `MajuCore` gained only one pure rule for selecting the previous translation line (`OverlayCaptions`, §3.3.1); store and session behavior remain unchanged.
+- All screenshots are real windows from the isolated demo (`--ui-demo`). Only synthesized scripts are used; no real audio or user settings are touched.
 
-| 이전 화면(`587a729`)의 문제 | 바꾼 것 |
+## 1. What Was Wrong and What Changed
+
+| Problem in previous UI (`587a729`) | What changed |
 |---|---|
-| OS 제목 막대 아래에 직접 그린 조작 줄과 범위 카드 두 줄 | 시스템 **창 툴바** 하나. 항목은 macOS 27 Liquid Glass 로 시스템이 그립니다 |
-| 청록 큰 버튼 · 작은 회색 버튼 · 검은 방향 칸이 서로 다른 모양 | 시작/정지는 `.glassProminent`(시스템 강조색, 통역 중에는 시스템 빨강), 방향은 시스템 세그먼트, 나머지는 툴바 유리 버튼 |
-| 범위 카드(색 테두리) · 설정의 라디오 · 설정의 네 범위 타일이 서로 다른 모양 | 개인정보 **한 문장**(아래 막대), 설정은 macOS 27 그룹 폼(이름 왼쪽 · 컨트롤 오른쪽), 네 범위 비교는 같은 줄 모양 목록 |
-| ①②③④ 번호가 이름·문구·주석에 겹쳐 나옴 | 화면에서 번호를 없애고 범위 이름만 씁니다(문서의 표에는 번호를 남김) |
-| 모든 자막이 같은 굵기의 큰 글자, 언어마다 파랑/초록 막대와 글자 | 말한 쪽("영어"/"한국어")을 왼쪽 여백 열에 두고 같은 쪽이 이어 말한 자막을 묶음. 번역 medium, 원문 보조색 regular. 색 막대·구분선 없음 |
-| 자막 창이 어두운 판과 자체 버튼으로 다른 화면처럼 보임 | 메인 창과 같은 조작·자막 글꼴. 창 전체가 **맑은 Liquid Glass 한 장**이라 바탕 화면이 비쳐 보이고, 흐림 층·불투명 밝은 글자·글자 테로 대비를 지킴(처음에는 불투명한 읽는 면이었음, §3.3) |
-| 자막 창에서 말이 빠르면 앞 차례 번역이 바로 사라짐. 이전 자막이 크게 남아 있었지만 지금 자막이 길어지면 스크롤 밖으로 밀려남 | 바로 앞 차례의 끝난 번역을 **위쪽 작은 한 줄로 고정**(스크롤 영역 밖), 지금 자막만 크게 (§3.3.1) |
-| 색을 직접 정한 hex 토큰 | 시스템 의미 색(라벨, 텍스트 바탕, 강조색, 링크색, 시스템 빨강·주황). 직접 정한 값은 보조 글자 하나 |
+| Two custom-drawn rows (control bar and scope card) below the OS title bar | A single system **window toolbar**. Items are rendered by the system in macOS 27 Liquid Glass |
+| Large teal button, small gray button, and black direction pill all styled differently | Start/Stop uses `.glassProminent` (system accent, system red while interpreting), Direction uses a system segmented control, and remaining items are toolbar glass buttons |
+| Scope card (colored border), radio buttons in Settings, and four scope tiles in Settings all had different visual styles | Privacy shown as **one sentence** (bottom bar); Settings uses macOS 27 grouped forms (label left, control right); four-scope comparison uses a uniform list-row layout |
+| Circled numbers ①②③④ appeared redundantly across names, copy, and notes | Removed circled numbers from the UI and kept only scope names (numbers remain in documentation tables) |
+| All captions had the same weight and large size, with blue/green bars and colored text per language | Placed the spoken language (`"영어"` / `"한국어"`, "English" / "Korean") in a left gutter column and grouped consecutive turns from the same side. Translation in medium, source in secondary regular. No colored bars or dividers |
+| Caption window used a dark slab and custom buttons, looking like a separate app | Same controls and caption typography as the main window. The entire window is a **single sheet of clear Liquid Glass** so the desktop shows through, preserving contrast via a dimming scrim, opaque light text, and a text halo (originally an opaque reading surface, §3.3) |
+| Fast speech caused the prior turn's translation to vanish immediately in the caption window; previous captions stayed large but scrolled out of view once the current caption grew | Pinned the immediately preceding finished translation to a **compact single line at the top** (outside the scroll area), keeping only the current caption large (§3.3.1) |
+| Custom hard-coded hex color tokens | System semantic colors (label, text background, accent, link, system red/orange). Only one custom value remains: secondary text |
 
-장식 문구, 배지, 가짜 컨트롤은 넣지 않았습니다. 데모·표본 표시는 그 경우에만 보입니다.
+No decorative copy, badges, or fake controls were added. Demo and sample banners appear only in those modes.
 
-## 2. 하나의 컴포넌트 어휘
+## 2. One Component Vocabulary
 
-같은 선택은 어디서나 같은 이름, 같은 종류의 컨트롤입니다.
+Every choice uses the same name and the same control type everywhere.
 
-| 선택 | 컨트롤 | 메인 창 | 메뉴 막대 창 | 자막 창 | 설정 | 메뉴 막대 "통역" 메뉴 |
+| Choice | Control | Main Window | Menu Bar Popover | Caption Window | Settings | Menu Bar "Interpret" (`통역`) Menu |
 |---|---|---|---|---|---|---|
-| 통역 시작 / 통역 정지 | 강조 버튼 (`mic.fill` / `stop.fill`) | 툴바 왼쪽 | 맨 위 전체 폭 | 조작 줄 오른쪽 | — | ⌘↩ |
-| 방향: 자동 감지 · 영어 → 한국어 · 한국어 → 영어 | 세그먼트 | 툴바 가운데(좁으면 자동 · 영 → 한 · 한 → 영) | 전체 폭 | 상태 문구 | 일반 › 통역 | ⌘1 / ⌘2 / ⌘3 |
-| 처리 엔진: 로컬 (이 Mac) · Gemini Live | 팝업 메뉴 | 툴바 "통역 옵션" 메뉴 | 줄 | 범위 이름 | 일반 › 통역 | 항목 (단축키 없음) |
-| Gemini 교정 | 스위치 (메뉴 안에서는 체크) | "통역 옵션" | 줄 | 범위 이름 | 일반 › 통역 | 항목 |
-| 마이크 | 팝업 메뉴 | "통역 옵션" › 마이크, 아래 막대에 현재 장치 | 줄 | — | 일반 › 입력 | — |
-| 네트워크 범위 | 한 문장 `이름: 정확한 문구` | 아래 막대 + ⓘ 비교 | 그룹 아래 | 상태 문구(전체 문장은 도움말·VoiceOver) | 일반 › 통역, 개인정보 | — |
-| 자막 창 | 토글 (`pip`) | 툴바 | "자막 창 보기/닫기" | — | — | ⇧⌘K |
+| Start / Stop Interpreting (`통역 시작` / `통역 정지`) | Prominent button (`mic.fill` / `stop.fill`) | Left of toolbar | Full width at top | Right of control row | — | ⌘↩ |
+| Direction: Auto Detect · English → Korean · Korean → English (`자동 감지` · `영어 → 한국어` · `한국어 → 영어`) | Segmented control | Center of toolbar (compact: `자동` · `영 → 한` · `한 → 영`) | Full width | Status string | General › Interpreting (`일반 › 통역`) | ⌘1 / ⌘2 / ⌘3 |
+| Processing Engine: Local (This Mac) · Gemini Live (`로컬 (이 Mac)` · `Gemini Live`) | Pop-up menu | Toolbar "Interpreter Options" (`통역 옵션`) menu | Row | Scope name | General › Interpreting (`일반 › 통역`) | Item (no shortcut) |
+| Gemini Correction (`Gemini 교정`) | Switch (checkmark inside menus) | "Interpreter Options" (`통역 옵션`) | Row | Scope name | General › Interpreting (`일반 › 통역`) | Item |
+| Microphone (`마이크`) | Pop-up menu | "Interpreter Options" › Microphone (`통역 옵션` › `마이크`), current device in bottom bar | Row | — | General › Input (`일반 › 입력`) | — |
+| Network Scope (`네트워크 범위`) | One sentence `Name: exact copy` | Bottom bar + ⓘ comparison | Below group | Status string (full sentence in tooltip & VoiceOver) | General › Interpreting (`일반 › 통역`), Privacy (`개인정보`) | — |
+| Caption Window (`자막 창`) | Toggle (`pip`) | Toolbar | "Show/Close Caption Window" (`자막 창 보기/닫기`) | — | — | ⇧⌘K |
 
-공용 구현은 `Sources/Maju/ControlsViews.swift`(`StartStopButton`, `DirectionPicker`, `EnginePicker`, `CorrectionToggle`, `MicrophonePicker`, `InterpreterOptionsMenu`, `ScopeStatement`, `ScopeRow`, `OverlayToggle`)에 있습니다. 놓이는 곳에 따라 크기만 다릅니다.
+Shared implementations live in `Sources/Maju/ControlsViews.swift` (`StartStopButton`, `DirectionPicker`, `EnginePicker`, `CorrectionToggle`, `MicrophonePicker`, `InterpreterOptionsMenu`, `ScopeStatement`, `ScopeRow`, `OverlayToggle`). Only sizing varies by placement.
 
-## 3. 화면별 설계
+## 3. Per-Screen Design
 
-### 3.1 메인 창
+### 3.1 Main Window
 ```
 ●●●  [● 통역 시작]  마주 통역        [ 자동 감지 | 영어 → 한국어 | 한국어 → 영어 ]        [⧉] [☰⌄]
                     대기
- ──────────────────────────────── (내용이 툴바 아래로 지나감) ────────────────────────────────
+ ──────────────────────────────── (content scrolls underneath toolbar) ────────────────────────────────
  영어     좋은 아침입니다. 오늘 와 주셔서 감사합니다.
           Good morning. Thanks for coming in today.
 
@@ -56,239 +58,212 @@ macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 �
  ────────────────────────────────────────────────────────────────────────────────────────
  [🔒] 완전 로컬: 음성과 텍스트 모두 이 Mac에서 처리 · 아무것도 전송하지 않음 ⓘ        🎙 MacBook Pro 마이크 ▂▃
 ```
-- **툴바**(`MainToolbar`): 시작/정지는 공용 유리 바탕과 겹치지 않게 따로 둡니다(`sharedBackgroundVisibility(.hidden)`). 제목 옆 부제목에 상태("대기", "통역 중 · 엔진 상태")가 나옵니다.
-- **최소 폭 520pt**: 창 제목을 숨기고 방향 이름을 줄여 시작/정지와 세 방향이 툴바에 그대로 남습니다. 접근성 이름은 전체 이름 그대로입니다.
-- **통역 옵션 메뉴**: 처리 엔진(라디오), Gemini 교정(체크, 키가 없으면 끄고 이유를 한 줄로), 마이크(하위 메뉴), 설정…
-- **아래 막대**(`PrivacyBar`, `safeAreaBar`): 지금 무엇이 이 Mac 밖으로 나가는지 한 문장. ② 문구는 그대로("로컬 + Gemini 교정: 음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송"). ⓘ는 네 범위 비교 팝오버입니다. 오른쪽은 듣는 장치와 (통역 중) 입력 레벨입니다. 좁으면 두 줄로 나뉘고 문장은 줄바꿈하며 자르지 않습니다.
-- **안내**(`NoticeStack`): 오류, 시작 전 준비(모델·키·언어 팩·마이크 권한), 데모·표본 표시는 있을 때만 툴바 아래에 유리 줄로 뜹니다. 기호만 의미 색(빨강·주황)이고 글은 기본 글자색입니다. 표본 자막이면 "표본 지우기"가 같은 줄에 있습니다.
-- 빈 화면은 시스템 빈 화면 구성(`ContentUnavailableView`)으로 할 일과 "대화 내용과 오디오는 저장하지 않습니다."만 보입니다.
+*(UI labels shown above: `통역 시작` = Start Interpreting, `마주 통역` = Maju Interpreting, `대기` = Idle, `자동 감지 | 영어 → 한국어 | 한국어 → 영어` = Auto Detect | English → Korean | Korean → English, `영어`/`한국어` = English/Korean, `✓ 교정 1건` = ✓ 1 correction, `완전 로컬: 음성과 텍스트 모두 이 Mac에서 처리 · 아무것도 전송하지 않음` = Fully Local: both audio and text processed on this Mac · nothing sent, `MacBook Pro 마이크` = MacBook Pro Microphone.)*
 
-### 3.2 자막 한 줄과 대화 차례
-- **번역**(주된 글자): 창 너비에 따라 22–40pt × 배율, medium. **원문**: 번역의 0.52배(13pt 이상), 보조색. 이 순서는 Translate·Meta AI 레퍼런스처럼 두 언어를 한 덩어리로 묶고 번역을 더 강하게 둡니다.
-- **말한 쪽**: 넓은 창은 왼쪽 64pt 열, 좁은 창은 번역 위. 말하는 쪽이 바뀔 때만 보이고 간격이 넓어집니다(번역 크기 × 1.05). 같은 쪽이 이어 말하면 가깝게 묶습니다(× 0.42). 말풍선이나 가짜 아바타는 쓰지 않았습니다. 화자 구분은 하지 않으므로 "말한 언어"만 표시합니다.
-- **인식 중**: 번역이 보조색이 되고 원문 끝에 링크색 "인식 중…"이 붙습니다. 글자 크기와 자리는 최종이 되어도 그대로라 줄이 튀지 않습니다.
-- **번역 중**: 같은 크기로 "번역 중…" 자리 표시. **번역 실패**: 빨간 경고 기호와 "번역하지 못했습니다 (…)". 앞서 받은 중간 번역을 최종처럼 보이지 않습니다.
-- **교정**: 바뀐 단어는 링크색 밑줄(누르면 교정 전/후 팝오버), 원문 뒤 "교정 N건" 버튼은 키보드·VoiceOver 로도 같은 팝오버를 엽니다. 확인 중에는 "교정 확인 중"과 작은 진행 표시.
-- 읽기 폭은 1000pt 로 제한하고 가운데 둡니다(Grain 레퍼런스의 읽기 폭과 여백). 아래 막대와 안내도 같은 열에 맞춥니다.
-- 오른쪽 클릭: 번역 복사, 원문 복사. 위로 올려 읽으면 끌어내리지 않고 유리 버튼 **최신 자막으로**(⌘↓)를 띄웁니다(`ScrollFollow` 규칙은 그대로).
+- **Toolbar** (`MainToolbar`): Start/Stop is kept separate so it does not merge with the shared glass background (`sharedBackgroundVisibility(.hidden)`). The subtitle beside the title displays state (`"대기"` ["Idle"], `"통역 중 · 엔진 상태"` ["Interpreting · engine state"]).
+- **Minimum width 520pt**: hides the window title and shortens direction labels so Start/Stop and all three directions remain in the toolbar. Accessibility labels keep the full names.
+- **Interpreter Options (`통역 옵션`) menu**: Processing Engine (radio), Gemini Correction (checkmark; disabled with a one-line reason when no key is saved), Microphone (submenu), Settings….
+- **Bottom bar** (`PrivacyBar`, `safeAreaBar`): one sentence stating what currently leaves this Mac. Scope ② copy is kept verbatim (`"로컬 + Gemini 교정: 음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송"`, "Local + Gemini Correction: audio processed on this Mac · only text for correction sent to Google"). ⓘ opens the four-scope comparison popover. The right side shows the active input device and (while interpreting) the input level meter. At narrow widths it wraps into two rows without truncating the sentence.
+- **Notices** (`NoticeStack`): errors, pre-start readiness prompts (models, key, language packs, microphone permission), and demo/sample banners appear as glass bars below the toolbar only when relevant. Only the icon uses semantic color (red/orange); text stays in primary label color. For sample captions, `"표본 지우기"` ("Clear Samples") sits on the same row.
+- Empty state uses the system `ContentUnavailableView`, showing only the next action and `"대화 내용과 오디오는 저장하지 않습니다."` ("Conversations and audio are never saved.").
 
-### 3.3 항상 위 자막 창
+### 3.2 Caption Rows and Conversation Turns
+- **Translation** (primary text): 22–40pt × scale depending on window width, medium weight. **Source**: 0.52× translation size (minimum 13pt), secondary color. Following the Translate and Meta AI references, both languages are grouped as one unit with the translation visually dominant.
+- **Spoken side**: a 64pt left column in wide windows, stacked above the translation in narrow windows. Shown only when the spoken language changes, with wider spacing (translation size × 1.05). Consecutive utterances from the same side group tightly (× 0.42). No speech bubbles or fake avatars. Because there is no speaker diarization, only the spoken language is shown.
+- **Recognizing**: translation switches to secondary color and link-colored `"인식 중…"` ("Recognizing…") appends to the source line. Font size and layout stay identical once finalized so lines do not jump.
+- **Translating**: placeholder `"번역 중…"` ("Translating…") at the same size. **Translation failed**: red warning symbol with `"번역하지 못했습니다 (…)"` ("Translation failed (…)"). Earlier interim translations are never shown as if they were final.
+- **Corrections**: changed words get a link-colored underline (clicking opens a before/after popover); a `"교정 N건"` ("N corrections") button after the source opens the same popover via keyboard and VoiceOver. While checking, `"교정 확인 중"` ("Checking corrections") appears with a small progress indicator.
+- Reading width is capped at 1000pt and centered (following the Grain reference's reading width and margins). The bottom bar and notices align to the same column.
+- Right-click context menu: Copy Translation, Copy Source. Scrolling up to read older lines does not yank back down; instead it shows the glass **Jump to Latest** (`최신 자막으로`, ⌘↓) button (`ScrollFollow` rules unchanged).
+
+### 3.3 Always-on-Top Caption Window
 ```
-╭───────────────────────────────────────────────────────────────╮  ← 창 전체가 맑은 유리(Glass.clear) 한 장
-│ 영어  좋은 아침입니다. 오늘 와 주셔서 감사합니다.  가 가 ⧉ [■ 통역 정지] │     바탕 화면이 판 전체로 비쳐 보임
-│ I uploaded a new Cubernetis cluster yesterday.   (지금 자막, 흰색) │  ← 머리 줄 바로 아래 (위에 붙음)
+╭───────────────────────────────────────────────────────────────╮  ← Entire window is a single sheet of clear glass (Glass.clear)
+│ 영어  좋은 아침입니다. 오늘 와 주셔서 감사합니다.  가 가 ⧉ [■ 통역 정지] │     Desktop shows through the full panel
+│ I uploaded a new Cubernetis cluster yesterday.   (current caption, white) │  ← Directly below header row (top-aligned)
 │ 한국어  어제 쿠버네티스 클러스터를 새로 올렸어요.                      │
-╰───────────────────────────────────────────────────────────────╯  처음 820×160, 최소 460×120, 마지막 자리·크기 기억
+╰───────────────────────────────────────────────────────────────╯  Initial 820×160, min 460×120, remembers last position & size
 ```
-- **창 전체가 맑은 Liquid Glass 한 장**(`Glass.clear`, `CaptionGlassSheet`)입니다. 창은 투명(`.windowStyle(.plain)`)하고, 판이 창 끝까지 덮어 바탕 화면이 판 전체로 비칩니다. 이전의 불투명한 읽는 면([before-clear-overlay](ui/before-clear-overlay.png))은 없앴습니다.
-- 맑은 유리는 Apple 지침대로 **어두운 흐림 층**(기본 20%, 배경 투명도 80%. 이전 기본 70%. 범위 30–95%, 직접 고른 값은 그대로)을 깔고 그 위 내용을 밝게 씁니다. 맑은 유리는 밝은/어두운 모양에 따라 바뀌지 않으므로 자막 창도 두 모양에서 같습니다([overlay-clear-dark](ui/overlay-clear-dark.png)).
-- 글자와 기호는 모두 **불투명한 색**(`CaptionInk.clearGlass`)입니다: 번역·상태 흰색, 원문·이전 자막·인식 중 번역 90% 흰색, 교정 단어·"교정 N건"·"인식 중…" 밝은 파랑, 실패 밝은 빨강. 시스템 라벨색(85% 투명)은 뒤 화면 색이 글자에 섞여 쓰지 않았습니다.
-- 글자 둘레에 **얇은 어두운 테**(검정 그림자 두 겹, 반경 1.2·2.5pt, `captionHalo`)를 둡니다. 손쉬운 사용 › 자막의 "가장자리" 스타일과 같은 방식으로, 흰 문서·사진처럼 밝고 복잡한 바탕에서도 획이 바탕과 섞이지 않습니다.
-- **머리 줄 하나**: 왼쪽에 이전 번역 한 줄(§3.3.1), 같은 줄 오른쪽에 글자 작게/크게 · 메인 창 · 시작/정지. 이전의 상태 문구("● 통역 중 · 자동 감지 · 로컬 + Gemini 교정")는 화면에서 뺐습니다. 통역 중인지는 시작/정지 알약(빨간 "통역 정지")으로 보이고, 상태·방향·범위 문장은 VoiceOver 가 시작/정지 버튼의 값으로 읽습니다(메인 창·메뉴 막대 창의 범위 문장은 그대로). 이전 번역이 없으면 머리 줄은 조작만 있고, 빈 자리 줄을 따로 두지 않습니다. 조작은 따로 유리 알약을 두지 않고 같은 판 위에 바로 놓습니다(유리 위에 유리를 겹치지 않음). 시작/정지는 이 창이 보통 비활성 창이라 시스템 강조 버튼이면 색이 빠지므로 같은 모양의 **채운 알약**(시스템 강조색/빨강을 18% 어둡게)을 그대로 씁니다.
-- **대비 높이기**(`colorSchemeContrast == .increased`): 흐림 층 최소 62%, 보조색 94% 흰색, 판 둘레 1pt 테두리([overlay-clear-contrast](ui/overlay-clear-contrast.png)). **투명도 줄이기**: 유리·흐림 층·글자 테 없이 불투명한 텍스트 바탕, 시스템 글자색, 얇은 테두리([overlay-glass-reduced](ui/overlay-glass-reduced.png)) — 이전 읽는 면과 같은 색입니다.
-- 머리 줄 바로 아래 지금 자막(번역 크게, 원문 작게). 짧은 자막도 **위에 붙입니다**: 전에는 따라가기 스크롤이 짧은 내용을 아래에 붙여(`FollowingScrollView(shortContentAtBottom: true)`, `defaultScrollAnchor(.bottom, for: .alignment)`) 창을 키울수록 이전 번역 줄과 지금 번역 사이가 벌어졌습니다. 이제 메인 창처럼 위에서부터 채우고, 넘치면 따라가기 스크롤로 맨 아래를 보여 줍니다. 스크롤한 자막은 읽는 영역 안에서 잘려 머리 줄 아래로 넘어가지 않습니다([overlay-previous-large](ui/overlay-previous-large.png)). 교정 팝오버([interact-overlay-correction](ui/interact-overlay-correction.png)), 창 레벨 `.floating`, 배경·글자 끌기, 가장자리 크기 조절, 단축키는 그대로입니다. 처음 크기는 820×260 → **820×160**(지금 번역 두 줄 + 원문), 최소는 460×180 → **460×120**(머리 줄 + 지금 번역 한 줄 + 원문, `OverlayFrameTests` 가 실제 자막 줄 높이로 확인). 처음 위치는 보이는 영역 아래 가운데에서 40pt 위입니다(이전 문서의 "화면 위 가운데"는 틀렸음: 실측 결과 SwiftUI 배치 좌표는 왼쪽 위 원점이라 같은 식이 아래쪽에 놓였음).
+*(UI labels shown above: `영어` = English, `좋은 아침입니다. 오늘 와 주셔서 감사합니다.` = "Good morning. Thanks for coming in today.", `가 가` = smaller/larger text, `■ 통역 정지` = Stop Interpreting, `한국어` = Korean, `어제 쿠버네티스 클러스터를 새로 올렸어요.` = "I set up a new Kubernetes cluster yesterday.")*
 
-#### 3.3.1 이전 번역 한 줄
-말이 빠르면 화자가 말을 마치자마자 자막이 다음 차례로 바뀌어 앞 번역을 놓쳤습니다. 이전 구성(최근 자막 2개를 같은 큰 글자로)에서는 앞 자막이 남아 있었지만, 기본 창(820×260)에서도 지금 자막이 두 줄을 넘거나 원문이 붙으면 따라가기 스크롤에 밀려 위로 사라졌습니다([before-previous-line-overlay](ui/before-previous-line-overlay.png)).
+- **Entire window is a single sheet of clear Liquid Glass** (`Glass.clear`, `CaptionGlassSheet`). The window is transparent (`.windowStyle(.plain)`), and the glass sheet fills edge to edge so the desktop shows through the whole surface. The previous opaque reading surface (`5e18414`) was removed.
+- Following Apple's guidance for clear glass, a **dark dimming scrim** sits underneath (default 20%, i.e., 80% background transparency; previously 70% default; range 30–95%, user-chosen values preserved) with light content on top. Because clear glass does not change between Light and Dark appearance, the caption window looks the same in both.
+- All text and glyphs use **opaque colors** (`CaptionInk.clearGlass`): pure white for translation and status; 90% white for source, prior captions, and in-progress translations; bright blue for corrected words, `"교정 N건"` ("N corrections"), and `"인식 중…"` ("Recognizing…"); bright red for failures. System label color (85% opacity) was avoided because background colors bleed into the glyphs.
+- Text has a **thin dark halo** (two-layer black shadow, radii 1.2pt and 2.5pt, `captionHalo`). Like the "Outline" style in Accessibility › Captions, strokes stay legible over bright, busy backgrounds such as white documents and photos.
+- **Single header row**: previous translation line on the left (§3.3.1), with text smaller/larger, Main Window, and Start/Stop on the right of the same row. The previous status string (`"● 통역 중 · 자동 감지 · 로컬 + Gemini 교정"`, "● Interpreting · Auto Detect · Local + Gemini Correction") was removed from the visual layout. Active interpretation is shown by the Start/Stop pill (red `"통역 정지"`, "Stop Interpreting"), while status, direction, and scope are read by VoiceOver as the Start/Stop button's value (scope sentences remain visible in the main window and menu bar popover). When there is no previous translation, the header row shows only controls without reserving an empty line. Controls sit directly on the glass sheet without extra glass pills (avoiding glass-on-glass). Because this window is normally inactive—which would desaturate a system prominent button—Start/Stop keeps a matching **filled pill** (system accent / system red darkened by 18%).
+- **Increase Contrast** (`colorSchemeContrast == .increased`): dimming scrim at least 62%, secondary text 94% white, 1pt border around the sheet. **Reduce Transparency**: drops glass, scrim, and text halo in favor of an opaque text background, system label colors, and a thin border—matching the earlier reading surface.
+- Current caption sits immediately below the header row (large translation, small source). Short captions are **top-aligned**: previously, follow-scroll anchored short content to the bottom (`FollowingScrollView(shortContentAtBottom: true)`, `defaultScrollAnchor(.bottom, for: .alignment)`), widening the gap between the previous translation line and the current translation as the window grew taller. It now fills from the top like the main window and follows the bottom once content overflows. Scrolled captions clip inside the reading area without bleeding under the header row. Correction popovers, `.floating` window level, drag-by-background/text, edge resizing, and shortcuts are unchanged. Initial size changed from 820×260 → **820×160** (two lines of current translation + source), minimum from 460×180 → **460×120** (header row + one line of current translation + source, verified against actual caption line heights by `OverlayFrameTests`). Initial placement is centered horizontally, 40pt above the bottom of the visible screen area (the earlier doc's "top center of screen" was wrong: measurement showed SwiftUI placement coordinates use a top-left origin, so the same formula placed it at the bottom).
+
+#### 3.3.1 Single-Line Previous Translation
+During fast speech, as soon as the speaker finished, the caption switched to the next turn and the previous translation disappeared. In the prior layout (showing the 2 most recent captions in the same large font, `913a57f`), the earlier caption remained in the list, but even at the default size (820×260), follow-scroll pushed it out of view whenever the current caption wrapped past two lines or included source text.
 ```
-│ 한국어  I set up a new Kubernetes clu…   가 가 ⧉ [■ 통역 정지] │  ← 이전 번역: 16pt×배율, 보조색, 한 줄, 조작과 같은 줄, 스크롤 밖
-│ 번역 중…                                          ← 지금 자막: 30pt×배율
+│ 한국어  I set up a new Kubernetes clu…   가 가 ⧉ [■ 통역 정지] │  ← Previous translation: 16pt×scale, secondary, 1 line, same row as controls, outside scroll
+│ 번역 중…                                          ← Current caption: 30pt×scale
 │ 한국어  대략 두 시간 정도 걸렸는데, 데이터 확인까지 하면 세 시간이에요.  인식 중…
 ```
-- **무엇을 남기나** (`OverlayCaptions.select`, MajuCore): 지금 자막(목록의 마지막) **바로 앞 자막 하나**만 봅니다. 그 자막이 **최종 원문이고 그 원문 버전의 번역이 끝났으면**(`Caption.hasFinishedTranslation`) 작은 줄에 남깁니다. 인식 중인 줄, "번역 중…", 실패 문구, 교정 뒤 재번역을 기다리는 줄이면 작은 줄을 비우고 그 자막을 지금 자막 위에 크게(보조색, 번역만) 둡니다. 같은 자막을 두 곳에 쓰지 않습니다. 교정 확인 중인 줄은 이미 끝난 번역이 있어 남깁니다.
-- **더 앞 차례로 건너뛰지 않음** (`bb207e7` 규칙을 고침): 처음 규칙은 "앞선 자막 중 번역이 끝난 가장 최근 자막"을 끝없이 거슬러 찾았습니다. 그래서 뒤 차례들의 번역이 실패·대기 중이거나 Live 최종 전이면 몇 차례 전의 진짜 "감사합니다."가 새 자막이 계속 나오는 동안 작은 줄에 머물렀고(사용자 보고), 오래된 차례의 번역이 늦게 끝나면 그 차례가 작은 줄에 다시 나타났습니다. 이제 작은 줄은 바로 앞 차례가 끝날 때까지 비어 있고, 오래된 차례의 늦은 결과(번역·교정·Live 재전송)는 작은 줄을 바꾸지 않습니다. 고치기 전 [before-late-turns-overlay](ui/before-late-turns-overlay.png) → 고친 뒤 [overlay-late-turns](ui/overlay-late-turns.png) (같은 표본 `--demo-late-turns`).
-- **차례는 자막 ID 로 셉니다.** 같은 발화의 중간 결과, 번역 갱신, 최종, 교정 적용, Live 의 늦은 재전송은 같은 ID 라 새 차례가 아닙니다. 지금 자막이 인식 중이거나 번역을 기다려도 이전 번역 줄은 그대로입니다. 남긴 자막이 교정되면 같은 줄에서 교정 뒤 번역으로 바뀝니다.
-- **실제 발화 흐름을 따라 고른 규칙**:
-  - 로컬(LocalKit): 한 번에 발화 하나만 열립니다. 앞 발화의 최종이 나온 뒤에야 다음 발화의 중간 결과가 나오고(창 디코드가 끝날 때까지 중간 결과를 건너뜀), 번역은 그 뒤 Apple 번역으로 따로 끝납니다. 그래서 다음 차례가 시작될 때 앞 차례는 "최종 + 번역 대기"일 수 있고, 이때는 그 차례를 크게 두었다가 번역이 끝나면 작은 줄로 올립니다.
-  - Live(GeminiBridge `TurnLedger`): 앞 차례의 번역이 들어오는 동안(또는 번역 완료 뒤 0.7초 최종 대기 동안) 다음 사람의 말이 새 줄로 열립니다. 새 줄의 번역은 앞 차례 응답이 끝난 뒤에야 옵니다. 그래서 끝나지 않은 앞 차례는 지금 자막 위에 크게(보조색, 번역만, 이전 구성과 같은 모양) 남겨 들어오는 번역을 계속 읽을 수 있게 하고, 최종이 되면 이전 번역 줄로 올립니다. 크게 보이는 자막은 최대 2개입니다.
-  - 그 결과 이전 번역 줄은 늘 지금 자막의 바로 앞 차례이거나 비어 있습니다. 번역이 늦게 끝난 더 오래된 자막으로 되돌아가지 않습니다. 예외는 최종이 아닌 지금 자막이 철회(빈 최종, 잡음)된 경우로, 그 앞 자막이 다시 지금 자막이 되고 이전 번역 줄도 그 바로 앞 차례로 바뀝니다.
-- **크기와 색**: 16pt × 자막 창 배율(최소 13pt, 지금 번역의 0.6배 이하), 말한 쪽은 그 0.82배 semibold. 글자색은 원문과 같은 보조색(맑은 유리 90% 흰색 + 글자 테, 대비 높이기 94%, 투명도 줄이기 시스템 보조 글자)이라 §3.7 의 "원문" 대비가 그대로 적용됩니다.
-- **한 줄**: 넘치면 끝을 줄임표로 줄이고 줄바꿈하지 않습니다(최소 폭 460pt, 배율 2.0 에서도 한 줄. `OverlayPreviousLineTests`). 이 줄은 스크롤 영역 밖에 있어 지금 자막이 줄바꿈되거나 스크롤되어도 가려지지 않습니다.
-- **접근성**: 정적 텍스트 하나로 "이전 번역, 한국어 → 영어, (전체 번역), 사전 교정 N건"을 읽습니다(잘린 부분 포함). 머리 줄의 조작 앞, 지금 자막 앞 순서입니다. 마우스를 올리면 전체 번역이 도움말로 뜨고, 오른쪽 클릭으로 번역을 복사합니다.
-- **저장하지 않음**: 메모리의 자막 목록에서 그때그때 계산하고 따로 상태를 두지 않습니다. 자막 지우기(⇧⌘⌫)나 표본 지우기 뒤에는 남은 자막에서 다시 고르므로, 모두 지우면 이전 번역 줄도 사라집니다.
-- 메인 창과 메뉴 막대 창은 바꾸지 않았습니다(메인 창은 모든 자막이 목록으로 남음).
+*(Korean text above: `번역 중…` = "Translating…", `대략 두 시간 정도 걸렸는데, 데이터 확인까지 하면 세 시간이에요. 인식 중…` = "It took about two hours, or three hours including data verification. Recognizing…".)*
 
-#### 3.3.2 위치·크기 기억
-- **저장**: 자막 창을 옮기거나 크기를 바꾸면(`NSWindow` 이동·크기 변경 알림, 크기 조절 중에는 끝날 때 한 번) 창 테두리 숫자 넷만 `overlayFrame`(AppKit 화면 좌표, "x y 너비 높이")에 저장합니다. 창이 보이는 동안만 저장해 창을 만들며 거치는 중간 테두리는 남기지 않습니다(`OverlayFrameRecorder`, 누름을 받지 않는 배경 NSView). 다른 창 상태(레벨·초점·최소화)는 저장하지 않습니다.
-- **복원**: 창을 열 때 SwiftUI `defaultWindowPlacement`가 저장값을 지금 화면에 맞춰 씁니다. ⇧⌘K·툴바·메뉴·단축키로 시작(`CaptionWindow.reveal`)이 모두 같은 `openWindow` 경로라, 닫았다 열기와 종료 뒤 다시 실행 모두 같습니다. 창 복원(`restorationBehavior(.disabled)`)은 그대로 꺼 두어 앱을 시작할 때 저절로 열지 않습니다. 이미 떠 있으면 단축키로 시작해도 위치·크기를 건드리지 않고, 자막이 바뀌어도 창 크기는 바뀌지 않습니다(`.contentMinSize` 의 최소 크기는 자막과 상관없이 고정).
-- **화면 바뀜**: 저장값과 가장 많이 겹치는 화면의 보이는 영역(메뉴 막대·Dock 제외) 안으로 옮기고, 그보다 크면 그 영역 크기로 줄입니다. 왼쪽·아래 외부 화면의 음수 좌표는 그 화면이 있으면 그대로 씁니다. 어느 화면과도 겹치지 않으면(외부 화면 분리) 크기만 살려 기본 화면 아래 가운데에 엽니다. 숫자 넷이 아니거나 무한·NaN, 크기 1pt 미만, 10만 pt 넘는 값은 버리고 처음 배치를 씁니다.
-- **격리**: 데모는 메모리에만 저장합니다. `--demo-remember-frame` 이면 검사 도메인 `app.maju.Maju.uidemo.frame`에만 써서 별도 프로세스 사이(종료 → 다시 실행)를 검사합니다. 테스트는 메모리 저장소를 씁니다.
+- **What is kept** (`OverlayCaptions.select`, `MajuCore`): inspects **only the single caption immediately preceding** the current caption (the last item in the list). If that caption has a **final source and a completed translation for that source version** (`Caption.hasFinishedTranslation`), it is placed in the compact top line. If it is still recognizing, `"번역 중…"` ("Translating…"), failed, or awaiting re-translation after correction, the compact line stays empty and that caption stays large (secondary color, translation only) above the current caption. The same caption is never shown in both places. A caption undergoing correction checking already has a finished translation, so it is kept.
+- **No skipping to older turns** (fixes the `bb207e7` rule): the original rule scanned backward indefinitely for "the most recent prior caption with a finished translation." As a result, when subsequent turns had failed, pending, or unfinalized Live translations, a genuine `"감사합니다."` ("Thank you.") from several turns earlier lingered in the compact line while new captions kept arriving (user-reported), and an old turn finishing late would reappear in the compact line. Now the compact line stays empty until the immediately preceding turn finishes, and late arrivals from older turns (translations, corrections, Live redeliveries) never alter the compact line (verified before and after with `--demo-late-turns`).
+- **Turns are counted by caption ID.** Interims, translation updates, finalization, applied corrections, and late Live redeliveries share the same ID and do not start a new turn. While the current caption is recognizing or awaiting translation, the previous translation line stays put. If the retained caption is corrected, its translation updates in place on that same line.
+- **Rule matched to real speech pipelines**:
+  - Local (`LocalKit`): only one utterance is open at a time. The next utterance's interim does not arrive until the prior utterance's final emits (partials are skipped while a window decode finishes), while translation completes separately via Apple Translation afterward. Thus when the next turn starts, the preceding turn can be "final + awaiting translation"; it stays large until translation completes, then moves up to the compact line.
+  - Live (`GeminiBridge` `TurnLedger`): the next speaker's utterance can open as a new row while the prior turn's translation is still streaming (or during the 0.7 s finalization grace period after translation completes), and the new row's translation only arrives after the prior response finishes. Keeping the unfinished prior turn large above the current caption (secondary color, translation only, matching the previous layout) lets the reader finish reading the incoming translation, then promotes it to the previous translation line once final. At most 2 captions are shown large.
+  - Consequently, the previous translation line is always either the immediately preceding turn or empty. It never reverts to an older caption whose translation arrived late. The only exception is when an unfinalized current caption is retracted (empty final / noise), in which case the preceding caption becomes current again and the previous translation line shifts to the turn immediately before it.
+- **Size and color**: 16pt × caption-window scale (min 13pt, ≤ 0.6× current translation), spoken-side label at 0.82× semibold. Color matches the source text's secondary ink (90% white + halo on clear glass, 94% in Increase Contrast, system secondary label in Reduce Transparency), so §3.7's "source" contrast figures apply identically.
+- **Single line**: truncates with an ellipsis on overflow and never wraps (stays one line even at 460pt minimum width and 2.0 scale; `OverlayPreviousLineTests`). Because it sits outside the scroll area, wrapping or scrolling the current caption never obscures it.
+- **Accessibility**: exposed as a single static text element reading `"이전 번역, 한국어 → 영어, (전체 번역), 사전 교정 N건"` ("Previous translation, Korean → English, (full translation), N dictionary corrections"), including any truncated portion. Ordered before the header controls and before the current caption. Hovering shows the full translation in a tooltip; right-clicking copies the translation.
+- **Not persisted**: computed on the fly from the in-memory caption list with no separate state. After Clear Captions (⇧⌘⌫) or Clear Samples, it recomputes from remaining captions, disappearing when all captions are cleared.
+- Main window and menu bar popover were not changed (the main window retains the full scrollable list of captions).
 
-### 3.4 메뉴 막대 창
-macOS 27 설정 키트와 같은 줄 모양: 시작/정지(전체 폭) → (전역 단축키가 등록되었거나 등록하지 못했을 때만) "다른 앱에서도 ⌃⇧↩" 한 줄과 **바꾸기…** 링크 → 방향 세그먼트 → 묶인 줄(처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 1개 → 메뉴 항목처럼 보이는 동작(메인 창 열기, 자막 창 보기/닫기 ⇧⌘K, 설정… ⌘,, 마주 종료 ⌘Q). 마우스를 올리면 강조되고 키보드 초점을 받습니다.
+#### 3.3.2 Remembering Position and Size
+- **Saving**: whenever the caption window moves or resizes (`NSWindow` move/resize notifications; once at the end of a live resize), only the four frame numbers are saved to `overlayFrame` (AppKit screen coordinates, `"x y width height"`). Recording runs only while the window is visible so intermediate setup frames during window creation are never saved (`OverlayFrameRecorder`, a non-hit-testing background `NSView`). Other window state (level, focus, miniaturization) is not saved.
+- **Restoring**: when the window opens, SwiftUI `defaultWindowPlacement` fits the saved frame onto the current displays. Because ⇧⌘K, the toolbar, the menu, and shortcut-triggered starts (`CaptionWindow.reveal`) all go through the same `openWindow` path, close→reopen and quit→relaunch behave identically. Window restoration (`restorationBehavior(.disabled)`) stays off so the window never auto-opens at launch. If already open, starting via shortcut leaves position and size untouched, and caption updates never resize the window (`.contentMinSize` is fixed independent of caption content).
+- **Display changes**: clamps the saved frame into the visible area (excluding menu bar and Dock) of the screen with the largest overlap, shrinking to fit if larger than that screen. Negative coordinates on external displays to the left or below are preserved while that display is connected. If no display intersects (external display disconnected), the saved size is preserved and the window opens bottom-centered on the primary screen. Malformed values (not four numbers, infinite/NaN, size < 1pt, or > 100,000pt) are discarded in favor of initial placement.
+- **Isolation**: the demo stores frames in memory only. With `--demo-remember-frame`, it writes solely to the test domain `app.maju.Maju.uidemo.frame` to test cross-process persistence (quit → relaunch). Unit tests use an in-memory store.
 
-### 3.5 설정
-- 모든 탭이 `Form(.grouped)`: 이름 왼쪽, 값·컨트롤 오른쪽(키트의 Popup, Toggle, Info Button, Radio 줄). 색 상자, 타일, 번호를 없앴습니다.
-- 일반: 통역(방향 세그먼트, 처리 엔진 팝업, Gemini 교정 스위치, 네트워크 범위 줄 + ⓘ), 입력(마이크 팝업, 입력 경로), 자막 글자 크기(눈금 슬라이더, 기본).
-- 개인정보: 네 범위를 같은 줄 모양으로 나열하고 현재 범위에 체크. 범위마다 실제로 전송되는 것을 한 줄씩.
-- 단축키: 다른 앱에서도 시작/정지 스위치, 단축키 칸(누르면 기록, 테두리 단추에 지금 조합), 취소(기록 중에만), 기본값, 상태 줄(기호만 상태 색, 글자는 본문색이라 4.5:1 유지), 마지막 결과 한 줄, 규칙·겹침 안내, 마주 안 ⌘↩. 묶인 Form 의 스위치가 이름 없는 `AXCheckBox` 로 나와(실측) VoiceOver 이름을 직접 붙였습니다.
-- 탭 기호: 일반 `gearshape`, 단축키 `keyboard`, 로컬 모델 `cpu`, 언어 팩 `character.bubble`, Gemini `key`, 이름 사전 `character.book.closed`, 개인정보 `hand.raised`. 데모 안내는 데모일 때만 맨 위 한 줄입니다.
+### 3.4 Menu Bar Popover
+Uses the same row grammar as the macOS 27 Settings kit: Start/Stop (full width) → (only when the global shortcut is registered or failed to register) one line `"다른 앱에서도 ⌃⇧↩"` ("From other apps too: ⌃⇧↩") with a **Change…** (`바꾸기…`) link → Direction segmented control → grouped rows (Processing Engine, Gemini Correction, Microphone) → one-sentence privacy statement → 1 most recent caption → menu-style actions (Open Main Window [`메인 창 열기`], Show/Close Caption Window [`자막 창 보기/닫기`] ⇧⌘K, Settings… [`설정…`] ⌘,, Quit Maju [`마주 종료`] ⌘Q). Actions highlight on hover and accept keyboard focus.
 
-### 3.6 Liquid Glass 적용 범위
-| 면 | 유리 | 근거 |
+### 3.5 Settings
+- Every tab uses `Form(.grouped)`: label on the left, value/control on the right (kit Popup, Toggle, Info Button, and Radio rows). Removed colored boxes, tiles, and numbers.
+- General (`일반`): Interpreting (`통역`: Direction segmented control, Processing Engine pop-up, Gemini Correction switch, Network Scope row + ⓘ), Input (`입력`: Microphone pop-up, input route), Caption Text Size (`자막 글자 크기`: stepped slider, Default).
+- Privacy (`개인정보`): lists all four scopes in uniform rows with a checkmark on the active scope, plus one line per scope stating what is actually transmitted.
+- Shortcuts (`단축키`): "Start/Stop from other apps too" switch, shortcut field (click to record; bordered button displaying current combo), Cancel (while recording only), Default, status line (only the icon is status-colored; text uses body color to preserve 4.5:1), last-result line, rules/conflict note, and in-app ⌘↩ note. Because toggles in a grouped `Form` surfaced as unlabeled `AXCheckBox` elements (observed), explicit VoiceOver labels were attached.
+- Tab icons: General `gearshape`, Shortcuts `keyboard`, Local Models `cpu`, Language Packs `character.bubble`, Gemini `key`, Name Dictionary `character.book.closed`, Privacy `hand.raised`. The demo notice appears as a single top line only in demo mode.
+
+### 3.6 Liquid Glass Coverage
+| Surface | Glass | Rationale |
 |---|---|---|
-| 메인 창 툴바 항목 | 시스템이 그림(NSToolbar) | 직접 그린 바탕을 모두 없애고 표준 툴바로 |
-| 메인 창 시작/정지 | `.glassProminent` + 의미 색 | 주된 동작 하나만 강조 |
-| 안내 줄, 최신 자막으로 | `.glassEffect` / `.glass` | 스크롤되는 자막 위에 떠 있는 요소 |
-| 자막 창 전체(머리 줄 + 읽는 면) | **맑은 유리**(`Glass.clear`) 한 장 + 검정 흐림 층, 조작은 판 위에 바로 | 바탕 화면 위에 떠 있는 창. 사용자가 뒤가 보이길 원함 |
-| 메뉴, 팝오버 | 시스템 | — |
-| 메인 창 번역을 읽는 면 | **없음**(불투명 텍스트 바탕) | 읽기 대비 유지 |
+| Main window toolbar items | System-drawn (`NSToolbar`) | Removed all custom-drawn chrome in favor of the standard toolbar |
+| Main window Start/Stop | `.glassProminent` + semantic tint | Emphasize the single primary action |
+| Notice rows, Jump to Latest | `.glassEffect` / `.glass` | Elements floating over scrollable captions |
+| Entire caption window (header row + reading surface) | Single sheet of **clear glass** (`Glass.clear`) + black dimming scrim; controls directly on sheet | Floating window over the desktop where users want to see behind it |
+| Menus, popovers | System | — |
+| Main window translation reading surface | **None** (opaque text background) | Preserve reading contrast |
 
-"투명도 줄이기"(`accessibilityReduceTransparency`)이면 직접 쓴 유리 면은 불투명한 창 바탕과 얇은 테두리로(`GlassSurface`), 자막 창은 불투명한 텍스트 바탕과 시스템 글자색으로(`CaptionGlassSheet`) 바뀝니다. 시스템 툴바·메뉴는 시스템이 처리합니다.
+When Reduce Transparency (`accessibilityReduceTransparency`) is enabled, custom glass surfaces switch to an opaque window background with a thin border (`GlassSurface`), and the caption window switches to an opaque text background with system label colors (`CaptionGlassSheet`). System toolbars and menus are handled by the OS.
 
-### 3.7 색과 대비
-시스템 색을 실제 모양에서 풀어 WCAG 2 상대 휘도로 계산했습니다(`NSAppearance.performAsCurrentDrawingAppearance`). 바탕은 텍스트 바탕(밝은 #FFFFFF, 어두운 #1E1E1E).
+### 3.7 Color and Contrast
+System colors were resolved in each actual appearance and evaluated with WCAG 2 relative luminance (`NSAppearance.performAsCurrentDrawingAppearance`). Background is text background (Light `#FFFFFF`, Dark `#1E1E1E`).
 
-| 쌍 | 밝은 | 어두운 | 대비 높이기 (밝은 / 어두운) |
+| Pair | Light | Dark | Increase Contrast (Light / Dark) |
 |---|---|---|---|
-| 번역(라벨색) | 14.9:1 | 12.2:1 | 14.9 / 12.2 |
-| 원문·말한 쪽·상태(보조 글자, 라벨색 62%) | 6.2:1 | 7.1:1 | 13.6 / 11.5 (82%) |
-| 참고: 시스템 `secondaryLabelColor` 를 그대로 쓰면 | 3.9:1 | 5.9:1 | — |
-| 교정 단어·교정 N건·인식 중…(시스템 링크색) | 5.3:1 | 5.9:1 | 5.3 / 5.9 |
-| 참고: 시스템 강조 파랑을 글자에 쓰면 | 4.0:1 | 4.2:1 | — |
-| 자막 창 시작/정지 흰 글자(강조색 / 빨강, 18% 어둡게) | 5.6 / 5.1:1 | 5.6 / 4.9:1 | — |
+| Translation (label color) | 14.9:1 | 12.2:1 | 14.9 / 12.2 |
+| Source, spoken side, status (secondary text, 62% label) | 6.2:1 | 7.1:1 | 13.6 / 11.5 (82%) |
+| Reference: raw system `secondaryLabelColor` | 3.9:1 | 5.9:1 | — |
+| Corrected words, "N corrections", "Recognizing…" (system link color) | 5.3:1 | 5.9:1 | 5.3 / 5.9 |
+| Reference: system accent blue used as text | 4.0:1 | 4.2:1 | — |
+| Caption window Start/Stop white text (accent / red, 18% darkened) | 5.6 / 5.1:1 | 5.6 / 4.9:1 | — |
 
-번역 실패 문구는 빨강(밝은 3.6:1)이지만 번역 크기(22pt 이상)라 큰 글자 기준 3:1 을 넘습니다. 언어는 색이 아니라 "영어"/"한국어" 글자와 자리로 구분합니다.
-글꼴은 시스템 글꼴(영문 SF Pro, 한글 시스템 대체)이며 내려받거나 번들에 넣지 않습니다.
+Translation failure text is red (3.6:1 in Light) but rendered at translation size (≥ 22pt), exceeding the 3:1 large-text threshold. Languages are distinguished by `"영어"` / `"한국어"` ("English" / "Korean") labels and layout position rather than color.
+Fonts are system fonts (SF Pro for Latin, system fallback for Hangul), with nothing downloaded or bundled.
 
-**자막 창 맑은 유리의 이전 고정값 측정.** 아래 표는 배경 밝기를 조절할 수 있기 전의 결과입니다. 바탕이 비치므로 가장 나쁜 경우인 **순백 바탕** 위에서 실제 화면을 찍어 픽셀로 쟀습니다(데모 배경의 흰 문서 칸을 순백으로 바꾼 임시 빌드, 저장소에는 넣지 않음. 1배율 화면). "테 없이"는 글자 대 판 바탕, "테 포함"은 글자 대 글자 바로 둘레(1–2px)의 중앙값입니다.
+**Earlier fixed-opacity measurements for the clear-glass caption window.** The table below predates user-adjustable background transparency. Because the desktop shows through, pixels were measured from actual captures over the worst case—a **pure white background** (temporary build replacing the demo backdrop's white document card with pure white, not committed; 1× scale display). "Without halo" compares glyph vs. panel background; "with halo" compares glyph vs. the median of the immediate 1–2px surround.
 
-| 글자 (순백 바탕 위) | 이전 고정 흐림 층 48% (판 바탕 휘도 0.18) | 대비 높이기: 62% (휘도 0.10) |
+| Text (over pure white background) | Previous fixed 48% scrim (panel luminance 0.18) | Increase Contrast: 62% (luminance 0.10) |
 |---|---|---|
-| 번역·상태(흰색) | 테 없이 4.6:1, 테 포함 6.6:1 | 테 없이 7.2:1 |
-| 원문·이전 자막·이전 번역 줄(90% / 94% 흰색) | 테 없이 3.4–3.6:1, 테 포함 5.5–7.5:1 | 테 없이 5.5–6.1:1 |
-| 인식 중…·교정(밝은 파랑) | 테 포함 5.6:1 | 테 없이 7.0:1 |
+| Translation & status (white) | 4.6:1 without halo, 6.6:1 with halo | 7.2:1 without halo |
+| Source, prior captions, previous translation line (90% / 94% white) | 3.4–3.6:1 without halo, 5.5–7.5:1 with halo | 5.5–6.1:1 without halo |
+| Recognizing… & corrections (bright blue) | 5.6:1 with halo | 7.0:1 without halo |
 
-어두운 바탕·색 그라데이션 위에서는 판 바탕이 더 어두워 대비가 더 높습니다(데모 배경의 색 칸 휘도 0.04–0.14, 검은 칸 0.03). 순백 배경에서 맑은 유리와 검정 48% 층을 함께 적용한 번역문은 4.6:1이었고, 작은 원문은 글자 테를 포함해 5.5:1 이상이었습니다. 대비 높이기에서는 원문과 번역문 모두 테를 제외하고도 5.5:1 이상이었습니다. 실패 문구(밝은 빨강)는 번역 크기(21pt 이상)라 큰 글자 기준이고 경고 기호가 함께 붙습니다. 현재는 `ClearGlassTests`에서 투명도 범위 전체의 흐림 강도와 대비 높이기의 최소 대비를 검사합니다.
+Over dark or colored-gradient backgrounds, the panel background is darker and contrast is higher (demo backdrop colored tile luminance 0.04–0.14, black tile 0.03). On pure white, clear glass with the 48% black scrim yielded 4.6:1 for translations and ≥ 5.5:1 with halo for smaller source text. Under Increase Contrast, both source and translation exceeded 5.5:1 even without the halo. Failure text (bright red) is rendered at translation size (≥ 21pt, large-text threshold) and paired with a warning glyph. `ClearGlassTests` now verifies scrim strength across the full transparency range and minimum contrast under Increase Contrast.
 
-### 3.8 그대로 둔 것
-- 번들 식별자 `app.maju.Maju`, 모델 경로, Keychain 항목, 설정 키(`mode`, `decision`, `direction`, `localModel`, `deviceUID`, `dictionary`, `overlayScale`, `captionScale`, `overlayTransparency`). 새 키는 자막 창 위치·크기 `overlayFrame` 하나입니다.
-- 네 독립 선택(방향, 처리 엔진, 교정, 마이크), 범위 축소 펜싱, 키 저장 방식(Return 으로 저장하지 않음)
-- 모든 단축키: ⌘↩, ⌘1/2/3, ⇧⌘K, ⇧⌘⌫, ⌘+/⌘−/⌘0, ⌥⌘+/⌥⌘−, ⌘↓
-- 최소 배포 대상 macOS 26.0
+### 3.8 Preserved Unchanged
+- Bundle identifier `app.maju.Maju`, model path, Keychain entries, and preference keys (`mode`, `decision`, `direction`, `localModel`, `deviceUID`, `dictionary`, `overlayScale`, `captionScale`, `overlayTransparency`). Only one new key was added: `overlayFrame` for caption window position/size.
+- Four independent controls (direction, processing engine, correction, microphone), scope-reduction fencing, and API key saving behavior (Return does not save).
+- All shortcuts: ⌘↩, ⌘1/2/3, ⇧⌘K, ⇧⌘⌫, ⌘+/⌘−/⌘0, ⌥⌘+/⌥⌘−, ⌘↓.
+- Minimum deployment target: macOS 26.0.
 
-## 4. 레퍼런스
-macOS 앱이라 Apple 자료를 기준으로 삼았고, Mobbin 화면은 정보 배치만 참고했습니다. 제3자 이미지는 저장소에 넣지 않았습니다.
+## 4. References
+Because this is a native macOS app, Apple documentation served as the primary standard, while Mobbin screens were consulted only for information layout. No third-party images are committed to the repository.
 
-| 자료 | 반영한 것 |
+| Reference | What Was Adopted |
 |---|---|
-| [Apple Design Resources – macOS](https://developer.apple.com/design/resources/#macos-apps), [macOS 27 UI Kit (Figma)](https://www.figma.com/community/file/1651309434229735362/macos-27) | 조정자가 확인한 키트 미리보기 이미지: 그룹 폼 줄(이름 왼쪽, 값·팝업·스위치·ⓘ 오른쪽) → 설정과 메뉴 막대 창의 줄 모양 |
-| [HIG – Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars) | 주된 동작과 자주 쓰는 컨트롤을 창 툴바에, 아이콘은 SF Symbols, 강조색은 의미가 있을 때만 |
-| [HIG – Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos) | 메뉴 막대 명령·키보드로 모든 기능에 닿기, 설정은 별도 창 |
-| [Adopting Liquid Glass](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass) | 직접 그린 바탕 제거, 표준 컨트롤 먼저, 떠 있는 요소에만 `glassEffect`, 가까운 유리는 한 컨테이너, 투명도 줄이기 대응 |
-| [Mobbin: Translate (iOS)](https://mobbin.com/screens/307c9266-a99c-4f26-9e6d-13096999092b) | 원문과 번역을 한 대화 단위로 묶음 → 자막 한 줄 = 번역 + 원문 한 덩어리. 말풍선 배치는 Mac 읽기 화면에 맞지 않아 쓰지 않음 |
-| [Mobbin: Meta AI (iOS)](https://mobbin.com/screens/eb2873d4-983a-4d92-8211-af4da5625271) | 주된 번역을 더 강한 글자로, 원문을 함께 → 번역 medium·크게, 원문 regular·보조색 |
-| [Mobbin: Grain (web)](https://mobbin.com/screens/d2cca56d-fc5b-4127-997f-d5cd5aabf2b3) | 녹음 상태와 정지를 위쪽 툴바에만, 기록은 제한된 읽기 폭과 여백, 말한 사람 이름은 작은 머리글 → 툴바의 시작/정지·상태, 1000pt 읽기 폭, 말한 쪽 열 |
+| [Apple Design Resources – macOS](https://developer.apple.com/design/resources/#macos-apps), [macOS 27 UI Kit (Figma)](https://www.figma.com/community/file/1651309434229735362/macos-27) | Kit preview images reviewed by coordinator: grouped form rows (label left; value, pop-up, toggle, ⓘ right) → Settings and menu bar popover row grammar |
+| [HIG – Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars) | Primary actions and frequent controls in window toolbar; SF Symbols for icons; accent color only where meaningful |
+| [HIG – Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos) | All features reachable via menu bar commands and keyboard; Settings in a separate window |
+| [Adopting Liquid Glass](https://developer.apple.com/documentation/TechnologyOverviews/adopting-liquid-glass) | Remove custom backgrounds; prefer standard controls; apply `glassEffect` only to floating elements; group adjacent glass in one container; support Reduce Transparency |
+| [Mobbin: Translate (iOS)](https://mobbin.com/screens/307c9266-a99c-4f26-9e6d-13096999092b) | Group source and translation as a single conversational unit → each caption row = translation + source block. Chat bubbles omitted as unsuitable for a Mac reading surface |
+| [Mobbin: Meta AI (iOS)](https://mobbin.com/screens/eb2873d4-983a-4d92-8211-af4da5625271) | Stronger typography for primary translation alongside source → medium/large translation, regular/secondary source |
+| [Mobbin: Grain (web)](https://mobbin.com/screens/d2cca56d-fc5b-4127-997f-d5cd5aabf2b3) | Recording status and Stop in the top toolbar only; constrained reading width and margins for transcript; small header for speaker → toolbar Start/Stop & status, 1000pt reading width, spoken-side column |
 
-Translate 화면과 Grain 기록 화면(같은 앱의 다른 화면)은 이 작업에서 Mobbin 검색으로 직접 확인했습니다. Meta AI 화면은 조정자가 확인한 설명을 따랐습니다.
-`build-macos-apps` 의 `swiftui-patterns`·`liquid-glass` 지침(표준 구조 먼저, 의미 있는 색만, 유리 묶음, `.app` 번들로 검수)을 따랐습니다.
+The Translate screen and the Grain transcript screen (another screen from the same app) were verified directly via Mobbin search during this work; the Meta AI screen followed the description reviewed by the coordinator.
+Followed the `swiftui-patterns` and `liquid-glass` guidelines from `build-macos-apps` (standard structure first, semantic color only, grouped glass, inspection using `.app` bundles).
 
-## 5. 실제 검증
+## 5. Actual Verification
 
-### 5.1 빌드와 SDK
-- SwiftPM(CLT)은 배포 대상 26.0 패키지를 링크할 때 실행 파일의 `LC_BUILD_VERSION` sdk 를 26.0 으로 적습니다. 그러면 macOS 27 에서도 26 SDK 호환 모양으로 그려집니다. `scripts/sdk-link-flags.sh` 가 링크 단계에 `-platform_version macos 26.0 <실제 SDK>` 를 넘기고, `package.sh` 가 결과를 확인합니다.
-- `scripts/package.sh` 결과: `xcrun vtool -show-build dist/Maju.app/Contents/MacOS/Maju` → **minos 26.0, sdk 27.2**, codesign `Runtime Version=27.2.0`, 깨끗한 환경 `--self-check` 통과.
+### 5.1 Build and SDK
+- When linking a package with deployment target 26.0, SwiftPM (CLT) writes `sdk 26.0` into the executable's `LC_BUILD_VERSION`, causing macOS 27 to render it in 26-SDK compatibility mode. `scripts/sdk-link-flags.sh` passes `-platform_version macos 26.0 <actual SDK>` at link time, and `package.sh` verifies the output.
+- `scripts/package.sh` output: `xcrun vtool -show-build dist/Maju.app/Contents/MacOS/Maju` → **minos 26.0, sdk 27.2**, codesign `Runtime Version=27.2.0`, clean-environment `--self-check` passed.
 
-### 5.2 테스트
-자막 창 이전 번역 줄을 넣은 뒤 `MAJU_REAL_LOCAL=1 scripts/test.sh`로 UI 41개, 통합 13개, 코어 66개가 통과했습니다(맑은 유리 병합 때 GPT 검수에서 확인한 UI 35개, 코어 55개에 이전 번역 줄 테스트 UI 6개, 코어 11개를 더함). 이전 번역 줄이 바로 앞 차례만 보도록 고친 뒤 `scripts/test.sh`로 UI 43개, 통합 13개(실제 Whisper 2개 건너뜀), 코어 74개가 통과했습니다. 전역 단축키 ⌃⇧↩를 넣은 뒤 UI 84개(단축키 41개 추가), 통합 13개, 코어 74개가 통과했습니다. 사전 배포 검토 뒤 보완(fn·깨진 키 코드·⌃↩)으로 UI 95개(11개 추가), 통합 13개, 코어 74개가 통과했습니다.
-- 이전 번역 줄(코어 `OverlayCaptionsTests`·`OverlayCaptionsSessionTests`): 빠른 영/한 차례에서 지금 자막이 인식 중·번역 대기여도 앞 차례가 남음, 중간 결과·번역 갱신·최종·교정·같은 최종 중복은 새 차례가 아님, 남긴 자막의 교정은 같은 줄에서 바뀜, 실패·빈 번역·중간 번역만 있는 최종은 남기지 않음, 늦게 끝난 오래된 번역으로 되돌아가지 않음, Live 겹침(번역이 들어오는 앞 차례는 크게 남고 최종이 되면 올라감, 최종 뒤 늦은 재전송은 새 차례 아님), 철회, 지우기. 세션 경로 테스트는 실제 `InterpreterSession` 이벤트 처리·번역 예약을 거쳐 로컬(번역 하나를 붙잡아 둔 채)과 Live 겹침을 재현하고, 이전 번역 줄이 바뀐 순서가 `[없음, A, 없음, C]` 인지 확인합니다. 바로 앞 차례만 보도록 고칠 때 더한 재현(코어 8개): 진짜 "감사합니다."(A) 뒤 차례들의 번역이 실패·대기·Live 최종 전이면 작은 줄이 비고 A 에 머물지 않음(장면 19개를 한 번에 비교, 고치기 전 규칙에서는 9장면 연속 "A 감사합니다."), 늦게 끝난 B·C 와 A 교정이 되살아나지 않음, C 가 시작된 뒤 늦게 끝난 바로 앞 B 는 올라가고 더 늦게 끝난 A 는 B 를 밀어내지 못함, 같은 사람의 연속 차례, 대기 중인 앞 차례가 있을 때의 철회, 로컬·Live 세션 경로의 같은 재현. 이 테스트들을 고치기 전 규칙에 돌리면 17건이 실패합니다(처음 규칙을 그대로 굳혀 두었던 기존 테스트 4개의 기대값도 함께 바꿈).
-- 이전 번역 줄(UI `OverlayPreviousLineTests`): 말한 쪽·번역·VoiceOver 문장(교정 건수 포함), 표본과 빠른 차례 표본에서 고른 줄, 글자 크기 범위, **좁은 폭(260·432pt)의 아주 긴 번역도 짧은 번역과 같은 한 줄 높이**(`lineLimit(1)`을 빼면 실패하는 것을 확인), `--demo-rapid-turns`·`--demo-late-turns` 는 `--ui-demo` 와 함께일 때만이고 표본 지우기로 모두 지워짐, 두 표본 모두 바로 앞 차례가 끝나지 않아 작은 줄이 빔.
-- 그 밖의 UI 항목: 맑은 유리 위 글자색의 불투명도, 흰 배경 대비, ② 문구가 번호 없이 "이름: 문구" 한 문장에 그대로 들어감, 네 범위의 전송 설명이 서로 다름, 좁은 창 방향 이름 셋이 서로 다름, 시작/정지 이름이 모든 창에서 같음, 접근성·활성화 검수 인자는 `--ui-demo` 와 함께일 때만.
+### 5.2 Tests
+After adding the caption window's previous translation line, `MAJU_REAL_LOCAL=1 scripts/test.sh` passed 41 UI, 13 integration, and 66 core tests (building on the 35 UI and 55 core tests confirmed during GPT review of the clear-glass merge, adding 6 UI and 11 core tests for the previous translation line). After tightening the previous translation line to look only at the immediately preceding turn, `scripts/test.sh` passed 43 UI, 13 integration (2 real Whisper skipped), and 74 core tests. After adding the global shortcut ⌃⇧↩, 84 UI (+41 shortcut tests), 13 integration, and 74 core tests passed. After pre-release review follow-ups (`fn`, malformed key codes, ⌃↩), 95 UI (+11), 13 integration, and 74 core tests passed.
+- Previous translation line (core `OverlayCaptionsTests` and `OverlayCaptionsSessionTests`): in rapid EN/KO exchanges, the prior turn remains visible even while the current caption is recognizing or awaiting translation; interims, translation updates, finals, corrections, and duplicate finals do not count as new turns; corrections to the retained caption update in place; failed, empty, or interim-only finals are not retained; late older translations do not revert the line; Live overlap (an earlier turn still streaming stays large and promotes when final, and late post-final redeliveries are not new turns); retraction; clearing. Session-path tests exercise real `InterpreterSession` event handling and translation scheduling to reproduce both local (holding one translation in flight) and Live overlap, asserting the exact previous-line transition sequence `[none, A, none, C]`. Additional repro tests added when tightening to the immediately preceding turn (8 core tests): after a real `"감사합니다."` ("Thank you.") (A), when subsequent turns are failed, pending, or unfinalized Live, the compact line stays empty rather than lingering on A (19 scenes compared at once; under the old rule, 9 consecutive scenes stuck on `"A 감사합니다."`); late-finishing B/C and corrections to A do not resurrect them; after C starts, an immediately preceding B finishing late promotes while an even later A cannot displace B; consecutive turns by the same speaker; retraction while a preceding turn is pending; matching local and Live session-path repros. Running these tests against the old rule produces 17 failures (expectations on 4 pre-existing tests that locked in the old rule were also updated).
+- Previous translation line (UI `OverlayPreviousLineTests`): spoken side, translation, and VoiceOver text (including correction count); selected rows in default and rapid-turn samples; font-size bounds; **very long translations at narrow widths (260pt and 432pt) match the single-line height of short translations** (verified to fail if `lineLimit(1)` is removed); `--demo-rapid-turns` and `--demo-late-turns` only take effect with `--ui-demo` and clear completely with Clear Samples; both samples leave the compact line empty because the immediately preceding turn has not finished.
+- Other UI tests: opacity of text colors on clear glass, contrast on white backgrounds, verbatim inclusion of scope ② copy without circled numbers in `"Name: statement"` format, distinct transmission descriptions across all four scopes, three distinct compact direction labels for narrow windows, identical Start/Stop labels across all windows, and ensuring accessibility/activation inspection flags only take effect with `--ui-demo`.
 
-### 5.3 상호작용 (`scripts/ui-interact.sh`)
-데모 프로세스에만 키 입력(`scripts/ui-keys.swift`, `CGEvent.postToPid`)과 접근성 동작(`scripts/ui-ax.swift`)을 보내고, 상태는 접근성 트리에서 읽었습니다.
+### 5.3 Interaction (`scripts/ui-interact.sh`)
+Sent keyboard input (`scripts/ui-keys.swift`, `CGEvent.postToPid`) and Accessibility actions (`scripts/ui-ax.swift`) exclusively to the demo process, and read back state from the Accessibility tree.
 
-| 입력 | 결과 (접근성 트리) |
+| Input | Result (Accessibility Tree) |
 |---|---|
-| 시작 | 자동 감지 = 선택, 버튼 "통역 시작", 항상 위 자막 창 = 0 |
-| ⌘3, ⌘↩ | 한국어 → 영어 = 선택, 버튼 "통역 정지", 한국어 자막만 들어와 한 차례로 묶임 ([interact-keyboard-running](ui/interact-keyboard-running.png)) |
-| ⌘1, ⇧⌘K | 자동 감지 = 선택, 자막 창 열림, 항상 위 자막 창 = 1 |
-| ⌘↩ | 버튼 "통역 시작" |
-| "통역 옵션" 누르기 | 메뉴: 처리 엔진(✓ 로컬 (이 Mac) / Gemini Live), ✓ Gemini 교정, 마이크 ▸, 설정… ([interact-options-menu](ui/interact-options-menu.png)) |
-| "네 가지 네트워크 범위 비교" | 네 범위 팝오버, 현재 범위 체크 ([interact-scope-popover](ui/interact-scope-popover.png)) |
-| "사전 교정 1건, 교정 전후 보기" | 교정 전/후 팝오버 ([interact-correction-popover](ui/interact-correction-popover.png)) |
+| Launch | `"자동 감지"` ("Auto Detect") = selected, button `"통역 시작"` ("Start Interpreting"), always-on-top caption windows = 0 |
+| ⌘3, ⌘↩ | `"한국어 → 영어"` ("Korean → English") = selected, button `"통역 정지"` ("Stop Interpreting"), only Korean captions arrive and group into one turn |
+| ⌘1, ⇧⌘K | `"자동 감지"` ("Auto Detect") = selected, caption window opens, always-on-top caption windows = 1 |
+| ⌘↩ | Button `"통역 시작"` ("Start Interpreting") |
+| Click `"통역 옵션"` ("Interpreter Options") | Menu: Processing Engine (✓ `로컬 (이 Mac)` / `Gemini Live`), ✓ `Gemini 교정`, `마이크` ▸, `설정…` |
+| `"네 가지 네트워크 범위 비교"` ("Compare four network scopes") | Four-scope popover with current scope checked |
+| `"사전 교정 1건, 교정 전후 보기"` ("1 dictionary correction, view before/after") | Before/after correction popover |
 
-VoiceOver 가 읽는 이름은 [ax-main.txt](ui/ax-main.txt)에 있습니다: 자막 한 줄은 "영어 → 한국어, 번역, 상태, 사전 교정 N건" 한 문장, 툴바는 "통역 시작", "항상 위 자막 창"(체크 상자), "통역 옵션"(메뉴 버튼), 방향 세 단추는 전체 이름. 이 덤프로 찾은 문제(방향 그룹 이름 중복, 개인정보 문장·입력 장치·자막 창 상태의 역할 없음)는 고쳤습니다.
+VoiceOver labels were verified via the Accessibility tree dump (`scripts/ui-interact.sh`): each caption row reads as one sentence (`"영어 → 한국어, 번역, 상태, 사전 교정 N건"`, "English → Korean, translation, status, N dictionary corrections"); the toolbar exposes `"통역 시작"` ("Start Interpreting"), `"항상 위 자막 창"` ("Always-on-top caption window", checkbox), `"통역 옵션"` ("Interpreter Options", menu button), and full names on all three direction buttons. Issues uncovered by this dump (duplicate direction group name, missing roles on the privacy statement, input device, and caption window status) were fixed.
 
-### 5.4 스크린샷
-**이전**(`587a729`)과 **새 화면**. 새 화면은 활성 창(`--demo-activate`)으로 찍었습니다.
+### 5.4 Representative Screenshots
+Five representative active-window (`--demo-activate`) captures are stored in `docs/ui/`. Previous comparison shots, detailed interaction shots, and edge-case captures can be regenerated at any time with the scripts in §5.6.
 
-| 이전 | 새 화면 |
-|---|---|
-| ![이전 메인 창](ui/before-redesign-main-dark.png) | ![새 메인 창](ui/main-light.png) |
-| ![이전 자막 창](ui/before-redesign-overlay.png) | ![새 자막 창](ui/overlay-clear-light.png) |
-| ![이전 메뉴 막대 창](ui/before-redesign-menu.png) | ![새 메뉴 막대 창](ui/menu-light.png) |
-| ![이전 설정](ui/before-redesign-settings.png) | ![새 설정](ui/settings-light.png) |
-
-| 장면 | 파일 | 확인한 것 |
+| Screen | Screenshot | Verified |
 |---|---|---|
-| 메인 980×720, 밝은 모양 | [main-light](ui/main-light.png) | 툴바 유리 항목과 강조색 시작 버튼, 말한 쪽 열, 교정 1건, 인식 중, 아래 막대 |
-| 좁은 창 520×760, ② | [narrow-light-scope2](ui/narrow-light-scope2.png) | 제목 숨김, 줄인 방향 이름, 말한 쪽이 번역 위, ② 문구 줄바꿈(자르지 않음) |
-| 빈 화면 520×560 | [empty-light-compact](ui/empty-light-compact.png) | 시스템 빈 화면, 최소 폭에서도 시작/정지와 세 방향 |
-| 넓은 창 1320×760, ③ 통역 중 | [wide-light-running](ui/wide-light-running.png) | 읽기 열 가운데, 아래 막대가 같은 열, 빨간 "통역 정지", 입력 레벨 |
-| 준비·오류 안내 | [notices-light](ui/notices-light.png) | 유리 안내 줄(빨강·주황 기호), 데모라 내려받기 꺼짐, 유리 "최신 자막으로" |
-| 자막 창, 배경 위, 통역 중 (밝은 모양) | [overlay-clear-light](ui/overlay-clear-light.png) | 흰 문서·색 그라데이션·검은 배경이 판 전체로 비침, 위쪽 이전 번역 한 줄, 흰 번역·90% 흰 원문과 테, 빨간 정지 알약 |
-| 자막 창, 어두운 모양, 대기 | [overlay-clear-dark](ui/overlay-clear-dark.png) | 맑은 유리는 모양에 따라 바뀌지 않음, 이전 번역 줄(마지막 최종), 인식 중 번역(보조색)과 밝은 파랑 "인식 중…" |
-| 자막 창, 대비 높이기 | [overlay-clear-contrast](ui/overlay-clear-contrast.png) | 흐림 층 62%, 판 테두리, 바탕은 여전히 비침, 이전 번역 줄 94% 흰색 |
-| 자막 창, 투명도 줄이기 | [overlay-glass-reduced](ui/overlay-glass-reduced.png) | 유리 없이 불투명 텍스트 바탕 + 시스템 글자색 + 테두리, 이전 번역 줄은 시스템 보조 글자 |
-| 자막 창 560×230, 글자 1.5배, 통역 중 | [overlay-clear-large](ui/overlay-clear-large.png) | 이전 번역 줄이 조작과 같은 줄에서 줄임표로 줄어 고정, 지금 자막은 인식 중(보조색 번역 + "인식 중…" 원문) |
-| 자막 창 560×230, 글자 1.5배, 긴 지금 자막 | [overlay-previous-large](ui/overlay-previous-large.png) | 지금 번역이 두 줄로 줄바꿈되어도 이전 번역 줄(조작과 같은 줄, 줄임표)은 그대로 보임 |
-| 자막 창, 빠른 차례 표본 (`--demo-rapid-turns`) | [overlay-rapid-turns](ui/overlay-rapid-turns.png) | 바로 앞 영어 차례의 번역이 아직 들어오는 중이라 작은 줄은 비고, 그 차례(크게, 보조색)와 번역 대기 중인 긴 한국어 인식 중. 두 차례 전 교정된 한국어 차례는 남기지 않음 |
-| 자막 창 460×180(이전 최소), 글자 1.2배, 빠른 차례, 어두운 모양 | [overlay-rapid-narrow](ui/overlay-rapid-narrow.png) | 작은 줄 없음, 지금 자막의 긴 원문은 줄바꿈. 앞 영어 차례는 따라가기 스크롤로 위쪽이 잘려 보임(올려 읽을 수 있음) |
-| 자막 창, 늦은 번역 표본 (`--demo-late-turns`), 고치기 전 규칙 | [before-late-turns-overlay](ui/before-late-turns-overlay.png) | 사용자 보고 재현: 새 자막은 계속 나오는데 작은 줄이 세 차례 전 "영어 감사합니다." 에 머묾 (`bb207e7` 규칙, 같은 데모 빌드에서 고르는 규칙만 되돌려 찍음) |
-| 자막 창, 늦은 번역 표본, 고친 뒤 | [overlay-late-turns](ui/overlay-late-turns.png) | 작은 줄 없음. 번역이 들어오는 바로 앞 영어 차례(보조색)와 지금 한국어 차례만 크게 |
-| 이전 번역 줄 전 자막 창 | [before-previous-line-overlay](ui/before-previous-line-overlay.png) | 최근 자막 2개를 같은 큰 글자로 (`913a57f`) |
-| 자막 창 교정 팝오버 | [interact-overlay-correction](ui/interact-overlay-correction.png) | 교정 단어 밑줄·"교정 1건"(접근성 누르기) → 교정 전/후 팝오버 |
-| 자막 창, 손으로 키운 창 820×420 (`overlay-tall-light`) | [overlay-tall-light](ui/overlay-tall-light.png) | 이전 번역 줄·조작이 한 줄, 지금 번역·원문(교정 링크·교정 1건)이 그 바로 아래에 붙고 남는 공간은 아래로 (짧은 자막이 아래에 붙던 원인을 고친 뒤) |
-| 머리 줄 하나로 낮추기 전 자막 창 | [before-compact-overlay](ui/before-compact-overlay.png) | 상태 문구 줄("● 통역 중 · 자동 감지 · …") 아래 이전 번역 줄, 820×260 (`2af8944`) |
-| 이 변경 전 자막 창 | [before-clear-overlay](ui/before-clear-overlay.png) | 유리 알약 + 불투명 읽는 면 (`5e18414`) |
-| 메뉴 막대 창 밝은/어두운 | [menu-light](ui/menu-light.png), [menu-dark](ui/menu-dark.png) | 줄 모양 그룹(처리 엔진 팝업, 교정 스위치, 마이크 팝업), 한 문장, 메뉴식 동작 |
-| 설정 › 일반 | [settings-light](ui/settings-light.png) | 그룹 폼, 방향 세그먼트, 처리 엔진 팝업, 교정 스위치, 범위 줄 + ⓘ |
-| 상호작용 | [interact-*](ui/interact-keyboard-running.png) | 5.3 표 |
+| Main window (980×720, Light) | ![Main window](ui/main-light.png) | Liquid Glass toolbar items and tinted Start button, spoken-side column, 1 correction, recognizing state, bottom bar |
+| Always-on-top caption window (clear glass) | ![Caption window](ui/overlay-clear-light.png) | White document, color gradient, and dark backdrop visible through the full sheet; top single-line previous translation; white translation and 90% white source with halo; red Stop pill |
+| Menu bar popover | ![Menu bar popover](ui/menu-light.png) | Grouped row layout (Processing Engine pop-up, Correction switch, Microphone pop-up), one-sentence scope, menu-style actions |
+| Settings › General | ![Settings General](ui/settings-light.png) | Grouped form, Direction segmented control, Processing Engine pop-up, Correction switch, scope row + ⓘ |
+| Settings › Local Models | ![Settings Local Models](ui/settings-light-models.png) | Whisper turbo/q5 and Cohere Nano/2B selection and installation state |
 
-찍은 빌드: 자막 창 `overlay-clear-*`(`overlay-clear-large` 는 `overlay-large-narrow` 장면), `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*`, `overlay-late-turns`, `overlay-tall-light` 는 머리 줄 하나로 낮춘 커밋(`b36cede`)의 패키지한 릴리스 바이너리(`MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh`)로 2배율 화면에서 다시 찍고 이전 문서와 같은 1배율(1px = 1pt)로 줄였습니다. 그 전 기록: 자막 창 `overlay-clear-*`, `overlay-glass-reduced`, `overlay-previous-large`, `overlay-rapid-*` 는 이전 번역 줄 커밋의 디버그 데모 빌드에서 `scripts/ui-shots.sh` 로 다시 찍었습니다(1배율 외부 화면). `overlay-rapid-*`, `overlay-late-turns`, `before-late-turns-overlay` 는 바로 앞 차례만 보도록 고친 커밋의 디버그 데모 빌드에서 다시 찍었습니다(before 는 고르는 규칙만 되돌린 같은 빌드). `interact-overlay-correction` 은 맑은 유리 커밋의 디버그 데모 빌드에서 찍었습니다. 이때 화면은 1배율 외부 화면이라 1px = 1pt 입니다. 나머지 화면은 `scripts/ui-shots.sh`·`scripts/ui-interact.sh` 로 `8c42b97`–`dadd36b` 사이 디버그 데모 빌드에서 찍었습니다. 그 뒤 바뀐 것은 강조색 글자 → 링크색(교정 단어·인식 중… 파랑이 조금 진해짐), 한국어 조사 띄어쓰기, 접근성 이름뿐입니다. 패키지한 릴리스 바이너리(`MAJU_DEMO_FROM=dist/Maju.app`)로 전체를 다시 찍다가 화면이 잠겨 멈췄습니다(5.6). 그 과정에서 찍힌 릴리스 바이너리 화면(창 6개, 잠긴 동안이라 비활성 모양)으로 메인 창·좁은 창·넓은 창의 배치가 디버그 빌드와 같은 것을 확인했습니다.
+Additional scenes—including narrow window (520×760), empty state (520×560), wide window (1320×760), readiness/error notices, caption window in Dark / Increase Contrast / Reduce Transparency / large text / rapid turns (`--demo-rapid-turns`) / late translations (`--demo-late-turns`) / tall window (`820×420`), and the correction popover—were also verified with `scripts/ui-shots.sh` and `scripts/ui-interact.sh`.
 
-### 5.4.1 전역 단축키 화면과 OS 수준 검사 (`scripts/hotkey-check.sh`)
-처음에는 `3251cbd` 릴리스 바이너리로 66개를 통과했습니다(실패 0, 건너뜀 0). 검토 보완 `452cd96` 릴리스 바이너리(`MAJU_DEMO_FROM=dist/Maju.app`, 실행 파일 SHA-256 `92ceb665e8bd6dc8…`)로는 64개를 통과했습니다(실패 0, 건너뜀 2). 건너뛴 2개는 실행 중이던 실제 마주가 ⌃⇧↩를 쥐고 있어 그 조합으로 키를 보내지 않은 단계입니다. 스크린샷은 이 실행에서 찍었습니다. 격리 데모(`--demo-hotkey-test`)는 검사 전용 키 ⌃⇧F16–F19 만 등록합니다(선택 단계에서만 실제 ⌃⇧↩). 설정 화면은 기록기 단계에서 데모를 앞으로 가져와 찍어 활성 창 모양이고, 나머지는 비활성 창 모양입니다.
+### 5.4.1 Global Shortcut UI and OS-Level Checks (`scripts/hotkey-check.sh`)
+Initially passed 66 checks (0 failed, 0 skipped) on the `3251cbd` release binary. On the post-review follow-up `452cd96` release binary (`MAJU_DEMO_FROM=dist/Maju.app`, executable SHA-256 `92ceb665e8bd6dc8…`), passed 64 checks (0 failed, 2 skipped). The 2 skipped steps were those that refrained from sending ⌃⇧↩ because a live Maju instance was already holding that combo. The isolated demo (`--demo-hotkey-test`) registers only test-only keys ⌃⇧F16–F19 (using real ⌃⇧↩ only in the optional step).
 
-| 장면 | 파일 | 확인한 것 |
-|---|---|---|
-| 설정 › 단축키 (등록됨) | [settings-shortcut](ui/settings-shortcut.png) | 스위치 켜짐, 단축키 칸 "⌃⇧F18", 초록 기호 + "⌃⇧F18 사용 중", 규칙·겹침 안내, 마주 안 ⌘↩ |
-| 설정 › 단축키 (처음 실행 때 다른 앱이 점유) | [settings-shortcut-unavailable](ui/settings-shortcut-unavailable.png) | 주황 기호 + "⌃⇧F18 등록하지 못함: 다른 앱이 이미 독점 등록함" + **다시 확인**. 다른 조합으로 바꾸지 않음 |
-| 설정 › 단축키 (기록 중 ⌘↩) | [settings-shortcut-rejected](ui/settings-shortcut-rejected.png) | 단축키 칸 "새 조합을 누르세요…"(링크색) + **취소**, "⌘↩: 마주 안 단축키와 같음 (통역 시작/정지 ⌘↩). 다른 조합을 누르거나 esc 로 취소하세요." |
-| 설정 › 단축키 (기본값 되돌리기 실패) | [settings-shortcut-reset-failed](ui/settings-shortcut-reset-failed.png) | "⌃⇧F19 사용 중" 그대로 + "바꾸지 않음: ⌃⇧F18 — 다른 앱이 이미 독점 등록함. ⌃⇧F19 계속 사용 중" |
-| 설정 › 단축키 (기록 중 fn⌃⇧J) | [settings-shortcut-fn-rejected](ui/settings-shortcut-fn-rejected.png) | "fn⌃⇧J: fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)", 상태는 "⌃⇧F19 사용 중" 그대로, 규칙 안내에 "두 키 조합은 ⌃↩ 만" |
-| 메뉴 막대 창 | [menu-shortcut](ui/menu-shortcut.png), [menu-shortcut-unavailable](ui/menu-shortcut-unavailable.png) | 시작 버튼 아래 "다른 앱에서도 ⌃⇧F18" + **바꾸기…** / 경고 기호 + "전역 단축키 ⌃⇧F18 등록하지 못함" |
-| 검사 기록 | [hotkey-check.log](ui/hotkey-check.log) | README §검증 상태의 전역 단축키 줄 |
+Verified states: Settings › Shortcuts (registered / occupied by another app on first launch / rejecting ⌘↩ while recording / Reset to Default failure / rejecting `fn⌃⇧J` while recording) and menu bar popover (registered / unable-to-register warning).
 
-단축키로 시작할 때 자막 창(`scripts/shortcut-captions-check.sh`, 빌드 68 릴리스 바이너리 40개 통과): [settings-shortcut-captions](ui/settings-shortcut-captions.png)는 새 "자막 창" 묶음의 스위치 `AXCheckBox "단축키로 통역을 시작할 때 자막 창 열기"`(켜짐, 비활성 창 모양)와 설명입니다. 기록은 [shortcut-captions-check.log](ui/shortcut-captions-check.log)(실제 마주가 실행 중이라 단축키 단계를 데모 pid 에만 보낸 ⌘↩ 로)와 [shortcut-captions-check-carbon.log](ui/shortcut-captions-check-carbon.log)(디버그 빌드, 실제 Carbon ⌃⇧F18, 37개 통과)입니다.
+Caption window on shortcut start (`scripts/shortcut-captions-check.sh`, 40 passed on build 68 release binary): verified the new "Caption Window" (`자막 창`) group toggle `AXCheckBox "단축키로 통역을 시작할 때 자막 창 열기"` ("Open caption window when starting interpretation via shortcut"), along with both real Carbon `⌃⇧F18` (37 passed on debug build) and demo-pid `⌘↩` (40 passed on release build) paths.
 
-접근성 트리: 스위치 `AXCheckBox "다른 앱에서도 단축키로 시작/정지"`, 단축키 칸 `AXButton "전역 단축키" = Control-Shift-F18`, `AXButton "기본값으로 되돌리기"`, 상태는 "Control-Shift-F18 사용 중"으로 읽힙니다. "통역" 메뉴에는 `통역 시작 ⌘↩` 다음에 누를 수 없는 안내 항목 "다른 앱에서도: ⌃⇧F18"이 있습니다(접근성으로 읽음). 검사 스크립트는 스위치·단축키 칸·기본값·다시 확인을 접근성으로 누릅니다.
+Accessibility tree: toggle `AXCheckBox "다른 앱에서도 단축키로 시작/정지"` ("Start/stop via shortcut from other apps too"), shortcut field `AXButton "전역 단축키" = Control-Shift-F18` ("Global shortcut"), `AXButton "기본값으로 되돌리기"` ("Reset to Default"), and status reading `"Control-Shift-F18 사용 중"` ("Using Control-Shift-F18"). In the `"통역"` ("Interpret") menu, `통역 시작 ⌘↩` ("Start Interpreting ⌘↩") is followed by a disabled informational item `"다른 앱에서도: ⌃⇧F18"` ("From other apps too: ⌃⇧F18") (read via Accessibility). The check script activates the toggle, shortcut field, Default, and Check Again via Accessibility.
 
-### 5.5 격리 방법
-- `--ui-demo`: 합성 대본·입력·번역·Decision 만 씁니다. 설정은 메모리 전용, Keychain·마이크·모델·네트워크를 쓰지 않고 메뉴 막대 아이콘을 넣지 않습니다.
-- `scripts/ui-demo.sh`: 번들 식별자 `app.maju.Maju.uidemo` 로 따로 묶어 실행합니다. `MAJU_DEMO_FROM=dist/Maju.app` 이면 패키지한 릴리스 바이너리를 그대로 씁니다.
-- 검수 인자(모두 `--ui-demo` 와 함께일 때만): `--demo-activate`(활성 창 모양), `--demo-backdrop`(자막 창 바로 뒤에 흰 문서·색·어두운 배경 창), `--demo-reduce-transparency` / `--demo-increase-contrast`(이 프로세스의 SwiftUI 환경에서만 투명도 줄이기 / 대비 높이기. 시스템 설정은 바꾸지 않음), `--demo-settings-tab=…`.
-- 자막 창 장면은 `scripts/ui-capture.swift`(ScreenCaptureKit)로 **데모 프로세스의 창만** 실제 화면 위치 그대로 겹쳐 찍습니다. 다른 앱 창·바탕 화면·메뉴 막대는 들어가지 않습니다. 창이 나타나는 중(반투명)이거나 덜 모였으면 다시 찍습니다(실측: 장면을 이어 찍다가 반투명한 한 장이 나옴). 자막 창은 실제로도 보통 비활성 창이라 이 장면은 데모를 앞으로 가져오지 않습니다.
-- 데모는 창 상태 복원을 끕니다(등록 도메인 값이라 디스크에 쓰지 않음). 강제 종료한 데모의 창 상태가 남아 메인 창이 열리지 않거나 크기가 무시되는 것을 실측했습니다.
-- 사용자가 실행 중인 Maju(`app.maju.Maju`)와 그 설정은 건드리지 않았습니다.
+### 5.5 Isolation Method
+- `--ui-demo`: uses only synthesized scripts, inputs, translations, and Decisions. Preferences stay in memory only; Keychain, microphone, models, and network are never touched, and no menu bar status item is installed.
+- `scripts/ui-demo.sh`: packages and launches under separate bundle identifier `app.maju.Maju.uidemo`. Setting `MAJU_DEMO_FROM=dist/Maju.app` reuses the packaged release binary directly.
+- Inspection flags (all active only alongside `--ui-demo`): `--demo-activate` (active window appearance), `--demo-backdrop` (places a white-document, colored, and dark backdrop window directly behind the caption window), `--demo-reduce-transparency` / `--demo-increase-contrast` (overrides Reduce Transparency / Increase Contrast in this process's SwiftUI environment only, without altering system preferences), `--demo-settings-tab=…`.
+- Caption window scenes are captured with `scripts/ui-capture.swift` (ScreenCaptureKit), compositing **only windows belonging to the demo process** at their exact on-screen positions. Other apps' windows, the desktop wallpaper, and the menu bar are excluded. If a window is still fading in (translucent) or not yet fully collected, capture retries (observed: rapid back-to-back captures once produced a translucent frame). Because the caption window is typically inactive in real use, these scenes do not activate the demo app.
+- The demo disables window state restoration (via registration-domain defaults so nothing is written to disk). Previously, leftover window state from a force-killed demo caused the main window not to open or ignored requested sizes.
+- The user's running Maju (`app.maju.Maju`) and its preferences were never modified.
 
-### 5.6 다시 찍는 방법
+### 5.6 How to Re-Capture
 ```sh
-scripts/package.sh                                        # dist/Maju.app (sdk 27.2 확인 포함)
-MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maju-shots     # 장면 27개 (자막 창만: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
-MAJU_DEMO_FROM=dist/Maju.app scripts/ui-interact.sh /tmp/maju-interact  # 키보드·메뉴·팝오버·접근성 트리
+scripts/package.sh                                        # dist/Maju.app (includes sdk 27.2 verification)
+MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maju-shots     # 27 scenes (caption window alone: … overlay-tall-light overlay-clear-light overlay-clear-dark overlay-clear-contrast overlay-glass-reduced overlay-previous-large overlay-rapid-turns overlay-late-turns overlay-rapid-narrow)
+MAJU_DEMO_FROM=dist/Maju.app scripts/ui-interact.sh /tmp/maju-interact  # Keyboard, menus, popovers, Accessibility tree
 ```
-화면이 잠기거나 잠자기에 들면 창이 그려지지 않아 캡처가 비거나 비활성 모양이 됩니다. 이 작업 중 실제로 그렇게 되어 어두운 모양 메인 창, 설정 › 개인정보(어두운 모양), 투명도 줄이기 메인 창은 최종 스크린샷을 문서에 넣지 못했습니다(장면은 `ui-shots.sh` 에 있음).
+When the display locks or sleeps, windows stop rendering and captures come out blank or inactive. This happened during the run, so Dark-mode main window, Settings › Privacy (Dark), and Reduce Transparency main window final shots were not included in this document (the scenes remain in `ui-shots.sh`).
 
-## 6. 확인하지 못한 것
-- 시스템 전체 "투명도 줄이기"·"대비 높이기"는 사용자 설정이라 켜지 않았습니다. 둘 다 데모 프로세스의 SwiftUI 환경 값으로만 확인했고(자막 창 스크린샷), 시스템이 그리는 툴바·메뉴의 대응은 확인하지 않았습니다. 메인 창의 대비 높이기는 색 계산(3.7)으로만 확인했습니다.
-- 자막 창을 실제 마우스로 끌거나 가장자리로 크기를 바꾸지는 않았습니다(사용자 커서를 움직이지 않기 위해). 데모 프로세스에 보낸 합성 끌기와 접근성 크기 설정(AXSize 설정 불가)은 이 변경 전(`5e18414`)과 후 모두 똑같이 창을 움직이지 않았습니다. 창 장면 설정(`.plain`, `.floating`, `.windowResizability(.contentMinSize)`, `.windowBackgroundDragBehavior(.enabled)`)은 바꾸지 않았고, 처음 배치는 위치·크기 기억(§3.3.2)으로 바꿨습니다. 위치·크기 기억은 접근성 위치 설정(AXPosition)과 프로세스 안 실제 창 크기 변경(`--demo-overlay-resize`)으로 검사했고, 실제 마우스의 라이브 리사이즈(크기 조절이 끝날 때 저장)와 여러 화면 배치는 단위 테스트로만 확인했습니다.
-- 자막 창 상호작용은 접근성 동작과 메뉴 단축키로 확인했습니다: 시작/정지(누르기, ⌘↩), ⇧⌘K 닫기/열기, 글자 작게/크게 버튼, 교정 팝오버, 위로 스크롤하면 "최신 자막으로" 표시. 비활성 앱에 보낸 ⌘↓·⌥⌘± 키는 이전·새 빌드 모두 반응하지 않아(창 안 단축키는 활성 앱에서만) 접근성 누르기로 대신했습니다.
-- 자막 창은 Retina(2배율) 화면에서 다시 찍지 않았습니다. 순백 바탕 측정(3.7)은 저장소에 넣지 않은 임시 배경 빌드에서 했습니다.
-- VoiceOver 로 실제로 읽어 보는 것, "키보드 탐색"을 켠 Tab 이동 순서는 직접 돌려 보지 않았습니다. 접근성 이름과 역할은 접근성 트리로, 단축키는 키 입력으로 확인했습니다.
-- 실제 메뉴 막대 아이콘 아래의 팝업 크롬은 찍지 않았습니다. 데모는 같은 `MenuBarView` 를 일반 창에 띄웁니다.
-- 실제 Whisper·Gemini Live·마이크는 쓰지 않았습니다(요청 범위). 그 경로는 기존 통합 테스트(통과)와 README §검증 상태를 따릅니다.
-- 실제 앱 경로의 `--demo-captions` 표본 표시(이전 문서의 1장)는 새 화면에서 다시 찍지 않았습니다. 같은 안내 줄 구성 요소에 "표본 자막 · 실제 인식 결과 아님"과 "표본 지우기"가 들어갑니다(동작은 `MajuUITests`).
-- ⌘+ 는 영문 자판 기준 ⇧⌘= 입니다. 다른 자판 배열은 확인하지 않았습니다.
-- 전역 단축키: 실제 키보드로 누르기와 하드웨어 자동 반복, VoiceOver 로 기록기를 실제로 써 보기는 하지 않았습니다. 다른 자판 배열의 단축키 글자는 설치된 프랑스어·독일어·한글 자판 자료로 바꿔 본 글자(단위 테스트)와 이 Mac 의 한글 2벌식 + ABC 로만 확인했고, 입력 소스를 실제로 바꾸지는 않았습니다. 처음 실행의 실제 기본 ⌃⇧↩ 는 격리 데모(별도 번들 식별자)에서 확인했고, 사용자 앱 프로세스(`app.maju.Maju`)로는 띄우지 않았습니다.
+## 6. What Was Not Verified
+- System-wide "Reduce Transparency" and "Increase Contrast" are user preferences and were not toggled on. Both were checked only via SwiftUI environment overrides in the demo process (caption window screenshots); system-drawn toolbar and menu adaptations were not verified. Increase Contrast for the main window was verified by color math (§3.7) only.
+- The caption window was not dragged or edge-resized with the physical mouse (to avoid moving the user's cursor). Synthetic drags sent to the demo process and Accessibility resize (`AXSize` is not settable) both left the window unmoved both before (`5e18414`) and after these changes. Window scene modifiers (`.plain`, `.floating`, `.windowResizability(.contentMinSize)`, `.windowBackgroundDragBehavior(.enabled)`) were untouched, while initial placement switched to saved position/size (§3.3.2). Position/size persistence was checked via Accessibility positioning (`AXPosition`) and in-process window resizing (`--demo-overlay-resize`), while physical mouse live-resize (saving once resizing ends) and multi-display layouts were verified by unit tests only.
+- Caption window interactions were verified via Accessibility actions and menu shortcuts: Start/Stop (press, ⌘↩), ⇧⌘K close/open, smaller/larger text buttons, correction popover, and showing "Jump to Latest" (`최신 자막으로`) when scrolled up. Sending ⌘↓ and ⌥⌘± to an inactive app did not respond in either old or new builds (window-local shortcuts only fire when active), so Accessibility presses were used instead.
+- The caption window was not re-captured on a Retina (2×) display. Pure-white backdrop measurements (§3.7) were taken on a temporary backdrop build not committed to the repo.
+- Live VoiceOver speech playback and Tab traversal order with "Keyboard Navigation" enabled were not run interactively. Accessibility labels and roles were checked via the Accessibility tree, and shortcuts via keyboard events.
+- The native popover chrome hanging beneath a real menu bar status icon was not captured; the demo hosts the same `MenuBarView` in a regular window.
+- Real Whisper, Gemini Live, and a real microphone were not exercised (out of scope for this review). Those paths are covered by the existing passing integration tests and README §Verification Status.
+- The `--demo-captions` sample banner on the real app path (1 shot in the earlier doc) was not re-captured in the new UI. It uses the same notice row component with `"표본 자막 · 실제 인식 결과 아님"` ("Sample captions · not real recognition results") and `"표본 지우기"` ("Clear Samples") (behavior covered by `MajuUITests`).
+- ⌘+ is ⇧⌘= on an English keyboard layout; other keyboard layouts were not tested.
+- Global shortcut: physical keypresses, hardware key auto-repeat, and interactive VoiceOver use of the recorder were not exercised. Shortcut glyphs for other keyboard layouts were verified only by transforming against installed French, German, and Korean keyboard data (unit tests) and this Mac's 2-Set Korean + ABC layouts without actually switching the active input source. First-launch registration of the real default ⌃⇧↩ was checked in the isolated demo (separate bundle identifier), and was not launched in the user's app process (`app.maju.Maju`).

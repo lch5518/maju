@@ -1,134 +1,136 @@
-# 마주 로컬 엔진 — LocalKit
+**English** · [한국어](ko/LOCAL.md)
 
-> 이 문서의 측정과 검사는 앱 이름이 마루(Maru)이던 때 실행했습니다. 명령, 경로, 식별자, 표본 문장은 현재 이름(`maju`·`Maju`·`MAJU_`·`app.maju.Maju`·‘마주’)으로 바꿔 적었습니다. 당시 실행에서는 `maru`·`Maru`·`MARU_`·`app.maru.Maru`·‘마루’였고, 인용한 인식 결과와 확인 창 문구도 그 이름이었습니다.
+# Maju Local Engine — LocalKit
 
-> Cohere Transcribe 2.0 Nano·2B(Core ML, FluidAudio) 선택형 모델의 설치·인식 경로·측정은 [COHERE.md](COHERE.md)에 있습니다. 이 문서는 Whisper(whisper.cpp) 모델을 다룹니다.
+> The measurements and checks in this document were run when the app was named Maru (마루). Commands, paths, identifiers, and sample sentences have been updated to the current name (`maju`, `Maju`, `MAJU_`, `app.maju.Maju`, ‘마주’). During the original runs, these were `maru`, `Maru`, `MARU_`, `app.maru.Maru`, and ‘마루’, and the quoted recognition outputs and confirmation dialog text also used that name.
 
-Maju의 오프라인 경로입니다. whisper.cpp(Metal GPU)로 영어·한국어 음성을 받아쓰고, macOS 내장 Apple Translation으로 EN↔KO 번역합니다. 인식과 번역은 네트워크 없이 동작하며, 네트워크는 모델을 처음 설치할 때만 씁니다.
+> Installation, recognition pipeline, and measurements for the optional Cohere Transcribe 2.0 Nano and 2B (Core ML, FluidAudio) models are in [COHERE.md](COHERE.md). This document covers the Whisper (whisper.cpp) models.
 
-- 패키지: `Packages/LocalKit` (product/module `LocalKit`, swift-tools-version 6.2, macOS 26+)
-- 기본 모델: **`turbo` = whisper large-v3-turbo (F16)**. `q5` = 같은 모델의 q5_0 양자화본. 자동 다운그레이드는 없습니다.
-- 모델 위치: `~/Library/Application Support/Maju/Models` (이 Mac의 모든 마주 빌드가 공유. 이전 이름 마루의 `Maru/Models`는 앱을 처음 실행할 때 이 위치로 옮김)
-- 이 문서의 수치는 모두 **이 Mac(Apple M6, 32 GB, macOS 27.2.1, Command Line Tools 전용 Swift 6.4.2)** 에서 실제 Metal 인식기와 실제 Apple Translation으로 측정했습니다. 입력은 `say`로 만든 **합성 음성**입니다(아래 "검증되지 않은 것" 참고).
+This is Maju's offline path. It transcribes English and Korean speech with whisper.cpp (Metal GPU) and translates EN↔KO with macOS's built-in Apple Translation. Both recognition and translation run without network access; the network is only used when installing models for the first time.
 
-## 요약 — 기본값과 근거
+- Package: `Packages/LocalKit` (product/module `LocalKit`, swift-tools-version 6.2, macOS 26+)
+- Default model: **`turbo` = whisper large-v3-turbo (F16)**. `q5` = q5_0 quantized variant of the same model. There is no automatic downgrade.
+- Model location: `~/Library/Application Support/Maju/Models` (shared across all Maju builds on this Mac; `Maru/Models` from the previous name Maru is migrated here on first app launch)
+- All figures in this document were measured on **this Mac (Apple M6, 32 GB, macOS 27.2.1, Command Line Tools–only Swift 6.4.2)** using the real Metal recognizer and real Apple Translation. Inputs are **synthesized speech** generated with `say` (see "Unverified / Limitations" below).
 
-| | turbo (기본) | q5 |
+## Summary — Default and Rationale
+
+| | turbo (default) | q5 |
 |---|---|---|
-| 파일 / 상주 메모리 | 1.62 GB | 0.57 GB |
-| 5 s 문장 디코드(웜, Metal) | 약 0.37–0.45 s + EN/KO 감지 0.30 s | 약 0.35–0.41 s + 감지 0.33 s |
-| 스트리밍 웜 중앙값 (실행 B, 최종 코드): 첫 interim / EOS→final / EOS→번역 자막, 자동 언어 | 1.14 s / 1.26 s / 1.71 s | 1.19 s / 1.24 s / 1.61 s |
-| 같은 값, 고정 방향 | 0.83 s / 1.25 s / 1.58 s | 0.83 s / 1.18 s / 1.53 s |
-| 같은 값, 자동 콜드(프로세스 첫 디코드·첫 번역) | 1.13 s / 1.27 s / 1.65 s | 1.14 s / 1.26 s / 1.63 s |
-| 원문 핵심어 누락 (실행 B, 표본 27개 중) | ko-names의 제미니, 3회 모두 (그 외 이름·숫자·부정·"네"는 모두 정답) | 같음 |
-| 관찰된 숫자 오류 | 없음 | "쉰 개"(50) → "5개" (오프라인 5 s 디코드 4/4회), 긴 영어 창 하나에서 구두점·대소문자 소실 (실행 A·B 모두) |
+| File / resident memory | 1.62 GB | 0.57 GB |
+| 5 s sentence decode (warm, Metal) | ~0.37–0.45 s + EN/KO detect 0.30 s | ~0.35–0.41 s + detect 0.33 s |
+| Streaming warm median (Run B, final code): first interim / EOS→final / EOS→translated caption, auto language | 1.14 s / 1.26 s / 1.71 s | 1.19 s / 1.24 s / 1.61 s |
+| Same, fixed direction | 0.83 s / 1.25 s / 1.58 s | 0.83 s / 1.18 s / 1.53 s |
+| Same, auto cold (first decode & first translation in process) | 1.13 s / 1.27 s / 1.65 s | 1.14 s / 1.26 s / 1.63 s |
+| Source keyword misses (Run B, out of 27 samples) | "제미니" (Gemini) in `ko-names`, all 3 passes (all other names, numbers, negations, and "네" ["yes"] correct) | Same |
+| Observed numeric errors | None | "쉰 개" (50) → "5개" (5) (4/4 offline 5 s decodes); loss of punctuation and capitalization in one long English window (both Run A and Run B) |
 
-- **기본값은 turbo**입니다. 이 M6에서 q5는 인코더 연산량이 같아 디코드가 빨라지지 않았고, 스트리밍 중앙값 차이(−0.05–+0.1 s)는 회차 간 흔들림 범위 안입니다. 반면 q5에서만 수량 오류("쉰 개"→"5개")가 반복됐습니다. q5는 디스크·메모리가 1 GB 적게 필요할 때 사용자가 명시적으로 고르는 선택지이며, 자동으로 바뀌지 않습니다.
-- EOS→final의 대부분은 **보수적 끝점 대기 0.8 s**입니다. 실제 디코드는 0.35–0.5 s입니다. 번역 자막은 Apple Translation 호출 0.06–1.8 s(중앙값 약 0.3 s)가 더해집니다.
-- 모든 수치는 `say` 합성 음성을 **실시간 속도로 push**해 잰 값입니다. 실제 사람 목소리와 실제 마이크로는 아직 재지 않았습니다(§8).
+- **The default is `turbo`.** On this M6, `q5` has the same encoder compute so decoding is not faster, and the streaming median difference (−0.05 to +0.1 s) is within run-to-run variance. Meanwhile, a quantity error ("쉰 개" [fifty] → "5개" [5]) repeated only on `q5`. `q5` is an explicit user option when 1 GB less disk and memory is needed, and is never switched to automatically.
+- Most of EOS→final is the **conservative 0.8 s endpoint wait**. Actual decoding takes 0.35–0.5 s. Translated captions add an Apple Translation call of 0.06–1.8 s (median ~0.3 s).
+- All numbers were measured by pushing `say`-synthesized speech **at real-time pace**. Real human voices and real microphones have not been measured yet (§8).
 
 
-## 1. 고정한 업스트림 (핀·다이제스트)
+## 1. Pinned Upstreams (Pins & Digests)
 
-| 항목 | 출처 | 고정값 |
+| Item | Source | Pinned Value |
 |---|---|---|
-| whisper.cpp 바이너리 | GitHub 릴리스 `ggml-org/whisper.cpp` **b5454** = 안정 태그 **v1.9.5**와 같은 커밋 `d1be6fde11ac6e0407606b4e42fe72d34add8037` | `whisper-b5454-xcframework.zip`, SHA-256 `e57f8c48933000acabc13bb913fbe82805d483a2deff692cc6738836bd92393b` (SwiftPM `binaryTarget` checksum, GitHub 자산 digest와 동일) |
-| turbo 가중치 | Hugging Face `ggerganov/whisper.cpp` 커밋 `5359861c739e955e79d9a303bcbc70fb988958b1` | `ggml-large-v3-turbo.bin`, 1,624,555,275 B, SHA-256 `1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69` |
-| q5 가중치 | 같은 HF 커밋 | `ggml-large-v3-turbo-q5_0.bin`, 574,041,195 B, SHA-256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2` |
+| whisper.cpp binary | GitHub release `ggml-org/whisper.cpp` **b5454** = same commit `d1be6fde11ac6e0407606b4e42fe72d34add8037` as stable tag **v1.9.5** | `whisper-b5454-xcframework.zip`, SHA-256 `e57f8c48933000acabc13bb913fbe82805d483a2deff692cc6738836bd92393b` (SwiftPM `binaryTarget` checksum, identical to GitHub asset digest) |
+| turbo weights | Hugging Face `ggerganov/whisper.cpp` commit `5359861c739e955e79d9a303bcbc70fb988958b1` | `ggml-large-v3-turbo.bin`, 1,624,555,275 B, SHA-256 `1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69` |
+| q5 weights | Same HF commit | `ggml-large-v3-turbo-q5_0.bin`, 574,041,195 B, SHA-256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2` |
 
-- 최신 안정 태그는 v1.9.6(2026-11-23)이지만 그 커밋으로 빌드된 공식 XCFramework가 없습니다. 그래서 **태그 커밋과 바이너리 커밋이 일치하는 v1.9.5 / b5454**를 택했습니다. (b5907은 v1.9.6 직전 다른 커밋의 프리릴리스입니다.)
-- 모델 URL은 `…/resolve/<커밋>/<파일>` 형태로 리비전까지 고정합니다. 설치기는 크기와 SHA-256을 확인한 뒤에만 원자적으로 옮깁니다.
+- The latest stable tag is v1.9.6 (2026-11-23), but there is no official XCFramework built from that commit. We therefore selected **v1.9.5 / b5454, where the tag commit and binary commit match**. (b5907 is a prerelease from a different commit just before v1.9.6.)
+- Model URLs are pinned down to the revision in the form `…/resolve/<commit>/<file>`. The installer moves files atomically only after verifying both size and SHA-256.
 
-## 2. 패키징 — 링크·임베드·서명
+## 2. Packaging — Linking, Embedding, Signing
 
-`whisper.framework`는 공식 **동적** 프레임워크(ad-hoc 서명, universal arm64/x86_64)이고 `GGML_METAL_EMBED_LIBRARY`로 빌드되어 Metal 셰이더 *소스*가 바이너리에 들어 있습니다. 그래서 `.metallib` 리소스, Xcode, Metal 툴체인 모두 필요 없습니다. 실행 시 셰이더를 컴파일합니다.
+`whisper.framework` is an official **dynamic** framework (ad-hoc signed, universal arm64/x86_64) built with `GGML_METAL_EMBED_LIBRARY`, so the Metal shader *source* is embedded in the binary. As a result, `.metallib` resources, Xcode, and the Metal toolchain are all unnecessary; shaders are compiled at runtime.
 
-- `swift build` / `swift run`: 그대로 동작합니다. SwiftPM이 `.build/<config>/whisper.framework`를 실행 파일 옆에 두고 `@loader_path` rpath를 넣습니다.
-- `.app` 번들(UI 담당, 실제 적용·검증됨):
+- `swift build` / `swift run`: works out of the box. SwiftPM places `.build/<config>/whisper.framework` next to the executable and adds an `@loader_path` rpath.
+- `.app` bundle (handled by UI, applied and verified):
   1. `cp -R .build/<config>/whisper.framework Maju.app/Contents/Frameworks/`
   2. `install_name_tool -add_rpath @executable_path/../Frameworks Maju.app/Contents/MacOS/Maju`
-  3. framework를 먼저 서명한 뒤 앱을 서명합니다. Developer ID 배포 시 같은 identity와 `--options runtime --timestamp`를 씁니다. ad-hoc + Hardened Runtime 조합에서는 Team ID가 달라 library validation이 framework를 거부하므로, ad-hoc 빌드에만 `com.apple.security.cs.disable-library-validation`을 넣습니다.
-- 빌드 부트스트랩: 첫 `swift build` 때 65.8 MB XCFramework를 GitHub에서 받습니다(체크섬 고정).
-- 비샌드박스 앱을 전제합니다. 모델 폴더를 다른 마주 빌드와 공유하기 때문입니다.
-- **종료 안전성**: 캐시된 whisper 컨텍스트가 살아 있는 채로 프로세스가 끝나면 ggml의 정적 Metal 디바이스 소멸자가 `GGML_ASSERT([rsets->data count] == 0)`로 SIGABRT(exit 134)를 냈습니다(QA 재현). LocalKit은 첫 모델 로드 때 `atexit` 훅을 등록합니다. 이 훅은 진행 중 디코드를 abort하고 끝나기를 기다린 뒤 컨텍스트를 해제합니다. atexit는 LIFO이므로 framework의 정적 소멸자보다 먼저 실행됩니다. `stop()` 후 종료와 **듣는 중 `exit(0)`** 모두 exit 0으로 확인했습니다(`maju-local-bench stop`, `quit-while-listening`). UI에 별도 종료 훅은 필요 없습니다.
+  3. Sign the framework first, then sign the app. For Developer ID distribution, use the same signing identity with `--options runtime --timestamp`. Under ad-hoc + Hardened Runtime, library validation rejects the framework because Team IDs differ, so add `com.apple.security.cs.disable-library-validation` to ad-hoc builds only.
+- Build bootstrap: the first `swift build` downloads the 65.8 MB XCFramework from GitHub (checksum-pinned).
+- Assumes a non-sandboxed app, since the model folder is shared with other Maju builds.
+- **Shutdown safety**: If the process exited while a cached whisper context was still alive, ggml's static Metal device destructor threw `GGML_ASSERT([rsets->data count] == 0)` causing SIGABRT (exit 134) (reproduced by QA). LocalKit registers an `atexit` hook on first model load. The hook aborts any in-progress decode, waits for it to finish, and frees the context. Because `atexit` runs LIFO, it executes before the framework's static destructors. Both exiting after `stop()` and **`exit(0)` while listening** were confirmed to exit 0 (`maju-local-bench stop`, `quit-while-listening`). No separate shutdown hook is needed in the UI.
 
-### 콜드/웜 로드 (실측)
+### Cold/Warm Load (Measured)
 
-| 상황 | 모델 로드 | 비고 |
+| Scenario | Model Load | Notes |
 |---|---|---|
-| 이 Mac에서 처음 로드(설치 직후 첫 실행) | turbo 8.25 s | 임베디드 Metal 소스 런타임 컴파일 (`compile_all` 라이브러리 약 30개) |
-| 이름이 바뀐 새 실행 파일(앱 업데이트에 해당) | turbo 6.79 s | macOS Metal 셰이더 캐시는 실행 파일 단위 → 새 바이너리는 다시 콜드 |
-| 같은 실행 파일 재실행 (셰이더 캐시 웜) | turbo 0.53–1.57 s, q5 0.24–0.28 s | 모델 파일은 OS 페이지 캐시에 있을 가능성 큼 (디스크 콜드는 sudo purge가 필요해 측정 안 함) |
-| 같은 프로세스 stop→start | 0 ms | `EngineCache`가 컨텍스트 유지 |
-| 첫 Apple Translation 호출 | 1.5 s | 세션 생성 + 번역 데몬 웜업, 이후 0.06–1.8 s |
+| First load on this Mac (first run right after install) | turbo 8.25 s | Runtime compilation of embedded Metal source (`compile_all`, ~30 libraries) |
+| New executable with a different name (equivalent to an app update) | turbo 6.79 s | macOS Metal shader cache is per executable → a new binary is cold again |
+| Relaunch of the same executable (shader cache warm) | turbo 0.53–1.57 s, q5 0.24–0.28 s | Model file is likely in the OS page cache (disk-cold requires `sudo purge` and was not measured) |
+| Same-process stop→start | 0 ms | `EngineCache` retains the context |
+| First Apple Translation call | 1.5 s | Session creation + translation daemon warm-up; subsequent calls 0.06–1.8 s |
 
-UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.turbo)`를 호출해 이 콜드 비용을 가릴 수 있습니다(동시 `start`와 한 번의 로드로 합쳐짐).
+When the local engine is selected, the UI can call `LocalModels.prewarm(.turbo)` at app launch to hide this cold cost (it coalesces with a concurrent `start` into a single load).
 
 
-## 3. 모델 설치 — `LocalModels`
+## 3. Model Installation — `LocalModels`
 
-- `installed(_:)`: 해시를 다시 계산하지 않는 동기 검사입니다. 고정 크기와 검증 기록 `.<파일>.verified.json`(sha256, size, mtime)이 모두 일치해야 true입니다.
-- `install(_:)`: 같은 경로에 고정 크기 파일이 이미 있으면 SHA-256을 확인해 **채택**합니다(다시 받지 않음). 없으면 고정 URL에서 받아 크기와 SHA-256을 확인하고 원자적으로 이동합니다. 같은 모델을 동시에 설치하려는 호출은 한 번의 다운로드로 합쳐지며, 다른 모델은 건드리지 않습니다.
-- 실측: 공유 폴더의 두 파일을 채택하는 데 turbo 0.7 s, q5 0.3 s가 걸렸습니다. `MAJU_MODELS_DIR`을 스크래치 폴더로 돌려 **실제 다운로드 경로**도 확인했습니다(turbo 159.8 s, q5 60.1 s, 고정 URL, SHA-256 일치).
-- **다운그레이드 없음**: 요청한 모델이 없으면 `start`는 `LocalKitError.modelNotInstalled(model)`을 던집니다. whisper.cpp가 Metal 백엔드를 보고하지 않으면 `metalUnavailable`을 던집니다. q5나 CPU로 바꿔 실행하지 않습니다(테스트 `missingModelNeverDowngrades`).
+- `installed(_:)`: synchronous check that does not rehash the file. Returns `true` only if both the pinned file size and the verification receipt `.<file>.verified.json` (sha256, size, mtime) match.
+- `install(_:)`: if a file of the pinned size already exists at the same path, verifies SHA-256 and **adopts** it (without re-downloading). Otherwise downloads from the pinned URL, verifies size and SHA-256, and moves it atomically. Concurrent install calls for the same model coalesce into a single download and leave other models untouched.
+- Measured: adopting the two files in the shared folder took 0.7 s for turbo and 0.3 s for q5. The **actual download path** was also verified by pointing `MAJU_MODELS_DIR` to a scratch folder (turbo 159.8 s, q5 60.1 s, pinned URLs, SHA-256 matched).
+- **No downgrade**: if the requested model is missing, `start` throws `LocalKitError.modelNotInstalled(model)`. If whisper.cpp does not report a Metal backend, it throws `metalUnavailable`. It never falls back to q5 or CPU (test `missingModelNeverDowngrades`).
 
-## 4. 스트리밍 인식 — `LocalRecognizer`
+## 4. Streaming Recognition — `LocalRecognizer`
 
-마이크 오디오(모노 16 kHz Float32)는 `push`로 순서대로 들어옵니다. `push`는 GPU를 기다리지 않습니다.
+Microphone audio (mono 16 kHz Float32) is pushed sequentially via `push`. `push` never blocks waiting on the GPU.
 
-- **VAD**: 20 ms 프레임 에너지에 적응형 잡음 바닥을 씁니다(onset은 바닥 +10 dB, 유지는 +6 dB, 절대 하한 −55 dBFS). 60 ms 연속 유성음이면 발화가 열리고 **400 ms pre-roll**로 첫 음소를 보존합니다. **보수적 끝점**은 무음 800 ms이며, 끝에는 250 ms post-roll을 남깁니다. 120 ms 미만 클릭은 버립니다.
-- **정상 잡음 거부**: 열린 발화의 최근 1.5 s 에너지 범위가 6 dB 미만이면 선풍기·에어컨 같은 정상 잡음으로 봅니다. 그 수준을 새 바닥으로 삼고, 그 앞에 실제 말소리가 있으면 그 부분만 끝점 처리합니다. 디지털 무음 뒤에 −49 dBFS 팬 잡음이 이어진 실측에서 거부 전에는 whisper가 "안녕하세요."를 환각했고, 거부 후에는 자막이 0건이었습니다.
-- **partial**: 열린 창 전체를 약 0.5 s마다 다시 디코드합니다(첫 partial은 발화 시작 후 0.45 s). 최신 요청 하나만 남기고(coalesce), final 디코드가 큐에 있으면 partial을 건너뛰거나 진행 중인 것을 abort합니다.
-- **자막 계약**: 끊김 없는 발화 하나에 **UUID 하나**가 붙습니다. partial은 그때까지의 **누적 전체 텍스트**이므로 같은 행을 교체하면 됩니다. final은 끝점이나 `stop()`에서 **정확히 한 번** 옵니다. source가 빈 final은 그 partial 행을 철회한다는 뜻입니다. `language`는 원문 언어 `"en"`/`"ko"`이며 whisper는 항상 *transcribe*만 하고 translate는 하지 않습니다.
-- **슬라이딩 창**: 18 s 넘게 끊김 없이 이어지면 최근 4 s 중 가장 조용한 100 ms 지점에서 내부 창을 자르고, 다음 창은 그 앞 **1 s를 겹쳐** 다시 디코드합니다. 내부 창의 결과는 같은 UUID의 partial로 누적될 뿐 final을 만들지 않으므로, Decision이 일찍 트리거되지 않습니다. 안전 상한으로 120 s를 넘은 외부 발화는 final로 닫습니다.
-- **중복 제거(경계 전용)**: 새 창 앞부분이 이전 창 끝과 겹치는 단어열만 지웁니다. 잘린 첫 단어 1개는 건너뛰어도 되고, 4단어 이상이면 1단어 불일치를 허용합니다. 한국어는 조사 차이를 허용합니다. 겹침 길이로 맞는 후보가 여럿이면(경계의 "thank you, thank you"처럼 실제 반복이 있을 때) **겹침 시간 × 이 창의 발화 속도 + ½ 단어**에 가장 가까운 후보를 고릅니다. 연속된 다른 발화 사이(예: "Yes." 다음 "Yes.")나 창 내부의 반복은 지우지 않습니다. 4회를 넘는 연속 반복(디코더 루프)만 4회로 자릅니다.
-- **언어**: `start(language: nil)`이면 EN/KO 자동입니다. whisper 언어 확률을 en과 ko로만 제한해 비교합니다. 1 s 이상 오디오에서 한쪽 비중이 85 % 이상이고 절대 확률이 0.5 이상이면 그 판정을 발화 단위로 재사용합니다. 신뢰도가 낮을 때(단독 "네"는 en 0.054 / ko 0.040)에는 **ko와 en으로 둘 다 디코드**해 내용 토큰 확률, 문자 체계 일치, 단독 글자·숫자 패널티로 고릅니다. 이 처리로 "D"/"0" 대신 "네."가 나옵니다. `"en"`/`"ko"`는 고정 방향이며 `setLanguage`는 다음 디코드부터 적용됩니다.
-- **환각 필터**: `[BLANK_AUDIO]`, 효과음 괄호, ♪를 지웁니다. 방송 크레딧류("시청해주셔서 감사합니다", "Thanks for watching")가 발화 전체일 때만 버립니다. "you"/"thank you" 같은 약한 문구는 whisper의 no-speech 확률이 높고 짧을 때만 버립니다. 실제 짧은 응답("네", "Yes.", "감사합니다")은 대상에서 뺐습니다.
-- **bounded backlog**: 디코드 대기 오디오는 최대 60 s이고, 넘치면 가장 오래된 창부터 버립니다. 닫혀야 할 발화는 그래도 final을 받습니다(테스트 `backlogIsBoundedAndEveryCaptionStillCloses`).
-- **stop**: 진행 중 발화를 flush해 final을 보내고, 대기 중 디코드를 비운 뒤 반환합니다. 반환 후에는 콜백이 없고 `push`는 무시됩니다. 로드된 모델은 캐시에 남아 재시작이 즉시 됩니다(0 ms). 모델을 바꾸면 이전 컨텍스트를 먼저 해제합니다.
-- **결정적 디코드**: 3 s 미만 창은 temperature fallback 없이 greedy로만 디코드합니다. 한 단어 응답("네", p≈0.36)은 평균 log-prob이 −1 아래라 fallback이 매번 무작위로 다시 샘플링했고, 같은 오디오가 "네." 또는 "0."으로 바뀌었습니다(실행 A). 긴 창은 루프 방지를 위해 fallback(0.2 단계, best_of 3)을 유지합니다. partial은 감지된 최선 언어로 한 번만, fallback 없이 디코드합니다.
-- `audio_ctx`(인코더 길이 축소)는 끕니다. 실측에서 turbo가 완전히 깨진 문장을 내놓았고, whisper.cpp는 이 값을 state에 남겨 다음 언어 감지에도 영향을 줍니다.
+- **VAD**: uses 20 ms frame energy with an adaptive noise floor (onset at floor +10 dB, hold at +6 dB, absolute lower bound −55 dBFS). 60 ms of continuous voiced audio opens an utterance, with a **400 ms pre-roll** to preserve the initial phoneme. **Conservative endpointing** requires 800 ms of silence and keeps a 250 ms post-roll at the end. Clicks shorter than 120 ms are discarded.
+- **Stationary noise rejection**: if the most recent 1.5 s of an open utterance has an energy range under 6 dB, it is treated as stationary noise such as a fan or air conditioner. That level becomes the new noise floor, and if real speech preceded it, only that portion is endpointed. In a real measurement where −49 dBFS fan noise followed digital silence, whisper hallucinated "안녕하세요." ("Hello.") before rejection, and produced 0 captions after rejection.
+- **Partials**: re-decodes the entire open window roughly every 0.5 s (first partial 0.45 s after utterance onset). Coalesces to keep only the latest request; if a final decode is queued, skips the partial or aborts an in-progress one.
+- **Caption contract**: each continuous utterance gets **one UUID**. Partials carry the **cumulative full text** so far, so the consumer simply replaces the same row. A final arrives **exactly once** at endpointing or `stop()`. A final with an empty source retracts that partial row. `language` is the source language `"en"`/`"ko"`, and whisper always *transcribes* and never translates.
+- **Sliding window**: if speech continues uninterrupted past 18 s, an internal window is cut at the quietest 100 ms point within the last 4 s, and the next window re-decodes with a **1 s overlap** before that cut. Internal window results accumulate as partials under the same UUID without producing a final, so Decision is not triggered early. As a safety cap, an outer utterance exceeding 120 s is closed as final.
+- **Deduplication (boundary-only)**: strips only word sequences at the start of the new window that overlap the end of the previous window. Up to 1 clipped first word may be skipped, and 1 word mismatch is allowed for overlaps of 4+ words. Korean allows particle differences. When multiple overlap lengths match (real repetition across the boundary, such as "thank you, thank you"), selects the candidate closest to **overlap duration × this window's speaking rate + ½ word**. Repetitions across consecutive separate utterances (e.g., "Yes." followed by "Yes.") or within a single window are never stripped. Only consecutive repetitions exceeding 4 times (decoder loops) are capped at 4.
+- **Language**: `start(language: nil)` enables EN/KO auto detection. Whisper language probabilities are restricted to `en` and `ko` and compared. On ≥ 1 s of audio, if one side accounts for ≥ 85% share and ≥ 0.5 absolute probability, that decision is reused for the utterance. When confidence is low (standalone "네" ["yes"] gives en 0.054 / ko 0.040), **decodes with both `ko` and `en`** and chooses using content-token probability, script consistency, and a penalty for standalone single letters or digits. This produces "네." instead of "D"/"0". `"en"`/`"ko"` sets a fixed direction, and `setLanguage` applies starting from the next decode.
+- **Hallucination filter**: strips `[BLANK_AUDIO]`, sound-effect brackets, and ♪. Broadcast credits ("시청해주셔서 감사합니다" ["Thank you for watching"], "Thanks for watching") are dropped only when they make up the entire utterance. Weak phrases like "you"/"thank you" are dropped only when short and whisper's no-speech probability is high. Real short responses ("네" ["yes"], "Yes.", "감사합니다" ["thank you"]) are excluded.
+- **Bounded backlog**: pending decode audio is capped at 60 s; when exceeded, the oldest windows are dropped first. Utterances that need to close still receive their final (test `backlogIsBoundedAndEveryCaptionStillCloses`).
+- **Stop**: flushes any open utterance to emit its final, drains pending decodes, and returns. After returning, no callbacks fire and `push` is ignored. The loaded model remains cached so restart is instant (0 ms). Switching models frees the previous context first.
+- **Deterministic decode**: windows shorter than 3 s decode greedily without temperature fallback. One-word responses ("네", p ≈ 0.36) have average log-prob below −1, so fallback randomly resampled every time and the same audio alternated between "네." and "0." (Run A). Longer windows keep fallback (0.2 steps, best_of 3) to prevent loops. Partials decode once in the best detected language without fallback.
+- `audio_ctx` (reduced encoder length) is disabled. In measurements, `turbo` output completely garbled sentences with it, and whisper.cpp leaves this value in state where it also affects subsequent language detection.
 
-## 5. 번역 — `MacTranslator`
+## 5. Translation — `MacTranslator`
 
-- `TranslationSession(installedSource:target:preferredStrategy:)`로 **이미 설치된 팩만** 씁니다. 다운로드는 UI의 `.translationTask(source:target:preferredStrategy: .highFidelity)` + `prepareTranslation()`이 맡습니다.
-- **전략을 명시하는 이유(실측)**: Apple의 기본 전략은 실행 파일 `LC_BUILD_VERSION`에 기록된 SDK 버전에 따라 달라집니다. CLT `swift build`는 SDK 26.0을 기록하고 그때 기본값은 `.lowLatency`입니다. SDK 27.2 링크 바이너리는 `.highFidelity`가 기본입니다. 이 Mac에는 EN↔KO **highFidelity 팩만** 설치되어 있어, 기본값을 쓰면 SwiftPM 바이너리에서 모든 번역이 `notInstalled`로 실패했습니다(QA가 `vtool`로 SDK 필드만 바꿔 독립 재현). 지금은 `.highFidelity` → `.lowLatency` 순으로 설치 여부를 확인해 설치된 쪽을 `installed`와 `translate`에 똑같이 씁니다.
-- **단독 긍정 응답 보정(실측 후 적용)**: Apple은 ko→en에서 단독 "네"를 "you", 단독 "예"를 "old times"로 번역합니다("네."는 "Yes."로 정상). Apple 번역을 먼저 호출해 팩 오류가 그대로 드러나게 한 뒤, **발화 전체**가 네/예/넵/넹/응(반복형 포함)일 때만 "Yes."(질문형은 "Yes?", 두 번이면 "Yes, yes.")로 바꿉니다. "네, 맞아요."→"Yes, that's right.", "네 개만 보내 주세요."→"Please send only four.", "오전에만 가능해요."→"It's only possible in the morning."처럼 다른 문장은 Apple 결과를 그대로 둡니다.
-- **요일 가드(좁게)**: Apple이 "…hold 15 Navara units until Thursday…"를 "수요일까지…"로 번역한 사례가 실측됐습니다(QA). 다음 조건을 모두 만족할 때만 번역의 요일을 원문 요일로 바꿉니다. 원문과 번역에 명시적 요일이 각각 정확히 하나이고 서로 다를 것. 원문 요일이 직접 날짜로 쓰였을 것(영어는 until/by/on/to… 뒤나 문두, 한국어는 까지/에/로/부터… 앞). 양쪽 모두 상대 날짜 표현(the day before/after, days, 전날, 다음 날, 하루, 이틀, ~일 전/후…)이 없을 것. 상대 날짜는 다른 요일이 맞는 번역이기 때문입니다. 회귀 테스트로 보장합니다.
+- Uses `TranslationSession(installedSource:target:preferredStrategy:)` to use **only already-installed packs**. Downloads are handled by the UI's `.translationTask(source:target:preferredStrategy: .highFidelity)` + `prepareTranslation()`.
+- **Why the strategy is explicit (measured)**: Apple's default strategy depends on the SDK version stamped in the executable's `LC_BUILD_VERSION`. CLT `swift build` stamps SDK 26.0, where the default is `.lowLatency`. Binaries linked with SDK 27.2 default to `.highFidelity`. Because this Mac has only the EN↔KO **highFidelity pack** installed, using the default caused all translations in SwiftPM binaries to fail with `notInstalled` (independently reproduced by QA by patching only the SDK field with `vtool`). We now check availability in `.highFidelity` → `.lowLatency` order and use the installed strategy identically for both `installed` and `translate`.
+- **Standalone affirmative correction (applied after measurement)**: In ko→en, Apple translates standalone "네" ("yes") as "you" and standalone "예" ("yes") as "old times" ("네." with a period translates normally as "Yes."). Apple Translation is still called first so pack errors surface as-is, and the result is replaced with "Yes." ("Yes?" for question forms, "Yes, yes." if doubled) **only when the entire utterance** is 네/예/넵/넹/응 (including repeated forms). Other sentences such as "네, 맞아요." → "Yes, that's right.", "네 개만 보내 주세요." → "Please send only four.", and "오전에만 가능해요." → "It's only possible in the morning." keep Apple's output unchanged.
+- **Weekday guard (narrow)**: Measured a case where Apple translated "…hold 15 Navara units until Thursday…" as "수요일까지…" ("until Wednesday…") (QA). Replaces the weekday in the translation with the source weekday only when all of the following hold: both source and translation contain exactly one explicit weekday and they differ; the source weekday is used as a direct date (in English, after `until`/`by`/`on`/`to`… or at sentence start; in Korean, before `까지`/`에`/`로`/`부터`…); and neither side contains a relative-date expression (`the day before`/`after`, `days`, `전날` [day before], `다음 날` [next day], `하루` [one day], `이틀` [two days], `~일 전`/`후` [~ days before/after]…), because a different weekday is the correct translation for relative dates. Enforced by regression tests.
 
-## 6. 벤치마크 방법
+## 6. Benchmark Methodology
 
-- **표본(공유 EN/KO 세트)**: `maju-local-bench`의 `Samples.conversation`에 있습니다. `say -v Samantha`(en_US)와 `say -v Yuna`(ko_KR)를 `--data-format=LEF32@16000` WAV로 **파일에 직접** 합성합니다(스피커 재생 없음). 내용은 영어 질문 ↔ 한국어 답(같은 일정), 단독 "네."와 "Yes.", 사람·프로젝트 이름(Yuna, Maju, Daniel, Gemini Whisper, Orion, 김민준), 날짜·시간(3월 15일 목요일 오전 10시, December 6th), 부정, 수량 함정(fifteen vs fifty, 열다섯 vs 쉰), 오전 문장입니다.
-- **스트리밍 측정**: 실제 `LocalRecognizer`(Metal)에 100 ms 청크를 **실시간 속도**로 push합니다. 앞 0.8 s와 뒤 1.2 s, 그리고 음성 전체에 −62 dBFS 백색 잡음(조용한 방 + 마이크 대역)을 섞었습니다. final과 번역이 나올 때까지 잡음은 계속 흐릅니다. 콜백 시각은 벽시계로 기록합니다.
-  - *첫 interim* = 발화 시작(첫 −45 dBFS 프레임이 "말해진" 시각) → 첫 partial 콜백
-  - *첫 interim 번역* = 같은 시작 → 첫 partial의 `MacTranslator` 결과
-  - *EOS→final* = 발화 끝(마지막 −45 dBFS 프레임) → final 콜백 (끝점 대기 0.8 s 포함)
-  - *EOS→번역 자막* = 발화 끝 → final의 `MacTranslator.translate` 반환 (= 최종 번역 자막이 뜨는 시점)
-  - partial과 final은 UI처럼 바로 Apple Translation에 보냅니다(동시 호출 가능).
-- **회차**: 모델마다 새 프로세스를 띄우고, `auto-cold`(첫 표본이 프로세스의 첫 디코드·첫 번역), `auto-warm`, `fixed-warm`(표본 언어로 `setLanguage`) 순서로 돌립니다. 셰이더 캐시는 웜 상태입니다(진짜 첫 실행 비용은 위 콜드 표 참고).
-- **정확도**: WER(영어, 단어)와 CER(한국어, 공백·문장부호 제외)은 **글자 그대로** 비교합니다. 그래서 "fifteenth"→"15th", "열다섯"→"15" 같은 정상적인 숫자 표기도 오류로 셉니다. 대신 이름·숫자·부정 **핵심어 검사**는 허용 표기(15/fifteenth, 열다섯/15 …)를 함께 받습니다.
+- **Samples (shared EN/KO set)**: defined in `Samples.conversation` in `maju-local-bench`. Synthesized **directly to files** as `--data-format=LEF32@16000` WAV using `say -v Samantha` (en_US) and `say -v Yuna` (ko_KR) (no speaker playback). Contents cover English questions ↔ Korean replies (same schedule), standalone "네." ("Yes.") and "Yes.", people and project names (Yuna, Maju, Daniel, Gemini Whisper, Orion, 김민준 [Kim Minjun]), dates/times (3월 15일 목요일 오전 10시 [Thursday, March 15 at 10 AM], December 6th), negations, quantity traps (`fifteen` vs `fifty`, `열다섯` [15] vs `쉰` [50]), and a morning sentence.
+- **Streaming measurement**: pushes 100 ms chunks into the real `LocalRecognizer` (Metal) **at real-time pace**. Mixes −62 dBFS white noise (quiet room + microphone band) into 0.8 s leading silence, 1.2 s trailing silence, and the entire speech segment. Noise continues streaming until final and translation arrive. Callback times are recorded by wall clock:
+  - *First interim* = speech onset (when the first −45 dBFS frame is "spoken") → first partial callback
+  - *First interim translated* = same onset → `MacTranslator` result for the first partial
+  - *EOS→final* = end of speech (last −45 dBFS frame) → final callback (includes the 0.8 s endpoint wait)
+  - *EOS→translated caption* = end of speech → `MacTranslator.translate` return for the final (= when the final translated caption appears)
+  - Partials and finals are sent straight to Apple Translation just like in the UI (concurrent calls allowed).
+- **Passes**: launches a fresh process per model and runs `auto-cold` (first sample is the process's first decode and first translation), `auto-warm`, and `fixed-warm` (`setLanguage` set to the sample's language) in order. Shader cache is warm (see the cold load table above for true first-run cost).
+- **Accuracy**: WER (English, word-level) and CER (Korean, excluding spaces and punctuation) compare **literally**. As a result, normal numeric formatting like `"fifteenth"` → `"15th"` or `"열다섯"` → `"15"` counts as an error. Instead, the **keyword check** for names, numbers, and negations accepts valid equivalents (`15`/`fifteenth`, `열다섯`/`15`, …).
 
-## 7. 결과 — 실행 A (커밋 8cab434 빌드, 2026-12-06, 실제 Metal + 실제 Apple Translation, 합성 음성)
+## 7. Results — Run A (commit 8cab434 build, 2026-12-06, real Metal + real Apple Translation, synthesized speech)
 
-### 7.1 단계별 중앙값 (범위), ms
+### 7.1 Stage Medians (Range), ms
 
-| 모델 | 회차 | 첫 interim | 첫 interim 번역 | EOS→final | EOS→번역 자막 | 원문 핵심어 누락 |
+| Model | Pass | First interim | First interim translated | EOS→final | EOS→translated caption | Source keyword misses |
 |---|---|---|---|---|---|---|
 | turbo | auto-cold | 1252 (1118–1460) | 1430 (1295–3028) | 1384 (1221–2747) | 2065 (1652–4853) | 제미니 |
-| turbo | auto-warm | 1212 (1131–1590) | 1531 (1237–2607) | 1342 (1173–1850) | 1865 (1669–2780) | 네(ko-yes→en), 제미니 |
-| turbo | fixed-warm | 837 (814–913) | 1112 (855–1584) | 1242 (1135–1629) | 1635 (1363–2515) | 네("0."), 제미니 |
+| turbo | auto-warm | 1212 (1131–1590) | 1531 (1237–2607) | 1342 (1173–1850) | 1865 (1669–2780) | 네 (ko-yes→en), 제미니 |
+| turbo | fixed-warm | 837 (814–913) | 1112 (855–1584) | 1242 (1135–1629) | 1635 (1363–2515) | 네 ("0."), 제미니 |
 | q5 | auto-cold | 1142 (1127–1427) | 1396 (1188–1606) | 1223 (1134–1798) | 1694 (1382–2183) | 제미니 |
-| q5 | auto-warm | 1121 (1117–1427) | 1320 (1156–1646) | 1229 (1116–1943) | 1609 (1300–2140) | 네(ko-yes→en), 제미니 |
+| q5 | auto-warm | 1121 (1117–1427) | 1320 (1156–1646) | 1229 (1116–1943) | 1609 (1300–2140) | 네 (ko-yes→en), 제미니 |
 | q5 | fixed-warm | 824 (808–831) | 1004 (861–1874) | 1192 (1143–1256) | 1533 (1306–1895) | 제미니 |
 
-- **집계 규칙**: 이 표와 요약 표의 중앙값은 회차별 9개 표본의 일반 중앙값(5번째 값)입니다. 값이 짝수 개면(첫 interim) 가운데 두 값의 평균입니다. 하네스가 출력하는 "warm medians" 한 줄(turbo 913/1280/1801 ms, q5 831/1209/1565 ms)은 auto-warm과 fixed-warm 18개를 합친 **위쪽 중앙값**(`sorted[count/2]`)이라 값이 다릅니다. 원자료는 §7.2–7.3 표입니다.
-- **첫 interim이 관측된 표본 수**: 웜 회차는 모델마다 18개 중 17개입니다(auto-warm의 단독 "네"는 0.45 s 전에 끝나 partial 없이 final만 옴). auto-cold는 turbo 9개 중 7개(네, 오전에만 가능해요), q5 9개 중 8개입니다. interim이 없는 표본은 중앙값에서 빠집니다.
-- 고정 방향은 EN/KO 감지(인코더 1회, 약 0.3 s)를 건너뛰므로 첫 interim이 약 0.35 s 빠릅니다.
-- auto-cold의 긴 꼬리(turbo ko-morning 2747 ms, en-yes 2186 ms)는 짧은 발화의 partial이 감지 + 이중 디코드로 GPU를 약 1 s 잡고 있다가 final을 늦춘 경우입니다. 이 실행 **뒤에** partial은 감지 결과의 최선 언어로 한 번만 디코드하도록 고쳤습니다.
-- 단독 "네"가 실패한 두 경우(auto-warm의 en 판정, fixed-warm의 "0.")의 원인은 whisper **temperature fallback**입니다. 한 단어 응답은 평균 log-prob이 −1 아래라 매번 무작위 재샘플링이 일어났습니다. 이 실행 **뒤에** 3 s 미만 창은 greedy 고정으로 바꿨고, 같은 오디오를 잡음 시드 20개로 돌려 "네." 20/20, "네네." 20/20(감지 사용 시)을 확인했습니다(§7.4).
-- 번역 지연의 이상치(ko-names 4.85 s, 첫 interim 번역 3.0 s)는 Apple Translation 호출 자체가 늦어진 경우입니다. 같은 문장을 다시 번역하면 0.3–0.4 s가 걸립니다.
+- **Aggregation rule**: Medians in this table and the summary table are the standard median of the 9 samples per pass (5th value); when there is an even count (first interim), the average of the two middle values. The single "warm medians" line printed by the harness (turbo 913/1280/1801 ms, q5 831/1209/1565 ms) pools all 18 samples from `auto-warm` and `fixed-warm` and takes the **upper median** (`sorted[count/2]`), so those values differ. Raw data is in §§7.2–7.3.
+- **Samples with an observed first interim**: in warm passes, 17 of 18 per model (standalone "네" in `auto-warm` finishes before 0.45 s and emits only a final with no partial). In `auto-cold`, 7 of 9 for turbo ("네" ["yes"], "오전에만 가능해요" ["Only available in the morning"]), 8 of 9 for q5. Samples without an interim are excluded from the median.
+- Fixed direction skips EN/KO detection (1 encoder pass, ~0.3 s), making first interim ~0.35 s faster.
+- The long tail in `auto-cold` (turbo `ko-morning` 2747 ms, `en-yes` 2186 ms) occurred when a short utterance's partial held the GPU for ~1 s with detection + dual decode, delaying the final. **After** this run, partials were changed to decode once in the best detected language.
+- Both cases where standalone "네" ("yes") failed (`en` detection in `auto-warm`, `"0."` in `fixed-warm`) were caused by whisper **temperature fallback**. One-word responses have average log-prob below −1, so random resampling happened on every run. **After** this run, windows under 3 s were locked to greedy decoding, and re-running the same audio across 20 noise seeds confirmed `"네."` 20/20 and `"네네."` 20/20 (with detection enabled) (§7.4).
+- Translation latency outliers (`ko-names` 4.85 s, first interim translation 3.0 s) were due to slow Apple Translation calls themselves. Re-translating the same sentence takes 0.3–0.4 s.
 
-### 7.2 표본별 — turbo
+### 7.2 Per-Sample — turbo
 
 | model | pass | sample | lang | first interim | first interim translated | EOS→final | EOS→translated | WER/CER | missing (source) | missing (translation) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -160,7 +162,7 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 | turbo | fixed-warm | en-yes | en | 824 | 1021 | 1187 | 1378 | 0.00 | — | — |
 | turbo | fixed-warm | ko-morning | ko | 850 | 1131 | 1135 | 1363 | 0.00 | — | — |
 
-### 7.3 표본별 — q5
+### 7.3 Per-Sample — q5
 
 | model | pass | sample | lang | first interim | first interim translated | EOS→final | EOS→translated | WER/CER | missing (source) | missing (translation) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -192,53 +194,53 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 | q5 | fixed-warm | en-yes | en | 826 | 1019 | 1192 | 1447 | 0.00 | — | — |
 | q5 | fixed-warm | ko-morning | ko | 831 | 1874 | 1144 | 1657 | 0.00 | — | — |
 
-### 7.4 짧은 응답 (수정 후 빌드, 스트리밍 final과 같은 창: 잡음 pre-roll 0.4 s + 발화 + post-roll 0.25 s)
+### 7.4 Short Responses (post-fix build, same window as streaming final: 0.4 s noise pre-roll + utterance + 0.25 s post-roll)
 
-| 발화 | 자동(EN/KO) | 고정 ko | 고정 en |
+| Utterance | Auto (EN/KO) | Fixed ko | Fixed en |
 |---|---|---|---|
-| 네. | [ko] 네. | 네. | "." (영어로 강제 시 실패) |
-| 예. / 응. / 아니요. / 좋아요. / 맞아요. | [ko] 모두 정답 | 모두 정답 | Yeah / Um / No / 좋아요 / Right |
-| 네네. | [ko] 네네. | 네네. | Yes. |
-| 네 개요. | [ko] 4개요. | 4개요. | 4개 |
-| Yes. / No. / Okay. / Sure. / Thanks. | [en] 모두 정답 | 예 / no / 오케이 / Sure / 감사합니다 | 모두 정답 |
+| 네. ("Yes.") | [ko] 네. | 네. | "." (fails when forced to English) |
+| 예. / 응. / 아니요. / 좋아요. / 맞아요. ("Yes / Yeah / No / Sounds good / That's right") | [ko] all correct | All correct | Yeah / Um / No / 좋아요 / Right |
+| 네네. ("Yes, yes.") | [ko] 네네. | 네네. | Yes. |
+| 네 개요. ("Four of them.") | [ko] 4개요. | 4개요. | 4개 |
+| Yes. / No. / Okay. / Sure. / Thanks. | [en] all correct | 예 / no / 오케이 / Sure / 감사합니다 | All correct |
 | Fifteen. | [en] 15. | 15. | 15. |
 
-자동 모드 14/14(숫자 표기 포함)입니다. 잡음 시드 20개 반복: "네." 자동 20/20, 고정 ko 20/20. "Yes." 20/20. 고정 방향을 **반대 언어**로 두면 짧은 응답은 번역되거나 깨집니다(예: 영어 고정에 "맞아요."→"Right."). 이것은 whisper의 성질이며, 고정 방향은 화자 언어가 확실할 때만 쓰는 것이 맞습니다.
+Auto mode scored 14/14 (including numeric formatting). Across 20 noise seeds: "네." auto 20/20, fixed ko 20/20; "Yes." 20/20. Setting fixed direction to the **opposite language** causes short responses to be translated or garbled (e.g., "맞아요." under fixed English → "Right."). This is a property of whisper; fixed direction should only be used when the speaker's language is known.
 
-### 7.5 긴 발화·무음·정지 (실행 A)
+### 7.5 Long Utterances, Silence, and Stop (Run A)
 
-| 시험 | 결과 |
+| Test | Result |
 |---|---|
-| 영어 45.4 s 연속(문장 사이 쉼 < 0.8 s), turbo | 외부 UUID **1개**, final **1개**, 내부 창 3개, 경계 중복 3-gram **0**, WER 0.097(대부분 숫자 표기), "Thank you. Thank you all" 반복 보존. 원문 대비 벽시계 +2.3 s(끝점 + 마지막 창 디코드) |
-| 한국어 39.0 s 연속, turbo | UUID 1개, final 1개, 창 3개, CER 0.097, "네 네 모두 감사합니다" 반복 보존. **경계 중복 1건**: "1초 미만이면 초 미만이면" — 새 창 첫 단어가 잘려 "1초"→"초"로 디코드됨. 이 실행 뒤에 "잘린 첫 단어 = 이전 단어의 접미사" 규칙을 추가했고(다음 단어 일치 필요), 회귀 테스트로 고정 |
-| 같은 두 개, q5 | 같은 구조. 영어 한 창에서 구두점·대문자 소실("daniel is updating the gemini whisper build and he said…") |
-| 45 s 무음: 방 잡음 20 s → 디지털 0 10 s → −53 dBFS 팬 잡음 15 s | 자막 **0건**(팬 구간은 정상 잡음 거부로 버림). 정상 잡음 거부 전 통합 테스트에서는 −49 dBFS 팬 잡음에서 "안녕하세요." 환각 → 거부 후 0건 |
-| 발화 60 % 지점에서 `stop()` | 363 ms 만에 반환. 반환 **전**에 final "Hi Yuna, can we move the Maju demo to Thursday?" 도착, 반환 후 콜백 0, 재시작 0 ms |
-| 듣는 중 `exit(0)` / stop 후 종료 | 둘 다 exit 0 (수정 전 QA 재현: SIGABRT 134) |
-| 디코드 지연 0.6 s인 가짜 백엔드로 burst push (단위 테스트) | 대기 상한 6 s에서 창 폐기, 화면에 나온 모든 행이 final 정확히 1개 |
+| English 45.4 s continuous (pauses between sentences < 0.8 s), turbo | **1** outer UUID, **1** final, 3 internal windows, **0** boundary duplicate 3-grams, WER 0.097 (mostly numeric formatting), `"Thank you. Thank you all"` repetition preserved. Wall clock +2.3 s over audio end (endpointing + final window decode) |
+| Korean 39.0 s continuous, turbo | 1 UUID, 1 final, 3 windows, CER 0.097, `"네 네 모두 감사합니다"` ("Yes, yes, thank you all") repetition preserved. **1 boundary duplicate**: `"1초 미만이면 초 미만이면"` ("if under 1 second, under second") — the new window's first word was clipped and decoded as `"1초"` → `"초"`. After this run, added a "clipped first word = suffix of previous word" rule (requiring the next word to match) and locked it with a regression test |
+| Same two, q5 | Same structure. Loss of punctuation and capitalization in one English window (`"daniel is updating the gemini whisper build and he said…"`) |
+| 45 s silence: 20 s room noise → 10 s digital zero → 15 s −53 dBFS fan noise | **0** captions (fan segment discarded by stationary noise rejection). In an integration test prior to stationary noise rejection, −49 dBFS fan noise hallucinated `"안녕하세요."` ("Hello.") → 0 captions after rejection |
+| `stop()` at 60% into utterance | Returned in 363 ms. Final `"Hi Yuna, can we move the Maju demo to Thursday?"` arrived **before** return; 0 callbacks after return; 0 ms restart |
+| `exit(0)` while listening / exit after stop | Both exit 0 (pre-fix QA repro: SIGABRT 134) |
+| Burst push against mock backend with 0.6 s decode latency (unit test) | Windows dropped at 6 s backlog cap; every row shown on screen still received exactly 1 final |
 
-### 7.6 이름·숫자·의미 오류 기록
+### 7.6 Log of Name, Number, and Semantic Errors
 
-| 출처 | 원문(합성) | 결과 | 비고 |
+| Origin | Source (Synthesized) | Output | Notes |
 |---|---|---|---|
-| ASR turbo·q5 | 제미니 위스퍼 빌드 | 재민이 위스퍼필드 | 한국어 고유명사, 모든 회차 |
-| ASR turbo·q5 | 다니엘이 제미니 위스퍼 빌드를 | 다니엘 이재민이 위스퍼필드를 | 긴 한국어 |
-| ASR turbo·q5 | 민준 | 민주 | 긴 한국어 |
-| ASR q5만 | 쉰 개만 | 5개만 | 오프라인 디코드 4/4, 스트리밍에서는 50개 |
-| ASR (QA 독립 표본) | Novera | Navara | 영어 고유명사 |
-| ASR (QA 독립 표본) | 네 개만 보내 주세요 | 내게만 보내주세요 | 수량이 "나에게만"으로 바뀜 — 의미 오류 |
-| ASR 정상 | fifteen / fifty / 열다섯 / 쉰 | 15 / 50 / 15 / 50 | 숫자로 표기, 부정(don't, 마세요, 않았다) 모두 유지 |
-| Apple ko→en | 단독 "네" / "예" | you / old times | **보정됨** → "Yes." |
-| Apple ko→en | 쉰 개만 필요해요 | Only six are needed | ASR이 "50개"로 쓰면 "Only 50"으로 정상 |
-| Apple en→ko | …until Thursday… | 수요일까지 (QA) | **좁은 요일 가드로 보정** → 목요일까지 |
-| Apple en→ko | Whisper / Daniel | 휘퍼 / 대니얼 | "대니얼"은 정상 음차, "휘퍼"는 오류(미보정) |
-| Apple ko→en | 제미니 위스퍼(ASR이 재민이 위스퍼필드로 씀) | Jae-min's Whisper Field | ASR 오류가 번역으로 전파 — UI 사전 교정 대상 |
+| ASR turbo & q5 | 제미니 위스퍼 빌드 ("Gemini Whisper build") | 재민이 위스퍼필드 ("Jae-min's Whisper Field") | Korean proper noun, all passes |
+| ASR turbo & q5 | 다니엘이 제미니 위스퍼 빌드를 ("Daniel … the Gemini Whisper build") | 다니엘 이재민이 위스퍼필드를 | Long Korean |
+| ASR turbo & q5 | 민준 ("Minjun") | 민주 ("Minju") | Long Korean |
+| ASR q5 only | 쉰 개만 ("only fifty") | 5개만 ("only 5") | 4/4 offline decodes; 50개 in streaming |
+| ASR (independent QA sample) | Novera | Navara | English proper noun |
+| ASR (independent QA sample) | 네 개만 보내 주세요 ("Please send only four") | 내게만 보내주세요 ("Please send only to me") | Quantity turned into "only to me" — semantic error |
+| ASR normal | fifteen / fifty / 열다섯 / 쉰 | 15 / 50 / 15 / 50 | Formatted as digits; all negations (`don't`, `마세요`, `않았다`) preserved |
+| Apple ko→en | Standalone "네" / "예" ("yes") | you / old times | **Corrected** → "Yes." |
+| Apple ko→en | 쉰 개만 필요해요 ("We only need fifty") | Only six are needed | When ASR writes "50개", translates normally as "Only 50" |
+| Apple en→ko | …until Thursday… | 수요일까지 ("until Wednesday") (QA) | **Corrected by narrow weekday guard** → 목요일까지 ("until Thursday") |
+| Apple en→ko | Whisper / Daniel | 휘퍼 ("Whiper") / 대니얼 ("Daniel") | "대니얼" is a valid transliteration; "휘퍼" is an error (uncorrected) |
+| Apple ko→en | 제미니 위스퍼 (transcribed by ASR as 재민이 위스퍼필드) | Jae-min's Whisper Field | ASR error propagated into translation — target for UI dictionary correction |
 
-## 7B. 결과 — 실행 B (최종 코드 c5f50d1, 같은 조건·같은 표본, 모델마다 새 프로세스)
+## 7B. Results — Run B (final code c5f50d1, same conditions & samples, fresh process per model)
 
-실행 A 이후 바꾼 것은 세 가지입니다. 3 s 미만 창의 temperature fallback을 껐고, partial은 단일 디코드로 했고, 경계 중복 제거에 잘린 첫 단어 규칙을 넣었습니다. 집계 규칙은 §7.1과 같습니다(9개 중앙값, 짝수면 가운데 평균). 첫 interim은 웜 회차에서 모델마다 18개 중 17개(auto의 단독 "네"는 partial 없음), auto-cold에서 9개 중 8개 관측됐습니다.
+Three changes were made after Run A: temperature fallback was disabled for windows under 3 s, partials were switched to single decode, and the clipped-first-word rule was added to boundary deduplication. Aggregation rules match §7.1 (median of 9 samples, midpoint average for even counts). First interim was observed in 17 of 18 samples per model in warm passes (standalone "네" in `auto` has no partial) and 8 of 9 in `auto-cold`.
 
-| 모델 | 회차 | 첫 interim | 첫 interim 번역 | EOS→final | EOS→번역 자막 | 원문 핵심어 누락 |
+| Model | Pass | First interim | First interim translated | EOS→final | EOS→translated caption | Source keyword misses |
 |---|---|---|---|---|---|---|
 | turbo | auto-cold | 1127 (1122–1809) | 1344 (1169–2475) | 1273 (1124–1781) | 1652 (1336–2720) | 제미니 |
 | turbo | auto-warm | 1139 (1110–1215) | 1360 (1187–1732) | 1263 (1133–1842) | 1711 (1365–2012) | 제미니 |
@@ -247,11 +249,11 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 | q5 | auto-warm | 1190 (1121–1730) | 1363 (1241–1955) | 1235 (1186–1862) | 1610 (1520–2027) | 제미니 |
 | q5 | fixed-warm | 830 (826–845) | 1017 (868–1075) | 1181 (1115–1249) | 1525 (1290–1967) | 제미니 |
 
-- 단독 "네"는 두 모델·모든 회차에서 "네." → "Yes."였습니다(실행 A에서는 6회 중 3회 실패). 자동 모드의 "네"는 EN/KO 감지 신뢰도가 낮아 이중 디코드를 하므로 EOS→final이 1.78–1.93 s로 가장 깁니다. 고정 방향에서는 1.18 s입니다.
-- 실행 A의 긴 꼬리(ko-morning 2.75 s, en-yes 2.19 s)는 사라졌습니다. 해당 값은 각각 1.12–1.43 s, 1.18–1.57 s입니다.
-- 번역 핵심어 누락은 모든 회차에서 같습니다. en-names의 "다니엘"은 Apple이 "대니얼"로 음차한 것이라 실제로는 정상이고, "위스퍼"는 Apple의 "휘퍼" 오류입니다. ko-names의 "gemini"는 ASR이 "재민이"로 쓴 오류가 번역으로 전파된 것입니다.
+- Standalone "네" ("yes") was `"네."` → `"Yes."` across both models and all passes (3 of 6 failed in Run A). In auto mode, "네" has low EN/KO detection confidence and triggers dual decode, making its EOS→final the longest at 1.78–1.93 s; in fixed direction it is 1.18 s.
+- The long tail from Run A (`ko-morning` 2.75 s, `en-yes` 2.19 s) disappeared; the corresponding values are now 1.12–1.43 s and 1.18–1.57 s.
+- Translation keyword misses are identical across all passes. `"다니엘"` in `en-names` is actually fine because Apple transliterated it as `"대니얼"`, while `"위스퍼"` is Apple's `"휘퍼"` error. `"gemini"` in `ko-names` is the ASR `"재민이"` error propagating into translation.
 
-#### 표본별 — turbo (실행 B)
+#### Per-Sample — turbo (Run B)
 
 | model | pass | sample | lang | first interim | first interim translated | EOS→final | EOS→translated | WER/CER | missing (source) | missing (translation) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -283,7 +285,7 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 | turbo | fixed-warm | en-yes | en | 868 | 1051 | 1212 | 1405 | 0.00 | — | — |
 | turbo | fixed-warm | ko-morning | ko | 876 | 1080 | 1185 | 1433 | 0.00 | — | — |
 
-#### 표본별 — q5 (실행 B)
+#### Per-Sample — q5 (Run B)
 
 | model | pass | sample | lang | first interim | first interim translated | EOS→final | EOS→translated | WER/CER | missing (source) | missing (translation) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -315,48 +317,48 @@ UI는 로컬 엔진이 선택돼 있으면 앱 시작 때 `LocalModels.prewarm(.
 | q5 | fixed-warm | en-yes | en | 833 | 980 | 1179 | 1320 | 0.00 | — | — |
 | q5 | fixed-warm | ko-morning | ko | 829 | 1000 | 1115 | 1290 | 0.00 | — | — |
 
-#### 긴 발화·짧은 응답·무음 (실행 B)
+#### Long Utterances, Short Responses, and Silence (Run B)
 
-| 시험 | turbo | q5 |
+| Test | turbo | q5 |
 |---|---|---|
-| 영어 45.4 s 연속 | UUID 1, final 1, 창 3, 경계 중복 0, WER 0.097 | 같음, 한 창에서 구두점·대소문자 소실 |
-| 한국어 39.0 s 연속 | UUID 1, final 1, 창 3, **경계 중복 0**(실행 A의 "초 미만이면" 중복 해결), CER **0.074**(A: 0.097), "네 네 모두 감사합니다" 보존 | 같음 |
-| 짧은 응답 14종 자동(§7.4 표) | 14/14 (숫자 표기 4개요·15. 포함) | — |
-| 잡음 시드 20개: 네. / 네네. / Yes. | — | 자동·고정 모두 20/20 |
-| 무음·디지털 0·팬 잡음 45 s | 자막 0건 | — |
+| English 45.4 s continuous | UUID 1, final 1, windows 3, boundary duplicates 0, WER 0.097 | Same; loss of punctuation and capitalization in one window |
+| Korean 39.0 s continuous | UUID 1, final 1, windows 3, **boundary duplicates 0** (resolved Run A's `"초 미만이면"` duplicate), CER **0.074** (Run A: 0.097), `"네 네 모두 감사합니다"` preserved | Same |
+| 14 short responses, auto (§7.4 table) | 14/14 (including numeric forms `4개요` and `15.`) | — |
+| 20 noise seeds: `네.` / `네네.` / `Yes.` | — | 20/20 on both auto and fixed |
+| Silence, digital zero, and fan noise (45 s) | 0 captions | — |
 
-## 8. 검증되지 않은 것 / 한계
+## 8. Unverified / Limitations
 
-- **실제 사람 목소리·실제 마이크**: 모든 수치는 `say` 합성 음성 + 합성 잡음입니다. 실제 화자, 억양, 겹치는 말, 반향, 원거리 마이크, AGC가 있는 입력에서는 아직 재지 않았습니다. 앱 경로의 실제 마이크 시험은 UI 쪽 범위입니다.
-- 다른 Mac(메모리가 작은 기종, Intel)에서는 재지 않았습니다. universal 바이너리라 x86_64 slice가 있지만 Metal 성능은 모릅니다.
-- **디스크 콜드**(OS 페이지 캐시 비움)는 측정하지 않았습니다. sudo purge가 필요합니다.
-- 1시간 이상 연속 세션의 메모리 추이, 배터리·발열, 다른 GPU 작업과의 경합은 측정하지 않았습니다.
-- Developer ID 서명·공증 번들은 검증하지 않았습니다. ad-hoc 번들 경로는 UI가 검증했습니다.
-- 경계 중복 제거는 경계에서 실제 반복과 겹침 재전사를 시간 추정으로 구분합니다. 반복 주기가 1단어("no no no")이고 추정이 0.5단어 이상 틀리면 반복 하나가 더해지거나 빠질 수 있습니다(가짜 오디오 7개 정렬에서는 모두 정확).
-- 자동 언어 판정은 EN/KO 두 언어로 제한합니다. 다른 언어 음성은 둘 중 하나로 전사되거나 번역됩니다.
-- 정상 잡음 거부는 1.5 s 동안 에너지 범위가 6 dB 미만인 길게 끄는 모음이나 허밍도 잡음으로 볼 수 있습니다.
-- 요일 가드와 "네" 보정 외의 Apple Translation 오류(쉰→six, 휘퍼)는 고치지 않습니다.
+- **Real human voices and real microphones**: all numbers are from `say`-synthesized speech plus synthesized noise. Real speakers, accents, overlapping speech, reverberation, far-field microphones, and AGC-processed inputs have not been measured yet. Real-microphone testing on the app path falls under the UI scope.
+- Not measured on other Macs (lower-memory machines or Intel). Although the binary is universal with an x86_64 slice, Metal performance there is unknown.
+- **Disk-cold** loads (cleared OS page cache) were not measured; this requires `sudo purge`.
+- Memory trends over 1+ hour continuous sessions, battery/thermals, and contention with other GPU workloads were not measured.
+- Developer ID–signed and notarized bundles have not been verified. The ad-hoc bundle path was verified by the UI team.
+- Boundary deduplication uses a time estimate to distinguish genuine repetition at the boundary from overlap re-transcription. When the repetition period is 1 word (`"no no no"`) and the estimate is off by more than 0.5 words, one repetition may be added or dropped (all 7 synthetic audio alignments were exact).
+- Auto language detection is restricted to EN and KO. Speech in other languages will be transcribed or translated into one of the two.
+- Stationary noise rejection may also treat a sustained vowel or humming whose energy range stays under 6 dB for 1.5 s as noise.
+- Apple Translation errors other than the weekday guard and standalone `"네"` fix (`쉰` [fifty] → `six`, `휘퍼` ["Whiper"]) are not corrected.
 
 
-## 9. 테스트 실행
+## 9. Running Tests
 
 ```sh
-# LocalKit 단독 (단위 + 실제 Metal/번역 통합). Command Line Tools만 있는 Mac에서는
-# Swift Testing 매크로 플러그인 경로를 명시해야 합니다(없으면 "TestingMacros not found").
+# LocalKit standalone (unit + real Metal/translation integration). On Macs with only
+# Command Line Tools, pass the Swift Testing macro plugin path explicitly (otherwise "TestingMacros not found").
 swift test --package-path Packages/LocalKit \
   -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
-# 통합 테스트는 turbo가 설치돼 있을 때만 돕니다. 끄려면 MAJU_SKIP_INTEGRATION=1.
+# Integration tests run only when turbo is installed. Set MAJU_SKIP_INTEGRATION=1 to disable.
 
-# 근거 하네스 (release 권장)
+# Evidence harness (release recommended)
 swift build --package-path Packages/LocalKit -c release
 B=Packages/LocalKit/.build/release/maju-local-bench
-$B install                     # 공유 폴더 모델 채택/다운로드 + SHA-256 기록
-$B samples /tmp/maju-samples   # say Samantha/Yuna → 16 kHz WAV (재생 없음)
-$B stream turbo /tmp/maju-samples out.md   # 실시간 페이스 스트리밍 + 번역 지연/정확도 표
-$B long turbo /tmp/maju-samples            # 45 s/39 s 연속 발화 (슬라이딩 창)
+$B install                     # Adopt/download models in shared folder + write SHA-256 receipt
+$B samples /tmp/maju-samples   # say Samantha/Yuna → 16 kHz WAV (no playback)
+$B stream turbo /tmp/maju-samples out.md   # Real-time paced streaming + translation latency/accuracy table
+$B long turbo /tmp/maju-samples            # 45 s / 39 s continuous speech (sliding window)
 $B silence turbo; $B stop turbo /tmp/maju-samples; $B quit-while-listening turbo /tmp/maju-samples
 $B rtf q5 /tmp/maju-samples; $B translate
-$B short turbo /tmp/maju-samples; $B ne turbo /tmp/maju-samples   # 짧은 응답 표 / 잡음 시드 20개 반복
+$B short turbo /tmp/maju-samples; $B ne turbo /tmp/maju-samples   # Short-response table / 20-noise-seed repeat
 ```
 
-환경 변수: `MAJU_MODELS_DIR`(모델 폴더 재지정, DEBUG 빌드·테스트용), `MAJU_WHISPER_LOG=1`(whisper/ggml 로그 출력), `MAJU_LANG_DEBUG=1`(EN/KO 확률과 이중 디코드 점수 출력).
+Environment variables: `MAJU_MODELS_DIR` (override model folder, for DEBUG builds and tests), `MAJU_WHISPER_LOG=1` (print whisper/ggml logs), `MAJU_LANG_DEBUG=1` (print EN/KO probabilities and dual-decode scores).
