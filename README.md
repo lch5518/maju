@@ -145,7 +145,7 @@ Built around the macOS 27 design system (UI Kit, HIG, Liquid Glass), using one c
   - **Overlay background transparency**: Adjustable in **Settings › General** from 30% to 95% in 5% steps (default 80%; previously 70%). User-chosen values persist, and **Reset** restores 80%. Adjusts only the backing dim layer so text and controls stay crisp, updating open overlays live.
   - macOS **Reduce Transparency** switches the overlay to an opaque surface; **Increase Contrast** deepens the dim layer and adds a crisp border.
 
-![Main interpreter window (isolated demo captured prior to rename)](docs/ui/main-light.png)
+![Main interpreter window (isolated demo)](docs/ui/main-light.png)
 
 ![Always-on-top caption overlay (isolated demo over light document, color gradient, and dark backdrop): compact previous-translation line at the top](docs/ui/overlay-clear-light.png)
 
@@ -363,5 +363,7 @@ Runs completed before the Maru → Maju rename executed under the earlier bundle
 - Ad-hoc signed builds trigger Gatekeeper warnings on other Macs; public binary distribution requires Developer ID signing and Apple notarization.
 
 ## License
+
+Maju is licensed under the [Apache License 2.0](LICENSE).
 
 Third-party code, icon attribution, and separately downloaded model sources and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [licenses/](licenses/).

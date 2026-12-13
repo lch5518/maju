@@ -4,7 +4,7 @@
 
 macOS 27 디자인 체계(Apple macOS 27 UI Kit, HIG, Liquid Glass)에 맞춰 마주의 네 화면(메인 창, 항상 위 자막 창, 메뉴 막대 창, 설정)을 하나의 컴포넌트 어휘로 다시 만들었습니다.
 
-이전 버전의 대표 화면 캡처(`docs/ui/`)에는 당시 앱 이름인 ‘마루(Maru)’가 그대로 남아 있습니다. 본문의 명령·경로·식별자는 현재 이름으로 적었으며, 이름을 바꾸기 전 실행은 `dist/Maru.app`, `app.maru.Maru.uidemo`, `MARU_` 환경 변수로 돌았습니다. 저장소 용량을 줄이기 위해 `docs/ui/`에는 대표 스크린샷 5장(`main-light.png`, `overlay-clear-light.png`, `menu-light.png`, `settings-light.png`, `settings-light-models.png`)만 보관하며, 나머지 검수 장면과 실행 로그는 §5.6의 스크립트로 다시 만들 수 있습니다.
+본문의 명령·경로·식별자는 현재 이름(마주)으로 적었으며, 이름을 바꾸기 전 과거 검수 실행은 `dist/Maru.app`, `app.maru.Maru.uidemo`, `MARU_` 환경 변수로 돌았습니다. 저장소 용량을 줄이기 위해 `docs/ui/`에는 현재 `Maju` 릴리스 바이너리에서 다시 찍은 대표 스크린샷 5장(`main-light.png`, `overlay-clear-light.png`, `menu-light.png`, `settings-light.png`, `settings-light-models.png`)만 보관하며, 나머지 검수 장면과 실행 로그는 §5.6의 스크립트로 다시 만들 수 있습니다.
 이 문서에는 바꾼 이유와 설계, 실제로 확인한 것과 확인하지 못한 것을 적습니다.
 
 - 기준: `587a729`(이전 화면) → `4716f1f` `8c42b97` `dadd36b` `2b5e3ef` `331757d`, 그 뒤 `5e18414` 에서 자막 창을 맑은 유리로 바꾼 커밋(§3.3, §3.7), 그 뒤 `913a57f` 위에서 자막 창에 이전 번역 한 줄을 넣은 커밋(§3.3.1), 그 뒤 `2af8944` 위에서 자막 창을 머리 줄 하나로 낮추고 위치·크기를 기억하게 한 커밋(§3.3, §3.3.2)

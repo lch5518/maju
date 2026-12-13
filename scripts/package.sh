@@ -88,7 +88,8 @@ find "$BIN_DIR" -maxdepth 1 -name '*.bundle' -print0 | sort -z | while IFS= read
   ditto --norsrc "$b" "$APP/Contents/Resources/$(basename "$b")"
 done
 
-# 제3자 고지와 라이선스 원문 (FluidAudio Apache-2.0, fastcluster BSD-2, whisper.cpp MIT)
+# 앱 라이선스·제3자 고지와 라이선스 원문 (Maju Apache-2.0, FluidAudio Apache-2.0, fastcluster BSD-2, whisper.cpp MIT, Phosphor MIT)
+install -m 0644 LICENSE "$APP/Contents/Resources/LICENSE"
 install -m 0644 THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
 mkdir -p "$APP/Contents/Resources/licenses"
 for f in licenses/*.txt; do install -m 0644 "$f" "$APP/Contents/Resources/licenses/$(basename "$f")"; done
