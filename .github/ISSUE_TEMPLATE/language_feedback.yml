@@ -1,0 +1,40 @@
+name: Language & Real-Audio Feedback
+description: Share real-microphone recognition, auto-detection, or translation results for any of the 25 supported languages
+title: "[Language Feedback]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Real-audio end-to-end streaming has been benchmarked on **English ↔ Korean**, while the other 23 supported languages are verified via OS/library checks and unit tests. Real-world feedback on other language pairs helps improve detection, punctuation, and translation quality!
+  - type: input
+    id: pair
+    attributes:
+      label: Language Pair & Direction Mode
+      placeholder: e.g., Japanese ↔ English (Auto-detect / Fixed)
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Engine / Model Tested
+      options:
+        - Whisper large-v3-turbo (25 languages)
+        - Whisper large-v3-turbo q5 (25 languages)
+        - Cohere Transcribe 2.0 Nano (13 languages)
+        - Cohere Transcribe 2.0 (2B) (13 languages)
+        - Gemini Live (25 languages)
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: Observations (ASR accuracy, auto-detect switching, latency, Apple Translation quality)
+      description: What worked well, and where did auto-detection, segmentation, or translation stumble?
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Mac & macOS Version
+      placeholder: e.g., M3 Pro · macOS 26.4

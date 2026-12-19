@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions & General Discussion
+    url: https://github.com/lch5518/maju/discussions
+    about: Ask questions, share setup tips, or discuss ideas in GitHub Discussions.
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/lch5518/maju/security/advisories/new
+    about: Do not open a public issue for security or privacy vulnerabilities—report privately here.

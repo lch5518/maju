@@ -1,0 +1,57 @@
+name: Bug Report
+description: Report a crash, build error, or unexpected behavior in Maju
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please **do not paste API keys** or sensitive transcripts.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Build/launch Maju
+        2. Select engine/model and language pair
+        3. Click Start and speak...
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Processing Engine / Model
+      options:
+        - Local — Whisper large-v3-turbo
+        - Local — Whisper large-v3-turbo q5
+        - Local — Cohere Transcribe 2.0 Nano
+        - Local — Cohere Transcribe 2.0 (2B)
+        - Gemini Live
+        - Build / Packaging / Other
+    validations:
+      required: true
+  - type: input
+    id: languages
+    attributes:
+      label: Language Pair & Direction
+      placeholder: e.g., English ↔ Korean (Auto-detect)
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Mac model, macOS version, and Swift/Xcode version (or `dist/Maju.app --self-check` summary without private paths).
+      placeholder: e.g., MacBook Pro M4 · macOS 26.4 · Swift 6.2
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Additional context or error output
+      description: Screenshots, crash summaries, or build error lines.

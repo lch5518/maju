@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest an improvement or new capability for Maju
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What situation or workflow are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you like Maju to behave?
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy / Offline Considerations (optional)
+      description: Does this require any network access, permissions, or new dependencies?
