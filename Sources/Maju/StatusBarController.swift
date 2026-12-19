@@ -1,4 +1,5 @@
 import AppKit
+import MajuCore
 import Observation
 import SwiftUI
 
@@ -30,17 +31,19 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             self?.close()
         })
         .demoAccessibility()
+        .syncAppLanguage()
         .environment(model)
 
         let host = NSHostingController(rootView: rootView)
-        host.sizingOptions = .preferredContentSize
+        // .preferredContentSize triggers a recursive updateViewConstraints exception on macOS 27.3 SDK;
+        // .intrinsicContentSize lets NSPopover track MenuBarView's height via Auto Layout safely.
+        host.sizingOptions = [.intrinsicContentSize]
         popover.contentViewController = host
 
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(handleStatusBarClick(_:))
             button.sendAction(on: Self.acceptedClicks)
-            button.setAccessibilityTitle("마주")
         }
 
         updateIcon()
@@ -76,9 +79,13 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private func updateIcon() {
         guard let button = statusItem.button else { return }
         let running = model.isRunning
+        let lang = model.language
         button.image = MenuBarIcon.image(running: running)
         button.imagePosition = .imageOnly
-        let label = running ? "마주 통역 중" : "마주 대기"
+        button.setAccessibilityTitle("Maju")
+        let label = running
+            ? L("Maju 통역 중", "Maju Interpreting", lang: lang)
+            : L("Maju 대기", "Maju Ready", lang: lang)
         button.setAccessibilityLabel(label)
         button.toolTip = label
     }
@@ -87,6 +94,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         guard !stopped else { return }
         withObservationTracking {
             _ = model.isRunning
+            _ = model.language
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, !self.stopped else { return }

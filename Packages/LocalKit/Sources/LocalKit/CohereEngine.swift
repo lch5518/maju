@@ -2,6 +2,7 @@ import Accelerate
 @preconcurrency import CoreML
 import FluidAudio
 import Foundation
+import NaturalLanguage
 
 /// What an automatic (`language: nil`) Cohere transcript is written in. Cohere Transcribe 2.0 detects
 /// among 14 languages and reports no language, so the script of its output is the evidence.
@@ -112,15 +113,19 @@ final class CohereEngine: LoadedEngine, @unchecked Sendable {
     }
 
     static func cohereLanguage(_ code: String) -> CohereAsrConfig.Language {
-        code == "ko" ? .korean : .english
+        CohereAsrConfig.Language(rawValue: code) ?? .english
     }
 
     func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
+        try await transcribe(samples, language: language, pair: ("en", "ko"), partial: partial, abort: abort)
+    }
+
+    func transcribe(_ samples: [Float], language: String?, pair: (String, String), partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
         guard !samples.isEmpty, abort?.isSet != true else { return nil }
         let fixed = LanguageCode.normalize(language)
         let seconds = Double(samples.count) / 16_000
         let t0 = DispatchTime.now()
-        // Explicit nil = Cohere's own detection; "en"/"ko" = that language.
+        // Explicit nil = Cohere's own detection; fixed code = that language.
         let requested: CohereAsrConfig.Language? = fixed.map(Self.cohereLanguage)
         guard let raw = try await run(samples, language: requested, abort: abort) else { return nil }
         var elapsed: Double { Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1e9 }
@@ -129,32 +134,74 @@ final class CohereEngine: LoadedEngine, @unchecked Sendable {
         if let fixed {
             return TranscriptResult(text: text, language: fixed, decodeSeconds: elapsed, detectionTrusted: true)
         }
-        switch ScriptGuess.classify(text) {
-        case .korean:
-            return TranscriptResult(text: text, language: "ko", decodeSeconds: elapsed,
-                                    detectionTrusted: seconds >= Self.trustedDetectionSeconds)
-        case .english:
-            return TranscriptResult(text: text, language: "en", decodeSeconds: elapsed,
+        let isDefaultEnKo = (pair.0 == "en" && pair.1 == "ko") || (pair.0 == "ko" && pair.1 == "en")
+        if isDefaultEnKo {
+            switch ScriptGuess.classify(text) {
+            case .korean:
+                return TranscriptResult(text: text, language: "ko", decodeSeconds: elapsed,
+                                        detectionTrusted: seconds >= Self.trustedDetectionSeconds)
+            case .english:
+                return TranscriptResult(text: text, language: "en", decodeSeconds: elapsed,
+                                        detectionTrusted: seconds >= Self.trustedDetectionSeconds)
+            case .none:
+                return TranscriptResult(text: text, language: pair.0, decodeSeconds: elapsed)
+            case .other:
+                if partial {
+                    return TranscriptResult(text: "", language: pair.0, decodeSeconds: elapsed, otherLanguage: true)
+                }
+                if abort?.isSet == true { return nil }
+                let d0 = DispatchTime.now()
+                let choice = try recheck.choose(samples)
+                let detect = Double(DispatchTime.now().uptimeNanoseconds - d0.uptimeNanoseconds) / 1e9
+                if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
+                    FileHandle.standardError.write(Data("cohere recheck: \(choice.debugDescription)\n".utf8))
+                }
+                return TranscriptResult(text: choice.accepted?.text ?? "", language: choice.accepted?.language ?? pair.0,
+                                        decodeSeconds: elapsed - detect, detectSeconds: detect,
+                                        dualDecoded: true, otherLanguage: true)
+            }
+        }
+        // Arbitrary Cohere-supported pair (a, b): classify using script + on-device NLLanguageRecognizer.
+        switch Self.classifyAuto(text, pair: pair) {
+        case .matched(let code):
+            return TranscriptResult(text: text, language: code, decodeSeconds: elapsed,
                                     detectionTrusted: seconds >= Self.trustedDetectionSeconds)
         case .none:
-            // Digits/punctuation only (or nothing): no language evidence.
-            return TranscriptResult(text: text, language: "en", decodeSeconds: elapsed)
+            return TranscriptResult(text: text, language: pair.0, decodeSeconds: elapsed)
         case .other:
             if partial {
-                // Provisional decode in a language Maju does not handle: show nothing for now.
-                return TranscriptResult(text: "", language: "en", decodeSeconds: elapsed, otherLanguage: true)
+                return TranscriptResult(text: "", language: pair.0, decodeSeconds: elapsed, otherLanguage: true)
             }
             if abort?.isSet == true { return nil }
             let d0 = DispatchTime.now()
-            let choice = try recheck.choose(samples)
+            let choice = try recheck.choosePair(samples, pair: pair)
             let detect = Double(DispatchTime.now().uptimeNanoseconds - d0.uptimeNanoseconds) / 1e9
-            if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
-                FileHandle.standardError.write(Data("cohere recheck: \(choice.debugDescription)\n".utf8))
-            }
-            return TranscriptResult(text: choice.accepted?.text ?? "", language: choice.accepted?.language ?? "en",
+            return TranscriptResult(text: choice.accepted?.text ?? "", language: choice.accepted?.language ?? pair.0,
                                     decodeSeconds: elapsed - detect, detectSeconds: detect,
                                     dualDecoded: true, otherLanguage: true)
         }
+    }
+
+    enum PairGuess: Equatable { case matched(String), none, other }
+
+    static func classifyAuto(_ text: String, pair: (String, String)) -> PairGuess {
+        let letters = text.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+        guard !letters.isEmpty else { return .none }
+        let matchA = TextMerge.scriptMatches(text, language: pair.0)
+        let matchB = TextMerge.scriptMatches(text, language: pair.1)
+        if matchA && !matchB { return .matched(pair.0) }
+        if matchB && !matchA { return .matched(pair.1) }
+        if !matchA && !matchB { return .other }
+        // Both languages share a script (e.g. Latin: en/es, fr/de, or CJK: zh/ja without kana): use NLLanguageRecognizer.
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = [NLLanguage(rawValue: pair.0), NLLanguage(rawValue: pair.1)]
+        recognizer.processString(text)
+        if let dominant = recognizer.dominantLanguage {
+            let code = LanguageCode.normalize(dominant.rawValue)
+            if code == pair.0 { return .matched(pair.0) }
+            if code == pair.1 { return .matched(pair.1) }
+        }
+        return .matched(pair.0)
     }
 
     /// Bench: both recheck transcripts with their probabilities, plus `CoherePipeline`'s own fixed-language
@@ -214,11 +261,11 @@ final class CohereRecheck: @unchecked Sendable {
         /// Lowest single-token probability.
         let minProbability: Float
 
-        /// Korean: mostly Hangul (the rule Whisper's dual decode uses); English: ASCII letters only.
-        /// "시, claro." (Spanish forced to Korean) or "明日の…" (Japanese forced to either) fail.
+        /// Script matches the target language (for en/ko keeps the exact strict ScriptGuess rules).
         var scriptMatches: Bool {
-            let guess = ScriptGuess.classify(text)
-            return language == "ko" ? guess == .korean && TextMerge.hangulRatio(text) >= 0.5 : guess == .english
+            if language == "ko" { return ScriptGuess.classify(text) == .korean && TextMerge.hangulRatio(text) >= 0.5 }
+            if language == "en" { return ScriptGuess.classify(text) == .english }
+            return TextMerge.scriptMatches(text, language: language)
         }
 
         var score: Float {
@@ -249,6 +296,13 @@ final class CohereRecheck: @unchecked Sendable {
         return Choice(english: both[0], korean: both[1], accepted: Self.decide(english: both[0], korean: both[1]))
     }
 
+    func choosePair(_ samples: [Float], pair: (String, String)) throws -> (first: Decoded, second: Decoded, accepted: Decoded?) {
+        let langA = CohereEngine.cohereLanguage(pair.0)
+        let langB = CohereEngine.cohereLanguage(pair.1)
+        let both = try decode(samples, languages: [langA, langB])
+        return (both[0], both[1], Self.decide(english: both[0], korean: both[1]))
+    }
+
     /// The higher-scoring transcript, kept only when it is written in its own language's script (a
     /// forced decode that stays in kana, Han or accented Latin means the speech is in neither language)
     /// and the model's mean token probability reaches `CohereEngine.recheckAcceptProbability`.
@@ -265,7 +319,7 @@ final class CohereRecheck: @unchecked Sendable {
             let (tokens, probs) = try greedy(hidden: hidden, valid: valid, prompt: prompt)
             let text = Self.detokenize(tokens, vocabulary: models.vocabulary)
             let mean = probs.isEmpty ? 0 : probs.reduce(0, +) / Float(probs.count)
-            return Decoded(language: lang == .korean ? "ko" : "en", text: text, tokens: tokens.count,
+            return Decoded(language: lang.rawValue, text: text, tokens: tokens.count,
                            meanProbability: mean, minProbability: probs.min() ?? 0)
         }
     }

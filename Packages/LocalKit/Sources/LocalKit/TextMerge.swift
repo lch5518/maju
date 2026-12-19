@@ -113,9 +113,10 @@ enum TextMerge {
     }
 
     /// Joins committed window text and the next window's text.
-    static func join(_ a: String, _ b: String) -> String {
+    static func join(_ a: String, _ b: String, language: String? = nil) -> String {
         if a.isEmpty { return b }
         if b.isEmpty { return a }
+        if let language, LanguageCode.writesWithoutSpaces(language) { return a + b }
         return a + " " + b
     }
 
@@ -178,5 +179,40 @@ enum TextMerge {
             }
         }
         return letters == 0 ? 0 : Double(hangul) / Double(letters)
+    }
+
+    /// Script plausibility check for all 25 supported languages.
+    static func scriptMatches(_ s: String, language: String) -> Bool {
+        var total = 0, hangul = 0, kana = 0, han = 0, cyrillic = 0, arabic = 0, hebrew = 0, devanagari = 0, thai = 0, latin = 0
+        for u in s.unicodeScalars where CharacterSet.letters.contains(u) {
+            total += 1
+            let v = u.value
+            switch v {
+            case 0xAC00...0xD7A3, 0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xD7B0...0xD7FF: hangul += 1
+            case 0x3040...0x309F, 0x30A0...0x30FF, 0xFF65...0xFF9F: kana += 1
+            case 0x4E00...0x9FFF, 0x3400...0x4DBF, 0xF900...0xFAFF: han += 1
+            case 0x0400...0x052F: cyrillic += 1
+            case 0x0600...0x06FF, 0x0750...0x077F, 0x08A0...0x08FF: arabic += 1
+            case 0x0590...0x05FF: hebrew += 1
+            case 0x0900...0x097F: devanagari += 1
+            case 0x0E00...0x0E7F: thai += 1
+            case 0x0041...0x024F, 0x1E00...0x1EFF: latin += 1
+            default: break
+            }
+        }
+        guard total > 0 else { return false }
+        let t = Double(total)
+        switch language {
+        case "ko": return Double(hangul) / t >= 0.5
+        case "ja": return Double(kana + han) / t >= 0.4
+        case "zh": return Double(han) / t >= 0.5 && kana == 0
+        case "ru", "uk": return Double(cyrillic) / t >= 0.5
+        case "ar": return Double(arabic) / t >= 0.5
+        case "he": return Double(hebrew) / t >= 0.5
+        case "hi": return Double(devanagari) / t >= 0.5
+        case "th": return Double(thai) / t >= 0.5
+        default: // Latin-script languages (en, es, fr, de, it, pt, nl, pl, vi, id, ms, tr, da, fi, no, sv)
+            return Double(latin) / t >= 0.7 && hangul == 0 && kana == 0 && han == 0 && cyrillic == 0 && arabic == 0 && hebrew == 0 && devanagari == 0 && thai == 0
+        }
     }
 }

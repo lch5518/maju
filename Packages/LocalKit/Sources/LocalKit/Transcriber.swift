@@ -47,9 +47,16 @@ struct TranscriptResult: Sendable, Equatable {
 /// Abstraction over the recognizer back end so the streaming logic is testable without a model.
 protocol SpeechTranscriber: AnyObject, Sendable {
     /// - Parameters:
-    ///   - language: "en"/"ko" to force, nil to detect (the result is always EN or KO).
+    ///   - language: canonical language code to force, nil to detect between `pair`.
     ///   - partial: partial decodes are cheaper, best-effort and abortable.
     func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult?
+    func transcribe(_ samples: [Float], language: String?, pair: (String, String), partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult?
+}
+
+extension SpeechTranscriber {
+    func transcribe(_ samples: [Float], language: String?, pair: (String, String), partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
+        try await transcribe(samples, language: language, partial: partial, abort: abort)
+    }
 }
 
 /// A loaded model held by `EngineCache`.

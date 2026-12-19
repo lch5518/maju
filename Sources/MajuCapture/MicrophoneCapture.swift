@@ -74,7 +74,10 @@ public final class MicrophoneCapture: AudioInput {
                 device = d
             } else {
                 device = AudioDeviceCatalog.defaultInputDevice()
-                if let d = device { onEvent?("선택한 마이크를 찾을 수 없어 기본 마이크(\(d.name))를 사용합니다.") }
+                if let d = device {
+                    onEvent?(L("선택한 마이크를 찾을 수 없어 기본 마이크(\(d.name))를 사용합니다.",
+                               "Selected microphone not found; using default microphone (\(d.name))."))
+                }
             }
         } else {
             device = AudioDeviceCatalog.defaultInputDevice()
@@ -99,7 +102,8 @@ public final class MicrophoneCapture: AudioInput {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
-            throw SessionError.engine("마이크를 시작하지 못했습니다: \(error.localizedDescription)")
+            throw SessionError.engine(L("마이크를 시작하지 못했습니다: \(error.localizedDescription)",
+                                        "Failed to start microphone: \(error.localizedDescription)"))
         }
         self.engine = engine
         activeDevice = device
@@ -118,7 +122,8 @@ public final class MicrophoneCapture: AudioInput {
         let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                           &id, UInt32(MemoryLayout<AudioObjectID>.size))
         guard status == noErr else {
-            throw SessionError.engine("마이크(\(device.name))를 선택하지 못했습니다 (\(status)).")
+            throw SessionError.engine(L("마이크(\(device.name))를 선택하지 못했습니다 (\(status)).",
+                                        "Could not select microphone (\(device.name)) (\(status))."))
         }
     }
 
@@ -144,10 +149,11 @@ public final class MicrophoneCapture: AudioInput {
         do {
             try startEngine(continuation: continuation)
             if let now = activeDevice?.name, now != previous {
-                onEvent?("입력 경로가 바뀌었습니다: \(now)")
+                onEvent?(L("입력 경로가 바뀌었습니다: \(now)", "Audio input changed: \(now)"))
             }
         } catch {
-            onEvent?("마이크 연결이 끊겼습니다. 장치를 확인한 뒤 다시 시작하세요.")
+            onEvent?(L("마이크 연결이 끊겼습니다. 장치를 확인한 뒤 다시 시작하세요.",
+                       "Microphone disconnected. Check your device and start again."))
             stop()
         }
     }
@@ -166,7 +172,7 @@ final class ChunkProcessor: @unchecked Sendable {
         guard let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
                                          sampleRate: MicrophoneCapture.targetSampleRate,
                                          channels: 1, interleaved: false) else {
-            throw SessionError.engine("오디오 형식을 만들 수 없습니다.")
+            throw SessionError.engine(L("오디오 형식을 만들 수 없습니다.", "Could not create audio format."))
         }
         self.target = target
         self.continuation = continuation
@@ -178,7 +184,7 @@ final class ChunkProcessor: @unchecked Sendable {
         guard let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: inputFormat.sampleRate,
                                        channels: 1, interleaved: false),
               let converter = AVAudioConverter(from: mono, to: target) else {
-            throw SessionError.engine("오디오 변환기를 만들 수 없습니다.")
+            throw SessionError.engine(L("오디오 변환기를 만들 수 없습니다.", "Could not create audio converter."))
         }
         self.monoFormat = mono
         self.converter = converter

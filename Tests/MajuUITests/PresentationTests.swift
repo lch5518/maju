@@ -344,3 +344,95 @@ struct DockAndMenuBarTests {
         #expect(StatusBarController.acceptedClicks.contains(.rightMouseDown))
     }
 }
+
+@MainActor
+@Suite("표시 언어 전환", .serialized)
+struct DisplayLanguageTests {
+    @Test("영어 UI 문구: 시작/정지, 상태, 방향, 범위, 자막, 단축키가 영어로 표시됨")
+    func englishPresentationStrings() {
+        #expect(StartStopButton.title(.idle, lang: .en) == "Start")
+        #expect(StartStopButton.title(.running, lang: .en) == "Stop")
+        #expect(SessionStatus.title(.idle, demo: false, lang: .en) == "Ready")
+        #expect(SessionStatus.title(.running, demo: false, lang: .en) == "Interpreting")
+        #expect(SessionStatus.title(.running, demo: true, lang: .en) == "Interpreting (Demo)")
+        #expect(SessionStatus.localizedStatus("이 Mac 에서 인식 중 · Whisper turbo", lang: .en) == "Recognizing on this Mac · Whisper turbo")
+        #expect(SessionStatus.localizedStatus("Recognizing on this Mac · Whisper turbo", lang: .ko) == "이 Mac 에서 인식 중 · Whisper turbo")
+        #expect(DirectionChoice.title(.auto, lang: .en) == "Auto-detect")
+        #expect(DirectionChoice.shortTitle(.enToKo, lang: .en) == "EN → KO")
+        #expect(ScopeText.line(.localOnly, lang: .en).hasPrefix("Fully Local:"))
+        #expect(ScopeText.sent(.localOnly, lang: .en).hasPrefix("Sent: Nothing"))
+        #expect(ShortcutText.status(.off, lang: .en) == "Off")
+        #expect(ShortcutText.help(.off, lang: .en) == "Start/Stop interpreting (⌘↩)")
+
+        let store = CaptionStore()
+        let c = caption(store, source: "Hello", language: "en", final: false, translation: "안녕하세요")
+        let p = CaptionPresentation(c, lang: .en)
+        #expect(p.speaker == "English")
+        #expect(p.direction == "English → Korean")
+        #expect(p.stateLabel == "Listening")
+    }
+
+    @Test("AppModel 에서 언어를 바꾸면 즉시 반영되고 메모리에 저장됨 (--demo-lang 포함)")
+    func appModelLanguageSwitching() {
+        let savedStore = Preferences.store
+        let savedActive = AppLanguage.active
+        defer {
+            Preferences.store = savedStore
+            AppLanguage.active = savedActive
+        }
+
+        let enOptions = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-lang=en"])
+        #expect(enOptions.demo?.language == .en)
+        Preferences.store = .volatile(Preferences.seed(for: enOptions.demo!))
+        let model = AppModel(options: enOptions)
+        #expect(model.appLanguageSetting == .en)
+        #expect(model.language == .en)
+        #expect(AppLanguage.active == .en)
+        #expect(model.microphoneName == "Demo Input (No Microphone)")
+
+        // 실시간으로 한국어 전환
+        model.appLanguageSetting = .ko
+        #expect(model.language == .ko)
+        #expect(AppLanguage.active == .ko)
+        #expect(Preferences.appLanguage == .ko)
+        #expect(model.microphoneName.contains("데모"))
+
+        // 다시 영어로 전환
+        model.appLanguageSetting = .en
+        #expect(model.language == .en)
+        #expect(AppLanguage.active == .en)
+        #expect(Preferences.appLanguage == .en)
+    }
+
+    @Test("로컬 모델별 지원 언어(Whisper 25 / Cohere 13) 및 모델 전환 시 미지원 언어 자동 보정")
+    func modelLanguageSupportAndClamping() async {
+        let savedStore = Preferences.store
+        let savedActive = AppLanguage.active
+        defer {
+            Preferences.store = savedStore
+            AppLanguage.active = savedActive
+        }
+
+        let opts = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-pair=ru-ko"])
+        #expect(opts.demo?.languagePair == LanguagePair(first: "ru", second: "ko"))
+        Preferences.store = .volatile(Preferences.seed(for: opts.demo!))
+        let model = AppModel(options: opts)
+        model.localModel = .turbo
+        #expect(model.supportedLanguages.count == 25)
+        model.setLanguagePair(LanguagePair(first: "ru", second: "ko"))
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(model.languagePair == LanguagePair(first: "ru", second: "ko"))
+
+        // 같은 언어를 고르면 자동 자리 바꿈
+        model.setFirstLanguage("ko")
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(model.languagePair == LanguagePair(first: "ko", second: "ru"))
+
+        // Cohere 로 바꾸면 미지원 언어(ru)가 자동 보정되고 지원되는 언어(ko)는 유지
+        model.localModel = .cohereNano
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(model.supportedLanguages.count == 13)
+        #expect(model.languagePair.contains("ko"))
+        #expect(!model.languagePair.contains("ru"))
+    }
+}

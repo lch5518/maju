@@ -102,6 +102,7 @@ struct LevelMeter: View {
     let level: Float
     var active: Bool
     var tint: Color = Theme.accent
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         GeometryReader { geo in
@@ -115,8 +116,8 @@ struct LevelMeter: View {
         }
         .frame(height: 4)
         .accessibilityElement()
-        .accessibilityLabel("입력 레벨")
-        .accessibilityValue(active ? "\(Int(Self.fraction(level) * 100))%" : "꺼짐")
+        .accessibilityLabel(L("입력 레벨", "Input level", lang: lang))
+        .accessibilityValue(active ? "\(Int(Self.fraction(level) * 100))%" : L("꺼짐", "Off", lang: lang))
     }
 
     static func fraction(_ level: Float) -> Double { Double(min(1, sqrt(max(0, level)) * 1.6)) }
@@ -173,10 +174,29 @@ private struct CaptionInkKey: EnvironmentKey {
     static let defaultValue = CaptionInk.standard
 }
 
+private struct AppLanguageKey: EnvironmentKey {
+    static let defaultValue = AppLanguage.ko
+}
+
 extension EnvironmentValues {
     var captionInk: CaptionInk {
         get { self[CaptionInkKey.self] }
         set { self[CaptionInkKey.self] = newValue }
+    }
+
+    var appLanguage: AppLanguage {
+        get { self[AppLanguageKey.self] }
+        set { self[AppLanguageKey.self] = newValue }
+    }
+}
+
+struct SyncAppLanguage: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.appLanguage, model.language)
+            .environment(\.locale, Locale(identifier: model.language.rawValue))
     }
 }
 
@@ -266,6 +286,7 @@ extension View {
         modifier(CaptionGlassSheet(shape: shape, transparency: transparency))
     }
     func captionHalo() -> some View { modifier(CaptionHalo()) }
+    func syncAppLanguage() -> some View { modifier(SyncAppLanguage()) }
 }
 
 /// macOS 27 SDK 에서 `@State` 는 SwiftUIMacros 플러그인이 필요한 매크로입니다.

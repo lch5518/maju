@@ -88,6 +88,8 @@ public actor LocalRecognizer {
     private var segmenter: Segmenter?
     private var onUpdate: (@Sendable (LocalUpdate) -> Void)?
     private var fixedLanguage: String?
+    private var languagePair: (String, String) = ("en", "ko")
+    private var activeModel: LocalModel = .default
     private var running = false
     private var session = 0
 
@@ -132,8 +134,27 @@ public actor LocalRecognizer {
     /// `LocalKitError.modelNotInstalled` if that exact model is not installed — LocalKit never
     /// falls back to the other model (or to the CPU).
     public func start(model: LocalModel, language: String?, onUpdate: @escaping @Sendable (LocalUpdate) -> Void) async throws {
+        try await start(model: model, language: language, pair: ("en", "ko"), onUpdate: onUpdate)
+    }
+
+    /// Starts accepting audio for an arbitrary supported language pair `(first, second)`.
+    /// When `language` is nil, automatic detection chooses between `pair.0` and `pair.1`.
+    public func start(model: LocalModel, language: String?, pair: (String, String),
+                      onUpdate: @escaping @Sendable (LocalUpdate) -> Void) async throws {
         if running { await stop() }
-        if let language, LanguageCode.normalize(language) == nil { throw LocalKitError.unsupportedLanguage(language) }
+        guard let a = LanguageCode.normalize(pair.0), model.supports(language: a) else {
+            throw LocalKitError.unsupportedLanguage(pair.0)
+        }
+        guard let b = LanguageCode.normalize(pair.1), model.supports(language: b) else {
+            throw LocalKitError.unsupportedLanguage(pair.1)
+        }
+        var fixed: String?
+        if let language {
+            guard let normalized = LanguageCode.normalize(language), model.supports(language: normalized) else {
+                throw LocalKitError.unsupportedLanguage(language)
+            }
+            fixed = normalized
+        }
         let backend: SpeechTranscriber
         if let injected {
             backend = injected
@@ -141,9 +162,11 @@ public actor LocalRecognizer {
             backend = try await EngineCache.shared.engine(for: model)
         }
         session += 1
+        activeModel = model
         transcriber = backend
         segmenter = Segmenter(config: config.segmenter)
-        fixedLanguage = LanguageCode.normalize(language)
+        fixedLanguage = fixed
+        languagePair = (a, b == a ? LanguageCode.other(a) : b)
         self.onUpdate = onUpdate
         jobs.removeAll()
         pendingPartial = nil
@@ -169,9 +192,25 @@ public actor LocalRecognizer {
         handle(events)
     }
 
-    /// "en"/"ko" fixes the transcription language from the next decode on; nil = EN/KO detection.
+    /// Fixes the transcription language from the next decode on; nil = auto detection within the active pair.
     public func setLanguage(_ language: String?) async {
         fixedLanguage = LanguageCode.normalize(language)
+    }
+
+    /// Updates both the fixed language (or nil for auto) and the candidate language pair mid-session.
+    public func setLanguages(fixed language: String?, pair: (String, String)) async {
+        if let a = LanguageCode.normalize(pair.0), let b = LanguageCode.normalize(pair.1),
+           a != b, activeModel.supports(language: a), activeModel.supports(language: b) {
+            if languagePair != (a, b) {
+                languagePair = (a, b)
+                detected.removeAll()
+            }
+        }
+        if let language, let norm = LanguageCode.normalize(language), activeModel.supports(language: norm) {
+            fixedLanguage = norm
+        } else {
+            fixedLanguage = nil
+        }
     }
 
     /// Finalizes speech in progress, waits for queued decodes, then stops delivering updates.
@@ -345,7 +384,8 @@ public actor LocalRecognizer {
         let seconds = Double(job.samples.count) / Double(config.segmenter.sampleRate)
         let abort = AbortFlag()
         inflightPartialAbort = abort
-        let result = try? await transcriber.transcribe(job.samples, language: languageHint(for: job.window), partial: true, abort: abort)
+        let result = try? await transcriber.transcribe(job.samples, language: languageHint(for: job.window),
+                                                       pair: languagePair, partial: true, abort: abort)
         inflightPartialAbort = nil
         stats.partialDecodes += 1
         guard let result, !abort.isSet else { stats.abortedPartials += 1; return }
@@ -356,7 +396,7 @@ public actor LocalRecognizer {
             return
         }
         text = dedupe(text, continuationOf: job.continuationOf, overlapSamples: job.overlapSamples, windowSeconds: seconds, language: result.language)
-        let cumulative = TextMerge.join(state.committed, text)
+        let cumulative = TextMerge.join(state.committed, text, language: result.language)
         guard !cumulative.isEmpty, cumulative != state.lastEmitted else { return }
         state.lastEmitted = cumulative
         state.language = result.language
@@ -368,10 +408,11 @@ public actor LocalRecognizer {
         guard let transcriber, let ext = externalOf[u.id] else { return }
         let rate = Double(config.segmenter.sampleRate)
         let seconds = Double(u.samples.count) / rate
-        let result = try? await transcriber.transcribe(u.samples, language: languageHint(for: u.id), partial: false, abort: nil)
+        let result = try? await transcriber.transcribe(u.samples, language: languageHint(for: u.id),
+                                                       pair: languagePair, partial: false, abort: nil)
         stats.windowDecodes += 1
         var text = ""
-        var language = externals[ext]?.language ?? fixedLanguage ?? "en"
+        var language = externals[ext]?.language ?? fixedLanguage ?? languagePair.0
         if let result {
             remember(result, window: u.id, seconds: seconds, partial: false)
             language = result.language
@@ -390,7 +431,7 @@ public actor LocalRecognizer {
         }
 
         guard var state = externals[ext] else { return }
-        state.committed = TextMerge.join(state.committed, text)
+        state.committed = TextMerge.join(state.committed, text, language: language)
         if !text.isEmpty { state.language = language }
         externals[ext] = state
         if closes || capClosing.remove(u.id) != nil {
@@ -414,7 +455,7 @@ public actor LocalRecognizer {
         guard let state = externals.removeValue(forKey: ext) else { return }
         for (window, e) in externalOf where e == ext { externalOf[window] = nil; finalized.remove(window) }
         if !state.committed.isEmpty || state.lastEmitted != nil {
-            emit(LocalUpdate(id: ext, source: state.committed, language: state.language ?? fixedLanguage ?? "en", isFinal: true))
+            emit(LocalUpdate(id: ext, source: state.committed, language: state.language ?? fixedLanguage ?? languagePair.0, isFinal: true))
         }
     }
 

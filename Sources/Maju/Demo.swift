@@ -61,7 +61,7 @@ struct DemoTranslator: TextTranslator {
 
     func translate(_ text: String, from: String, to: String) async throws -> String {
         try await Task.sleep(for: delay)
-        return DemoScript.table[text] ?? "(데모 대본에 없는 문장)"
+        return DemoScript.table[text] ?? L("(데모 대본에 없는 문장)", "(Line not in demo script)")
     }
 }
 
@@ -129,7 +129,7 @@ final class DemoEngine: SpeechEngine {
     func start(language: String?,
                onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
                onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
-        onStatus(EngineStatus("데모 엔진 · 합성 대본 재생"))
+        onStatus(EngineStatus(L("데모 엔진 · 합성 대본 재생", "Demo engine · Playing synthetic script")))
         let task = Task.detached { [weak self] in
             var index = 0
             while !Task.isCancelled, let self {
@@ -262,7 +262,7 @@ enum SampleCaptions {
         let korean = lines[1].steps[lines[1].steps.count - 1]
         store.apply(.init(id: failed, source: korean.source, language: lines[1].language, isFinal: true),
                     engine: .live, fixedLanguage: nil)
-        store.markTranslationFailed(id: failed, revision: 1, message: "번역 실패")
+        store.markTranslationFailed(id: failed, revision: 1, message: L("번역 실패", "Translation failed"))
         let question = lines[2].steps[1]
         store.apply(.init(id: streaming, source: question.source, translation: question.translation,
                           language: lines[2].language, isFinal: false), engine: .live, fixedLanguage: nil)

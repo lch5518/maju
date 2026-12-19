@@ -268,8 +268,14 @@ struct RecognizerTests {
         #expect(calls.first?.language == nil)
         #expect(calls.last?.language == "en")
         #expect(log.finals.map(\.language) == ["ko", "en"])
-        await #expect(throws: LocalKitError.unsupportedLanguage("ja")) {
-            try await rec.start(model: .turbo, language: "ja") { _ in }
+        await #expect(throws: LocalKitError.unsupportedLanguage("zz")) {
+            try await rec.start(model: .turbo, language: "zz") { _ in }
         }
+        // Cohere supports 13 Apple-Translation languages (not Russian); Whisper supports all 25.
+        await #expect(throws: LocalKitError.unsupportedLanguage("ru")) {
+            try await rec.start(model: .cohereNano, language: "ru", pair: ("ru", "en")) { _ in }
+        }
+        try await rec.start(model: .turbo, language: "ru", pair: ("ru", "ko")) { _ in }
+        await rec.stop()
     }
 }

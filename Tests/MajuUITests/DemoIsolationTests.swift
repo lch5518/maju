@@ -79,7 +79,7 @@ struct DemoIsolationTests {
     @Test("메모리 저장소는 UserDefaults.standard 를 읽거나 쓰지 않음")
     func volatileStore() {
         let keys = ["mode", "decision", "direction", "overlayScale", "overlayTransparency", "captionScale", "dictionary",
-                    "deviceUID", "localModel", "overlayFrame"]
+                    "deviceUID", "localModel", "overlayFrame", "appLanguage", "languageFirst", "languageSecond"]
         let before = keys.map { UserDefaults.standard.object(forKey: $0).map { "\($0)" } }
         withVolatilePreferences([:]) {
             #expect(Preferences.store.isVolatile)
@@ -92,6 +92,10 @@ struct DemoIsolationTests {
             Preferences.deviceUID = "demo-device"
             Preferences.dictionary = DemoScript.dictionary
             Preferences.overlayFrame = CGRect(x: 10, y: 20, width: 700, height: 300)
+            Preferences.appLanguage = .en
+            Preferences.languagePair = LanguagePair(first: "ja", second: "ko")
+            #expect(Preferences.appLanguage == .en)
+            #expect(Preferences.languagePair == LanguagePair(first: "ja", second: "ko"))
             #expect(Preferences.overlayFrame == CGRect(x: 10, y: 20, width: 700, height: 300))
             #expect(Preferences.mode == .live)
             #expect(Preferences.decision)

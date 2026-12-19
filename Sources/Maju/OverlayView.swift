@@ -10,6 +10,7 @@ import SwiftUI
 ///   앞 자막의 번역이 아직 끝나지 않았으면 그 자막도 지금 자막 위에 크게(보조색, 번역만) 남습니다.
 struct OverlayView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         let shown = OverlayCaptions.select(model.session.store.captions)
@@ -72,8 +73,9 @@ struct OverlayView: View {
         .environment(\.controlActiveState, .active)
         .onAppear { model.overlayOpen = true }
         .onDisappear { model.overlayOpen = false }
+        .navigationTitle(L("자막", "Captions", lang: lang))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("항상 위 자막 창")
+        .accessibilityLabel(L("항상 위 자막 창", "Always-on-top caption window", lang: lang))
     }
 }
 
@@ -85,11 +87,18 @@ struct PreviousTranslationPresentation: Equatable {
     let translation: String
     let accessibilityLabel: String
 
-    init(_ c: Caption) {
-        speaker = Lang.displayName(c.sourceLanguage)
+    init(_ c: Caption, lang: AppLanguage = AppLanguage.active) {
+        speaker = Lang.displayName(c.sourceLanguage, lang: lang)
         translation = c.translation.trimmingCharacters(in: .whitespacesAndNewlines)
-        var parts = ["이전 번역", "\(speaker) → \(Lang.displayName(c.targetLanguage))", translation]
-        if c.correctionState == .applied, !c.corrections.isEmpty { parts.append("사전 교정 \(c.corrections.count)건") }
+        var parts = [
+            lang.t("이전 번역", "Previous translation"),
+            "\(speaker) → \(Lang.displayName(c.targetLanguage, lang: lang))",
+            translation,
+        ]
+        if c.correctionState == .applied, !c.corrections.isEmpty {
+            parts.append(lang.t("사전 교정 \(c.corrections.count)건",
+                                "\(c.corrections.count) dictionary \(c.corrections.count == 1 ? "correction" : "corrections")"))
+        }
         accessibilityLabel = parts.joined(separator: ", ")
     }
 }
@@ -100,9 +109,10 @@ struct PreviousTranslationLine: View {
     let caption: Caption
     let size: CGFloat
     @Environment(\.captionInk) private var ink
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
-        let p = PreviousTranslationPresentation(caption)
+        let p = PreviousTranslationPresentation(caption, lang: lang)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(p.speaker)
                 .font(.system(size: CaptionMetrics.labelSize(source: size), weight: .semibold))
@@ -118,7 +128,7 @@ struct PreviousTranslationLine: View {
         .fixedSize(horizontal: false, vertical: true)
         .help(p.translation)
         .contextMenu {
-            Button("번역 복사") {
+            Button(L("번역 복사", "Copy Translation", lang: lang)) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(p.translation, forType: .string)
             }
@@ -133,9 +143,13 @@ private struct OverlayEmptyText: View {
     let running: Bool
     let scale: Double
     @Environment(\.captionInk) private var ink
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
-        Text(running ? "듣고 있습니다" : "통역을 시작하면 여기에 번역이 크게 표시됩니다 (⌘↩)")
+        Text(running
+             ? L("듣고 있습니다", "Listening", lang: lang)
+             : L("통역을 시작하면 여기에 번역이 크게 표시됩니다 (⌘↩)",
+                 "Translations will appear here once you start interpreting (⌘↩)", lang: lang))
             .font(.system(size: max(17, 22 * scale), weight: .medium))
             .foregroundStyle(ink.secondary)
             .captionHalo()
@@ -150,21 +164,25 @@ private struct OverlayEmptyText: View {
 /// 창 전체가 유리 판이라 조작은 따로 유리 알약을 두지 않고 판 위에 바로 놓습니다(유리 위에 유리를 겹치지 않음).
 private struct OverlayControls: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     @Environment(\.openWindow) private var openWindow
     @Environment(\.captionInk) private var ink
 
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
-                OverlayIconButton(symbol: "textformat.size.smaller", label: "자막 창 글자 작게 (⌥⌘−)") {
+                OverlayIconButton(symbol: "textformat.size.smaller",
+                                  label: L("자막 창 글자 작게 (⌥⌘−)", "Smaller Overlay Captions (⌥⌘−)", lang: lang)) {
                     model.adjustOverlayScale(by: -1)
                 }
                 .disabled(model.overlayScale <= AppModel.scaleRange.lowerBound)
-                OverlayIconButton(symbol: "textformat.size.larger", label: "자막 창 글자 크게 (⌥⌘+)") {
+                OverlayIconButton(symbol: "textformat.size.larger",
+                                  label: L("자막 창 글자 크게 (⌥⌘+)", "Larger Overlay Captions (⌥⌘+)", lang: lang)) {
                     model.adjustOverlayScale(by: 1)
                 }
                 .disabled(model.overlayScale >= AppModel.scaleRange.upperBound)
-                OverlayIconButton(symbol: "macwindow", label: "메인 창 보기") {
+                OverlayIconButton(symbol: "macwindow",
+                                  label: L("메인 창 보기", "Show Main Window", lang: lang)) {
                     MainWindow.show(using: openWindow, activateBundle: true)
                 }
             }
@@ -173,9 +191,11 @@ private struct OverlayControls: View {
             .captionHalo()
 
             let s = model.session
+            let dirLabel = s.direction.label(in: lang, pair: model.languagePair)
             StartStopButton(placement: .floating)
-                .accessibilityValue("\(SessionStatus.title(s.phase, demo: model.isDemo)), 방향 \(s.direction.label), "
-                                    + "네트워크 범위 \(ScopeText.line(model.scope))")
+                .accessibilityValue(L("\(SessionStatus.title(s.phase, demo: model.isDemo, lang: lang)), 방향 \(dirLabel), 네트워크 범위 \(ScopeText.line(model.scope, lang: lang))",
+                                      "\(SessionStatus.title(s.phase, demo: model.isDemo, lang: lang)), direction \(dirLabel), network scope \(ScopeText.line(model.scope, lang: lang))",
+                                      lang: lang))
         }
         .font(.system(size: 13))
         .fixedSize()

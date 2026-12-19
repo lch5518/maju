@@ -6,6 +6,7 @@ import SwiftUI
 struct MenuBarView: View {
     var dismissPopover: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
@@ -14,13 +15,14 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if model.isDemo || model.showsSampleNotice {
-                Label(model.isDemo ? SampleNotice.demoText : SampleNotice.sampleText, systemImage: "theatermasks")
+                Label(model.isDemo ? SampleNotice.demoText(lang) : SampleNotice.sampleText(lang),
+                      systemImage: "theatermasks")
                     .font(.callout)
                     .foregroundStyle(Theme.textSecondary)
-                    .help(model.isDemo ? SampleNotice.demoHelp : SampleNotice.sampleHelp)
+                    .help(model.isDemo ? SampleNotice.demoHelp(lang) : SampleNotice.sampleHelp(lang))
             }
             StartStopButton(placement: .panel)
-            if let line = ShortcutText.menuLine(model.shortcut.status) {
+            if let line = ShortcutText.menuLine(model.shortcut.status, lang: lang) {
                 GlobalShortcutLine(line: line, status: model.shortcut.status) {
                     model.settingsTab = .shortcut
                     openSettingsFromMenuBar()
@@ -30,11 +32,11 @@ struct MenuBarView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 RowGroup {
-                    PanelRow("처리 엔진") { EnginePicker().labelsHidden().fixedSize() }
+                    PanelRow(L("처리 엔진", "Engine", lang: lang)) { EnginePicker().labelsHidden().fixedSize() }
                     Divider()
-                    PanelRow("Gemini 교정") { CorrectionToggle().labelsHidden() }
+                    PanelRow(L("Gemini 교정", "Gemini Correction", lang: lang)) { CorrectionToggle().labelsHidden() }
                     Divider()
-                    PanelRow("마이크") { MicrophonePicker().labelsHidden().frame(maxWidth: 190) }
+                    PanelRow(L("마이크", "Microphone", lang: lang)) { MicrophonePicker().labelsHidden().frame(maxWidth: 190) }
                 }
                 ScopeStatement(scope: model.scope)
                     .font(.callout)
@@ -55,12 +57,14 @@ struct MenuBarView: View {
 
             Divider()
             VStack(spacing: 0) {
-                PanelAction("메인 창 열기") {
+                PanelAction(L("메인 창 열기", "Open Main Window", lang: lang)) {
                     NSApp.activate()
                     dismissPopover?()
                     if let open = model.openMainFromMenuBar { open() } else { MainWindow.show(using: openWindow, activateBundle: true) }
                 }
-                PanelAction(model.overlayOpen ? "자막 창 닫기" : "자막 창 보기", shortcut: "⇧⌘K") {
+                PanelAction(model.overlayOpen
+                            ? L("자막 창 닫기", "Close Caption Window", lang: lang)
+                            : L("자막 창 보기", "Show Caption Window", lang: lang), shortcut: "⇧⌘K") {
                     dismissPopover?()
                     if let toggle = model.toggleCaptionsWindow {
                         toggle()
@@ -70,10 +74,10 @@ struct MenuBarView: View {
                         openWindow(id: WindowID.captions)
                     }
                 }
-                PanelAction("설정…", shortcut: "⌘,") {
+                PanelAction(L("설정…", "Settings…", lang: lang), shortcut: "⌘,") {
                     openSettingsFromMenuBar()
                 }
-                PanelAction("마주 종료", shortcut: "⌘Q") { NSApp.terminate(nil) }
+                PanelAction(L("Maju 종료", "Quit Maju", lang: lang), shortcut: "⌘Q") { NSApp.terminate(nil) }
             }
         }
         .padding(14)
@@ -92,7 +96,7 @@ struct MenuBarView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("마주 통역")
+            Text("Maju")
                 .font(.headline)
             Spacer()
             HStack(spacing: 5) {
@@ -100,7 +104,7 @@ struct MenuBarView: View {
                     .font(.system(size: 7))
                     .foregroundStyle(model.isRunning ? Theme.live : Theme.textSecondary.opacity(0.6))
                     .accessibilityHidden(true)
-                Text(SessionStatus.title(model.session.phase, demo: model.isDemo))
+                Text(SessionStatus.title(model.session.phase, demo: model.isDemo, lang: lang))
             }
             .foregroundStyle(Theme.textSecondary)
         }
@@ -110,6 +114,7 @@ struct MenuBarView: View {
 /// 메뉴 막대 창의 전역 단축키 한 줄(실제 등록된 조합)과 설정 › 단축키로 가는 링크 (조합을 바꾸거나 끄는 곳).
 private struct GlobalShortcutLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     let line: String
     let status: GlobalShortcut.Status
     let openShortcutSettings: () -> Void
@@ -120,22 +125,28 @@ private struct GlobalShortcutLine: View {
             TintedLabel(text: line, symbol: status.isUnavailable ? "exclamationmark.triangle.fill" : "keyboard",
                         tint: status.isUnavailable ? Theme.warning : Theme.textSecondary,
                         ink: status.isUnavailable ? Theme.text : Theme.textSecondary)
-                .accessibilityLabel(Self.spoken(status) ?? line)
-                .help(status.isUnavailable ? "설정 › 단축키에서 다른 조합을 기록하거나 끌 수 있습니다"
-                                           : "마주가 실행 중이면 다른 앱을 쓰는 중에도 이 조합으로 시작/정지합니다")
+                .accessibilityLabel(Self.spoken(status, lang: lang) ?? line)
+                .help(status.isUnavailable
+                      ? L("설정 › 단축키에서 다른 조합을 기록하거나 끌 수 있습니다",
+                          "Record a different shortcut or turn it off in Settings › Shortcuts", lang: lang)
+                      : L("마주가 실행 중이면 다른 앱을 쓰는 중에도 이 조합으로 시작/정지합니다",
+                          "Start or stop interpreting with this shortcut even while using other apps", lang: lang))
             Spacer(minLength: 4)
-            Button("바꾸기…", action: openShortcutSettings)
+            Button(L("바꾸기…", "Change…", lang: lang), action: openShortcutSettings)
                 .buttonStyle(.link)
-                .accessibilityLabel("전역 단축키 설정 열기")
+                .accessibilityLabel(L("전역 단축키 설정 열기", "Open global shortcut settings", lang: lang))
         }
         .font(.callout)
         .padding(.horizontal, 4)
     }
 
-    private static func spoken(_ s: GlobalShortcut.Status) -> String? {
+    private static func spoken(_ s: GlobalShortcut.Status, lang: AppLanguage) -> String? {
         switch s {
-        case .registered(let combo): "다른 앱에서도 \(combo.spoken)"
-        case .unavailable(let combo, let p): "전역 단축키 \(combo.spoken) 등록하지 못함: \(ShortcutText.problem(p))"
+        case .registered(let combo):
+            lang.t("다른 앱에서도 \(combo.spoken)", "Global shortcut: \(combo.spoken)")
+        case .unavailable(let combo, let p):
+            lang.t("전역 단축키 \(combo.spoken) 등록하지 못함: \(ShortcutText.problem(p, lang: lang))",
+                   "Global shortcut \(combo.spoken) unavailable: \(ShortcutText.problem(p, lang: lang))")
         default: nil
         }
     }

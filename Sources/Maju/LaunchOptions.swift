@@ -47,6 +47,15 @@ struct LaunchOptions: Equatable, Sendable {
         if let a = value("--demo-appearance"), let appearance = DemoOptions.Appearance(rawValue: a) {
             demo.appearance = appearance
         }
+        if let l = value("--demo-lang"), let lang = AppLanguageSetting(rawValue: l.lowercased()) {
+            demo.language = lang
+        }
+        if let p = value("--demo-pair") {
+            let parts = p.split(separator: "-").map(String.init)
+            if parts.count == 2, let a = Lang.canonical(parts[0]), let b = Lang.canonical(parts[1]), a != b {
+                demo.languagePair = LanguagePair(first: a, second: b)
+            }
+        }
         if let s = value("--demo-size").flatMap(Self.size) { demo.mainSize = s }
         if let s = value("--demo-overlay-size").flatMap(Self.size) { demo.overlaySize = s }
         if let s = value("--demo-overlay-resize").flatMap(Self.size) { demo.overlayResize = s }
@@ -95,7 +104,9 @@ struct DemoOptions: Equatable, Sendable {
 
     var scope: NetworkScope = .localOnly
     var direction: Direction = .auto
+    var languagePair: LanguagePair = .defaultPair
     var appearance: Appearance = .system
+    var language: AppLanguageSetting?
     var mainSize: CGSize?
     var overlaySize: CGSize?
     /// 자막 창이 처음 보이면 이 프로세스 안에서 그 창 크기를 바꿉니다(왼쪽 위 고정, `--demo-overlay-resize=700x320`).

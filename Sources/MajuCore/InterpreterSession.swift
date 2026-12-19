@@ -12,13 +12,16 @@ public enum SessionError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingKey:
-            "Gemini API 키가 필요합니다. 설정 › Gemini 에서 키를 저장하세요."
+            L("Gemini API 키가 필요합니다. 설정 › Gemini 에서 키를 저장하세요.",
+              "A Gemini API key is required. Save your key in Settings › Gemini.")
         case .microphoneDenied:
-            "마이크 권한이 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 마주(Maju)를 허용하세요."
+            L("마이크 권한이 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 마주(Maju)를 허용하세요.",
+              "Microphone access is denied. Enable Maju in System Settings › Privacy & Security › Microphone.")
         case .noInputDevice:
-            "사용할 수 있는 마이크가 없습니다."
+            L("사용할 수 있는 마이크가 없습니다.", "No microphone is available.")
         case .modelNotInstalled(let name):
-            "로컬 모델(\(name))이 설치되지 않았습니다. 설정 › 로컬 모델에서 내려받으세요."
+            L("로컬 모델(\(name))이 설치되지 않았습니다. 설정 › 로컬 모델에서 내려받으세요.",
+              "Local model (\(name)) is not installed. Download it in Settings › Local Models.")
         case .engine(let message):
             message
         }
@@ -75,6 +78,7 @@ public final class InterpreterSession {
     public private(set) var mode: ProcessingMode
     public private(set) var decisionEnabled: Bool
     public private(set) var direction: Direction
+    public private(set) var languagePair: LanguagePair
     public private(set) var deviceUID: String?
     /// 실제로 엔진이 돌고 있는 모드 (전환 중에는 nil).
     public private(set) var activeMode: ProcessingMode?
@@ -96,14 +100,17 @@ public final class InterpreterSession {
     @ObservationIgnored private var lastOp: Task<Void, Never>?
     @ObservationIgnored private var pumpID = 0
     @ObservationIgnored private var stopRequests = 0
-    /// 진행 중인 시작 작업과 그 처리 모드 (로컬 모델을 불러오는 동안 정지하면 이 작업만 취소합니다).
+    @ObservationIgnored private var localReloads = 0
+    /// 진행 중인 시작 작업과 그 처리 모드 (로컬 모델을 불러오는 동안 정지·모델 전환 시 이 작업만 취소합니다).
     @ObservationIgnored private var startOp: (task: Task<Void, Never>, mode: ProcessingMode)?
 
     public init(dependencies: Dependencies, mode: ProcessingMode = .local, decisionEnabled: Bool = false,
-                direction: Direction = .auto, deviceUID: String? = nil, captionLimit: Int = 200) {
+                direction: Direction = .auto, languagePair: LanguagePair = .defaultPair,
+                deviceUID: String? = nil, captionLimit: Int = 200) {
         self.deps = dependencies
         self.mode = mode
         self.direction = direction
+        self.languagePair = languagePair
         self.deviceUID = deviceUID
         self.decisionEnabled = false
         let store = CaptionStore(limit: captionLimit)
@@ -126,6 +133,7 @@ public final class InterpreterSession {
     @discardableResult
     public func start() async -> Bool {
         let stops = stopRequests
+        let reloads = localReloads
         var started = false
         await serialized(start: mode) { [self] in
             guard phase == .idle else { return }
@@ -140,6 +148,8 @@ public final class InterpreterSession {
                 phase = .running
                 started = true
             } catch {
+                // 로컬 모델 전환으로 대체된 시작: 오류 표시나 teardown 없이 뒤따르는 reloadLocalEngine 에 넘김.
+                if error is CancellationError && reloads != localReloads { return }
                 // 정지를 눌러 취소한 시작(모델 불러오는 중)은 오류가 아닙니다.
                 if !(error is CancellationError && stops != stopRequests) {
                     errorMessage = Self.describe(error)
@@ -185,6 +195,55 @@ public final class InterpreterSession {
         }
     }
 
+    /// 로컬 모델 변경: 로컬 엔진이 실행 중(또는 시작 중)이면 이전 모델을 멈춰 메모리를 비운 뒤
+    /// 새로 선택한 모델로 다시 시작합니다. 대기 중이거나 Gemini Live 중에는 아무것도 하지 않습니다.
+    public func reloadLocalEngine() async {
+        guard mode == .local, phase == .running || phase == .starting else { return }
+        localReloads += 1
+        let myReload = localReloads
+        let stops = stopRequests
+        // 이미 다른 로컬 모델을 불러오는 중이면 기다리지 않고 이전 로드를 취소합니다.
+        if phase == .starting, let op = startOp, op.mode == .local { op.task.cancel() }
+        await serialized(start: .local) { [self] in
+            guard stops == stopRequests, myReload == localReloads else { return }
+            guard phase == .running || phase == .starting else { return }
+            guard mode == .local else {
+                // 대기 중에 Gemini Live 로 바뀐 경우: setMode(.live)가 이어서 시작하도록 상태만 복구.
+                if phase == .starting {
+                    if pump != nil { phase = .running } else { await teardown() }
+                }
+                return
+            }
+            phase = .starting
+            errorMessage = nil
+            status = nil
+            await stopEngine()
+            guard stops == stopRequests, myReload == localReloads else { return }
+            guard mode == .local else {
+                if pump != nil { phase = .running } else { await teardown() }
+                return
+            }
+            do {
+                try await startEngine()
+                try Task.checkCancellation()
+                guard stops == stopRequests, myReload == localReloads else { return }
+                if pump == nil {
+                    let stream = try await deps.audio.start(deviceUID: deviceUID)
+                    startPump(stream)
+                }
+                phase = .running
+            } catch {
+                // 더 새로운 로컬 모델 선택에 의해 취소된 경우: 오류·teardown 없이 다음 reload 에 넘김.
+                if error is CancellationError && myReload != localReloads { return }
+                // 정지를 눌러 취소한 경우는 오류가 아닙니다.
+                if !(error is CancellationError && stops != stopRequests) {
+                    errorMessage = Self.describe(error)
+                }
+                await teardown()
+            }
+        }
+    }
+
     /// 교정(Decision) 토글. 끄면 같은 호출 안에서 텍스트 전송이 막히고 진행 중 작업이 취소됩니다.
     public func setDecisionEnabled(_ on: Bool) {
         if !on {
@@ -209,7 +268,14 @@ public final class InterpreterSession {
     public func setDirection(_ newDirection: Direction) async {
         guard newDirection != direction else { return }
         direction = newDirection
-        if let engine { await engine.setLanguage(newDirection.sourceLanguage) }
+        if let engine { await engine.setLanguage(newDirection.sourceLanguage(in: languagePair), pair: languagePair) }
+    }
+
+    /// 통역 언어 쌍 변경. 실행 중이면 엔진의 대상 언어를 즉시 갱신합니다.
+    public func setLanguagePair(_ newPair: LanguagePair) async {
+        guard newPair != languagePair else { return }
+        languagePair = newPair
+        if let engine { await engine.setLanguage(direction.sourceLanguage(in: newPair), pair: newPair) }
     }
 
     /// 입력 장치 변경. 실행 중이면 캡처만 다시 시작합니다 (엔진은 유지).
@@ -286,7 +352,8 @@ public final class InterpreterSession {
         }
         deps.gate.setAudio(engineMode == .live)
         do {
-            try await engine.start(language: direction.sourceLanguage,
+            try await engine.start(language: direction.sourceLanguage(in: languagePair),
+                                   pair: languagePair,
                                    onUpdate: { continuation.yield(.update($0)) },
                                    onStatus: { continuation.yield(.status($0)) })
         } catch {
@@ -356,7 +423,8 @@ public final class InterpreterSession {
 
     private func inputEnded(pump id: Int) {
         guard id == pumpID, phase == .running else { return }
-        errorMessage = "마이크 입력이 끊겼습니다. 장치를 확인한 뒤 다시 시작하세요."
+        errorMessage = L("마이크 입력이 끊겼습니다. 장치를 확인한 뒤 다시 시작하세요.",
+                         "Microphone input was interrupted. Check your device and start again.")
         Task { await self.stopAfterFailure(epoch: epoch) }
     }
 
@@ -381,7 +449,9 @@ public final class InterpreterSession {
                 Task { await self.stopAfterFailure(epoch: myEpoch) }
             }
         case .update(let u):
-            let result = store.apply(u, engine: engineMode, fixedLanguage: direction.sourceLanguage)
+            let result = store.apply(u, engine: engineMode,
+                                     fixedLanguage: direction.sourceLanguage(in: languagePair),
+                                     pair: languagePair)
             guard result.outcome != .ignored else { return }
             translations.handle(u.id, result)
             if let c = store.caption(u.id), c.isFinal, result.becameFinal || result.sourceChanged {
@@ -391,8 +461,9 @@ public final class InterpreterSession {
     }
 
     static func describe(_ error: Error) -> String {
-        if let e = error as? SessionError { return e.errorDescription ?? "오류" }
+        if let e = error as? SessionError { return e.errorDescription ?? L("오류", "Error") }
         if let e = error as? LocalizedError, let d = e.errorDescription { return d }
-        return "시작하지 못했습니다: \(error.localizedDescription)"
+        return L("시작하지 못했습니다: \(error.localizedDescription)",
+                 "Could not start: \(error.localizedDescription)")
     }
 }

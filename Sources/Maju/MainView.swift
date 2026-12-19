@@ -11,6 +11,7 @@ import Translation
 /// - 아래 막대: 지금 무엇이 이 Mac 밖으로 나가는지 한 문장과 입력 장치.
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     @ViewState private var width: CGFloat = LaunchOptions.current.demo?.mainSize?.width ?? 980
 
     var body: some View {
@@ -20,12 +21,13 @@ struct MainView: View {
             .safeAreaBar(edge: .top) { NoticeStack(width: width) }
             .safeAreaBar(edge: .bottom) { PrivacyBar(layout: layout) }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .navigationTitle("마주 통역")
+            .navigationTitle("Maju")
             .navigationSubtitle(SessionStatus.subtitle(model))
             .toolbar { MainToolbar(layout: layout) }
             .toolbar(removing: layout == .compact ? .title : nil)
             .task { await model.refreshPacks() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                model.refreshLanguage()
                 model.refreshModels()
                 model.refreshDevices()
                 Task { await model.refreshPacks() }
@@ -59,6 +61,7 @@ struct MainToolbar: ToolbarContent {
 /// 아래 막대: 개인정보 한 문장(범위 이름과 정확한 문구) + 네 범위 비교 버튼 + 입력 장치와 레벨.
 struct PrivacyBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     let layout: LayoutClass
     @ViewState private var showingScopes = false
 
@@ -95,8 +98,8 @@ struct PrivacyBar: View {
                 Image(systemName: "info.circle")
             }
             .buttonStyle(.borderless)
-            .help("네 가지 네트워크 범위 비교")
-            .accessibilityLabel("네 가지 네트워크 범위 비교")
+            .help(L("네 가지 네트워크 범위 비교", "Compare the four network scopes", lang: lang))
+            .accessibilityLabel(L("네 가지 네트워크 범위 비교", "Compare the four network scopes", lang: lang))
             .popover(isPresented: $showingScopes, arrowEdge: .bottom) {
                 ScopeComparison(current: model.scope)
             }
@@ -107,6 +110,7 @@ struct PrivacyBar: View {
 /// 지금(또는 시작하면) 듣는 입력 장치. 통역 중에는 입력 레벨이 함께 보입니다. 바꾸는 곳은 통역 옵션과 설정입니다.
 struct InputIndicator: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -122,26 +126,46 @@ struct InputIndicator: View {
             }
         }
         .foregroundStyle(Theme.textSecondary)
-        .help(model.microphoneRoute.map { "입력 경로: \($0)" } ?? "마이크")
+        .help(model.microphoneRoute.map { L("입력 경로: \($0)", "Input route: \($0)", lang: lang) }
+              ?? L("마이크", "Microphone", lang: lang))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel("마이크, \(model.microphoneName)")
-        .accessibilityValue(model.isRunning ? "입력 레벨 \(Int(LevelMeter.fraction(model.session.inputLevel) * 100))%" : "")
+        .accessibilityLabel(L("마이크, \(model.microphoneName)", "Microphone, \(model.microphoneName)", lang: lang))
+        .accessibilityValue(model.isRunning
+                            ? L("입력 레벨 \(Int(LevelMeter.fraction(model.session.inputLevel) * 100))%",
+                                "Input level \(Int(LevelMeter.fraction(model.session.inputLevel) * 100))%", lang: lang)
+                            : "")
     }
 }
 
 /// 데모·표본 자막 표시 문구. 실제 인식과 헷갈리지 않도록 자막이 남아 있는 동안 계속 보입니다.
 /// 자세한 격리 범위는 도움말(마우스를 올리면)과 docs/UI-REVIEW.md 에 둡니다.
 enum SampleNotice {
-    static let demoText = "화면 미리보기 · 합성 자막 · 마이크 꺼짐"
-    static let demoHelp = "--ui-demo: 합성 대본과 합성 입력만 씁니다. 마이크, 음성 인식, 번역, 네트워크, Keychain을 쓰지 않고 설정을 저장하지 않습니다."
-    static let sampleText = "표본 자막 · 실제 인식 결과 아님"
-    static let sampleHelp = "--demo-captions 로 넣은 표본입니다. 표본을 지우면 이 표시도 사라집니다."
+    static var demoText: String { demoText(AppLanguage.active) }
+    static var demoHelp: String { demoHelp(AppLanguage.active) }
+    static var sampleText: String { sampleText(AppLanguage.active) }
+    static var sampleHelp: String { sampleHelp(AppLanguage.active) }
+
+    static func demoText(_ lang: AppLanguage) -> String {
+        lang.t("화면 미리보기 · 합성 자막 · 마이크 꺼짐", "UI Preview · Synthetic Captions · Mic Off")
+    }
+    static func demoHelp(_ lang: AppLanguage) -> String {
+        lang.t("--ui-demo: 합성 대본과 합성 입력만 씁니다. 마이크, 음성 인식, 번역, 네트워크, Keychain을 쓰지 않고 설정을 저장하지 않습니다.",
+               "--ui-demo: Uses synthetic script and input only. No microphone, speech recognition, translation, network, Keychain, or saved settings.")
+    }
+    static func sampleText(_ lang: AppLanguage) -> String {
+        lang.t("표본 자막 · 실제 인식 결과 아님", "Sample Captions · Not Live Recognition")
+    }
+    static func sampleHelp(_ lang: AppLanguage) -> String {
+        lang.t("--demo-captions 로 넣은 표본입니다. 표본을 지우면 이 표시도 사라집니다.",
+               "Loaded via --demo-captions. Clearing sample captions dismisses this notice.")
+    }
 }
 
 /// 위쪽 안내: 오류, 시작 전 준비 항목, 데모·표본 표시. 있을 때만 자리를 차지하고 자막 위에 유리로 뜹니다.
 private struct NoticeStack: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     let width: CGFloat
 
     var body: some View {
@@ -153,21 +177,22 @@ private struct NoticeStack: View {
                 VStack(spacing: 6) {
                     if let error {
                         NoticeRow(symbol: "exclamationmark.triangle.fill", tint: Theme.danger, text: error,
-                                  accessibilityPrefix: "오류") {
-                            Button("닫기") { model.dismissError() }
+                                  accessibilityPrefix: L("오류", "Error", lang: lang)) {
+                            Button(L("닫기", "Dismiss", lang: lang)) { model.dismissError() }
                         }
                     }
                     ForEach(blockers) { BlockerRow(blocker: $0) }
                     if sample {
                         NoticeRow(symbol: "theatermasks", tint: Theme.textSecondary,
-                                  text: model.isDemo ? SampleNotice.demoText : SampleNotice.sampleText,
+                                  text: model.isDemo ? SampleNotice.demoText(lang) : SampleNotice.sampleText(lang),
                                   compact: true) {
                             if !model.isDemo {
-                                Button("표본 지우기") { model.clearSampleCaptions() }
-                                    .help("표본 자막만 지웁니다. 실제 통역 자막은 그대로 둡니다.")
+                                Button(L("표본 지우기", "Clear Samples", lang: lang)) { model.clearSampleCaptions() }
+                                    .help(L("표본 자막만 지웁니다. 실제 통역 자막은 그대로 둡니다.",
+                                            "Removes only sample captions; live captions stay.", lang: lang))
                             }
                         }
-                        .help(model.isDemo ? SampleNotice.demoHelp : SampleNotice.sampleHelp)
+                        .help(model.isDemo ? SampleNotice.demoHelp(lang) : SampleNotice.sampleHelp(lang))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -215,6 +240,7 @@ struct NoticeRow<Action: View>: View {
 /// 시작 전에 필요한 준비 (모델·키·언어 팩·마이크 권한) — 실제 상태 기준.
 struct BlockerRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     @Environment(\.openSettings) private var openSettings
     let blocker: AppModel.Blocker
 
@@ -235,10 +261,23 @@ struct BlockerRow: View {
 
     private var message: String {
         switch blocker {
-        case .model(let m): "로컬 음성 인식 모델이 필요합니다: \(LocalModelInfo(m).title) (내려받기 \(LocalModelInfo(m).downloadSize), 한 번만)"
-        case .key: "이 범위는 Gemini API 키가 필요합니다. 완전 로컬은 키 없이 동작합니다."
-        case .packs: "Apple 번역 언어 팩(영어·한국어)을 내려받아야 이 Mac에서 번역할 수 있습니다."
-        case .microphone: "마이크 권한이 꺼져 있습니다."
+        case .model(let m):
+            let info = LocalModelInfo(m)
+            return L("로컬 음성 인식 모델이 필요합니다: \(info.title(in: lang)) (내려받기 \(info.downloadSize), 한 번만)",
+                     "Local speech model required: \(info.title(in: lang)) (\(info.downloadSize) one-time download)",
+                     lang: lang)
+        case .key:
+            return L("이 범위는 Gemini API 키가 필요합니다. 완전 로컬은 키 없이 동작합니다.",
+                     "This scope requires a Gemini API key. Fully Local works without a key.", lang: lang)
+        case .packs:
+            let pair = model.languagePair
+            let a = Lang.displayName(pair.first, lang: lang)
+            let b = Lang.displayName(pair.second, lang: lang)
+            return L("Apple 번역 언어 팩(\(a)·\(b))을 내려받아야 이 Mac에서 번역할 수 있습니다.",
+                     "Download Apple Translation language packs (\(a) & \(b)) for on-device translation.",
+                     lang: lang)
+        case .microphone:
+            return L("마이크 권한이 꺼져 있습니다.", "Microphone access is turned off.", lang: lang)
         }
     }
 
@@ -248,19 +287,20 @@ struct BlockerRow: View {
         case .model(let m):
             HStack(spacing: 6) {
                 ModelInstallButton(model: m)
-                Button("다른 모델…") {
+                Button(L("다른 모델…", "Other Models…", lang: lang)) {
                     model.settingsTab = .models
                     SettingsWindow.show(using: openSettings)
                 }
-                .help("설정 › 로컬 모델에서 Whisper·Cohere 모델을 비교해 고릅니다")
+                .help(L("설정 › 로컬 모델에서 Whisper·Cohere 모델을 비교해 고릅니다",
+                        "Compare and choose Whisper or Cohere models in Settings › Local Models", lang: lang))
             }
         case .key:
-            Button("키 입력…") {
+            Button(L("키 입력…", "Enter Key…", lang: lang)) {
                 model.settingsTab = .gemini
                 SettingsWindow.show(using: openSettings)
             }
         case .packs: PackDownloadButton()
-        case .microphone: Button("시스템 설정 열기") { model.openMicrophoneSettings() }
+        case .microphone: Button(L("시스템 설정 열기", "Open System Settings", lang: lang)) { model.openMicrophoneSettings() }
         }
     }
 }
@@ -268,72 +308,89 @@ struct BlockerRow: View {
 /// 로컬 모델 설치 버튼 (실제 설치 상태 표시): 내려받기·진행률·취소·이어받기·다시 시도.
 struct ModelInstallButton: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     let model_: LocalModel
 
     init(model: LocalModel) { self.model_ = model }
 
     var body: some View {
         let info = LocalModelInfo(model_)
+        let title = info.title(in: lang)
         switch model.modelStates[model_] ?? .unknown {
         case .installed:
-            Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
-                .help("이 Mac에 있어 인터넷 없이 인식합니다")
-                .accessibilityLabel("\(info.title) 설치됨, 인터넷 없이 사용 가능")
+            Label(L("설치됨", "Installed", lang: lang), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                .help(L("이 Mac에 있어 인터넷 없이 인식합니다", "Stored on this Mac for offline recognition", lang: lang))
+                .accessibilityLabel(L("\(title) 설치됨, 인터넷 없이 사용 가능",
+                                      "\(title) installed, available offline", lang: lang))
         case .installing(let p):
             HStack(spacing: 6) {
                 if let p, p.totalBytes > 0 {
                     ProgressView(value: p.fraction)
                         .frame(width: 110)
-                        .accessibilityLabel("\(info.title) 내려받는 중")
-                        .accessibilityValue("\(Int(p.fraction * 100))퍼센트")
-                    Text(p.phase == .finishing ? "마무리 중…" : p.phase == .checking ? "받은 부분 확인 중…"
+                        .accessibilityLabel(L("\(title) 내려받는 중", "Downloading \(title)", lang: lang))
+                        .accessibilityValue(L("\(Int(p.fraction * 100))퍼센트", "\(Int(p.fraction * 100)) percent", lang: lang))
+                    Text(p.phase == .finishing ? L("마무리 중…", "Finishing…", lang: lang)
+                         : p.phase == .checking ? L("받은 부분 확인 중…", "Verifying partial download…", lang: lang)
                          : "\(LocalModelInfo.size(p.completedBytes)) / \(LocalModelInfo.size(p.totalBytes))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textSecondary)
                 } else {
                     ProgressView().controlSize(.small)
-                    Text("내려받기 준비 중…").foregroundStyle(Theme.textSecondary)
+                    Text(L("내려받기 준비 중…", "Preparing download…", lang: lang)).foregroundStyle(Theme.textSecondary)
                 }
-                Button("취소") { model.cancelInstall(model_) }
-                    .help("받은 부분은 남겨 두고 다음에 이어서 받습니다")
+                Button(L("취소", "Cancel", lang: lang)) { model.cancelInstall(model_) }
+                    .help(L("받은 부분은 남겨 두고 다음에 이어서 받습니다",
+                            "Keeps downloaded data so you can resume later", lang: lang))
             }
         case .failed(let message):
             HStack(spacing: 6) {
-                Text("실패: \(message)").foregroundStyle(Theme.danger).lineLimit(1).help(message)
+                Text(L("실패: \(message)", "Failed: \(message)", lang: lang))
+                    .foregroundStyle(Theme.danger).lineLimit(1).help(message)
                 Button(resumeTitle) { model.install(model_) }
             }
         case .missing, .unknown:
             Button(resumeTitle) { model.install(model_) }
                 .disabled(model.isDemo)
-                .help("\(info.title): 고정된 파일을 Hugging Face에서 받아 SHA-256을 확인합니다. 설치 뒤에는 인터넷 없이 동작합니다.")
+                .help(L("\(title): 고정된 파일을 Hugging Face에서 받아 SHA-256을 확인합니다. 설치 뒤에는 인터넷 없이 동작합니다.",
+                        "\(title): Downloads pinned files from Hugging Face and verifies SHA-256. Works offline once installed.",
+                        lang: lang))
         }
     }
 
     private var resumeTitle: String {
         let done = model.resumableBytes[model_] ?? 0
-        if done > 0 { return "이어서 받기 (\(LocalModelInfo.size(done)) 받음)" }
-        return "내려받기 (\(LocalModelInfo(model_).downloadSize))"
+        if done > 0 {
+            return L("이어서 받기 (\(LocalModelInfo.size(done)) 받음)",
+                     "Resume (\(LocalModelInfo.size(done)) downloaded)", lang: lang)
+        }
+        return L("내려받기 (\(LocalModelInfo(model_).downloadSize))",
+                 "Download (\(LocalModelInfo(model_).downloadSize))", lang: lang)
     }
 }
 
 /// Apple 번역 언어 팩 내려받기 — translationTask + prepareTranslation() 로 시스템 다운로드 시트를 띄웁니다.
 struct PackDownloadButton: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
     @ViewState private var configuration: TranslationSession.Configuration?
     @ViewState private var working = false
-    @ViewState private var failure: String?
+    @ViewState private var failed = false
+    @ViewState private var downloadingForward = false
 
     var body: some View {
         HStack(spacing: 6) {
             if working {
                 ProgressView().controlSize(.small)
-                Text("언어 팩 준비 중…").foregroundStyle(Theme.textSecondary)
+                Text(L("언어 팩 준비 중…", "Preparing language packs…", lang: lang)).foregroundStyle(Theme.textSecondary)
             } else if model.packsReady {
-                Label("설치됨", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
+                Label(L("설치됨", "Installed", lang: lang), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success)
             } else {
-                if let failure { Text(failure).foregroundStyle(Theme.danger).lineLimit(1) }
-                Button("언어 팩 내려받기") { begin() }
-                    .disabled(model.isDemo || (model.packEnKo == .unsupported && model.packKoEn == .unsupported))
+                if failed {
+                    Text(L("취소되었거나 실패했습니다", "Cancelled or failed", lang: lang))
+                        .foregroundStyle(Theme.danger).lineLimit(1)
+                }
+                Button(L("언어 팩 내려받기", "Download Language Packs", lang: lang)) { begin() }
+                    .disabled(model.isDemo || (model.packForward == .unsupported && model.packReverse == .unsupported))
             }
         }
         .translationTask(configuration) { session in
@@ -341,14 +398,16 @@ struct PackDownloadButton: View {
             nonisolated(unsafe) let session = session
             do {
                 try await session.prepareTranslation()
-                failure = nil
+                failed = false
             } catch {
-                failure = "취소되었거나 실패했습니다"
+                failed = true
             }
             await model.refreshPacks()
-            // 영→한 다음 한→영도 확인.
-            if model.packKoEn == .downloadable, configuration?.source?.languageCode == .english {
-                configuration = Self.config("ko", "en")
+            // first→second 다음 second→first 도 확인.
+            let pair = model.languagePair
+            if downloadingForward, model.packReverse == .downloadable {
+                downloadingForward = false
+                configuration = Self.config(pair.second, pair.first)
                 return
             }
             working = false
@@ -368,8 +427,11 @@ struct PackDownloadButton: View {
     private func begin() {
         guard !model.isDemo else { return }
         working = true
-        failure = nil
-        let next = !model.packEnKo.isInstalled ? Self.config("en", "ko") : Self.config("ko", "en")
+        failed = false
+        let pair = model.languagePair
+        let needForward = !model.packForward.isInstalled
+        downloadingForward = needForward
+        let next = needForward ? Self.config(pair.first, pair.second) : Self.config(pair.second, pair.first)
         if configuration?.source == next.source, configuration?.target == next.target {
             configuration?.invalidate() // 같은 쌍을 다시 요청
         } else {

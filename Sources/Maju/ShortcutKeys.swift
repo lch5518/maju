@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Foundation
+import MajuCore
 
 // 전역 단축키의 키 조합: 저장 형식, 화면 표기(자판 배열 반영), 쓸 수 있는 조합 규칙, macOS 단축키와의 겹침.
 
@@ -245,8 +246,12 @@ enum ShortcutProblem: Equatable, Sendable {
 enum ShortcutPolicy {
     struct Reserved: Sendable {
         let combo: HotKeyCombo
-        let name: String
+        let nameKo: String
+        let nameEn: String
         let maju: Bool
+
+        var name: String { name(in: AppLanguage.active) }
+        func name(in lang: AppLanguage) -> String { lang.t(nameKo, nameEn) }
     }
 
     private static let cmd = HotKeyCombo.command, shift = HotKeyCombo.shift
@@ -254,44 +259,45 @@ enum ShortcutPolicy {
 
     /// 가상 키 위치 기준(미국 배열). 마주 메뉴(MajuCommands, 최신 자막으로)와 흔한 macOS 표준 단축키.
     static let reserved: [Reserved] = {
-        func r(_ key: Int, _ mods: UInt32, _ name: String, maju: Bool = true) -> Reserved {
-            Reserved(combo: HotKeyCombo(keyCode: UInt32(key), modifiers: mods), name: name, maju: maju)
+        func r(_ key: Int, _ mods: UInt32, _ ko: String, _ en: String, maju: Bool = true) -> Reserved {
+            Reserved(combo: HotKeyCombo(keyCode: UInt32(key), modifiers: mods), nameKo: ko, nameEn: en, maju: maju)
         }
         return [
-            r(kVK_Return, cmd, "통역 시작/정지 ⌘↩"),
-            r(kVK_ANSI_KeypadEnter, cmd, "통역 시작/정지 ⌘↩"),
-            r(kVK_ANSI_1, cmd, "방향 자동 감지 ⌘1"),
-            r(kVK_ANSI_2, cmd, "방향 영어 → 한국어 ⌘2"),
-            r(kVK_ANSI_3, cmd, "방향 한국어 → 영어 ⌘3"),
-            r(kVK_ANSI_K, shift | cmd, "자막 창 보기/닫기 ⇧⌘K"),
-            r(kVK_Delete, shift | cmd, "자막 지우기 ⇧⌘⌫"),
-            r(kVK_ANSI_Equal, cmd, "자막 글자 크게 ⌘+"),
-            r(kVK_ANSI_Equal, shift | cmd, "자막 글자 크게 ⌘+"),
-            r(kVK_ANSI_Minus, cmd, "자막 글자 작게 ⌘−"),
-            r(kVK_ANSI_0, cmd, "자막 글자 기본 크기 ⌘0"),
-            r(kVK_ANSI_Equal, opt | cmd, "자막 창 글자 크게 ⌥⌘+"),
-            r(kVK_ANSI_Equal, opt | shift | cmd, "자막 창 글자 크게 ⌥⌘+"),
-            r(kVK_ANSI_Minus, opt | cmd, "자막 창 글자 작게 ⌥⌘−"),
-            r(kVK_DownArrow, cmd, "최신 자막으로 ⌘↓"),
-            r(kVK_ANSI_Comma, cmd, "설정 ⌘,"),
-            r(kVK_ANSI_Z, shift | cmd, "다시 실행 ⇧⌘Z", maju: false),
-            r(kVK_ANSI_H, opt | cmd, "다른 앱 가리기 ⌥⌘H", maju: false),
-            r(kVK_ANSI_F, ctrl | cmd, "전체 화면 ⌃⌘F", maju: false),
-            r(kVK_Space, ctrl | cmd, "이모지와 기호 ⌃⌘Space", maju: false),
-            r(kVK_Escape, opt | cmd, "강제 종료 ⌥⌘⎋", maju: false),
-            r(kVK_ANSI_Q, ctrl | cmd, "화면 잠금 ⌃⌘Q", maju: false),
-            r(kVK_ANSI_Q, shift | cmd, "로그아웃 ⇧⌘Q", maju: false),
-            r(kVK_ANSI_Q, opt | shift | cmd, "로그아웃 ⌥⇧⌘Q", maju: false),
-            r(kVK_ANSI_W, opt | cmd, "모든 창 닫기 ⌥⌘W", maju: false),
-            r(kVK_ANSI_M, opt | cmd, "모든 창 최소화 ⌥⌘M", maju: false),
+            r(kVK_Return, cmd, "통역 시작/정지 ⌘↩", "Start/Stop Interpreting ⌘↩"),
+            r(kVK_ANSI_KeypadEnter, cmd, "통역 시작/정지 ⌘↩", "Start/Stop Interpreting ⌘↩"),
+            r(kVK_ANSI_1, cmd, "방향 자동 감지 ⌘1", "Direction Auto-detect ⌘1"),
+            r(kVK_ANSI_2, cmd, "방향 영어 → 한국어 ⌘2", "Direction English → Korean ⌘2"),
+            r(kVK_ANSI_3, cmd, "방향 한국어 → 영어 ⌘3", "Direction Korean → English ⌘3"),
+            r(kVK_ANSI_K, shift | cmd, "자막 창 보기/닫기 ⇧⌘K", "Show/Close Caption Window ⇧⌘K"),
+            r(kVK_Delete, shift | cmd, "자막 지우기 ⇧⌘⌫", "Clear Captions ⇧⌘⌫"),
+            r(kVK_ANSI_Equal, cmd, "자막 글자 크게 ⌘+", "Larger Captions ⌘+"),
+            r(kVK_ANSI_Equal, shift | cmd, "자막 글자 크게 ⌘+", "Larger Captions ⌘+"),
+            r(kVK_ANSI_Minus, cmd, "자막 글자 작게 ⌘−", "Smaller Captions ⌘−"),
+            r(kVK_ANSI_0, cmd, "자막 글자 기본 크기 ⌘0", "Reset Caption Size ⌘0"),
+            r(kVK_ANSI_Equal, opt | cmd, "자막 창 글자 크게 ⌥⌘+", "Larger Overlay Captions ⌥⌘+"),
+            r(kVK_ANSI_Equal, opt | shift | cmd, "자막 창 글자 크게 ⌥⌘+", "Larger Overlay Captions ⌥⌘+"),
+            r(kVK_ANSI_Minus, opt | cmd, "자막 창 글자 작게 ⌥⌘−", "Smaller Overlay Captions ⌥⌘−"),
+            r(kVK_DownArrow, cmd, "최신 자막으로 ⌘↓", "Latest Captions ⌘↓"),
+            r(kVK_ANSI_Comma, cmd, "설정 ⌘,", "Settings ⌘,"),
+            r(kVK_ANSI_Z, shift | cmd, "다시 실행 ⇧⌘Z", "Redo ⇧⌘Z", maju: false),
+            r(kVK_ANSI_H, opt | cmd, "다른 앱 가리기 ⌥⌘H", "Hide Others ⌥⌘H", maju: false),
+            r(kVK_ANSI_F, ctrl | cmd, "전체 화면 ⌃⌘F", "Full Screen ⌃⌘F", maju: false),
+            r(kVK_Space, ctrl | cmd, "이모지와 기호 ⌃⌘Space", "Emoji & Symbols ⌃⌘Space", maju: false),
+            r(kVK_Escape, opt | cmd, "강제 종료 ⌥⌘⎋", "Force Quit ⌥⌘⎋", maju: false),
+            r(kVK_ANSI_Q, ctrl | cmd, "화면 잠금 ⌃⌘Q", "Lock Screen ⌃⌘Q", maju: false),
+            r(kVK_ANSI_Q, shift | cmd, "로그아웃 ⇧⌘Q", "Log Out ⇧⌘Q", maju: false),
+            r(kVK_ANSI_Q, opt | shift | cmd, "로그아웃 ⌥⇧⌘Q", "Log Out ⌥⇧⌘Q", maju: false),
+            r(kVK_ANSI_W, opt | cmd, "모든 창 닫기 ⌥⌘W", "Close All Windows ⌥⌘W", maju: false),
+            r(kVK_ANSI_M, opt | cmd, "모든 창 최소화 ⌥⌘M", "Minimize All Windows ⌥⌘M", maju: false),
         ]
     }()
 
     /// 쓸 수 있으면 nil. 순서: 실제 키 → 마주·표준 단축키 → ⌃↩ 예외 → 수정 키 규칙.
-    static func problem(_ combo: HotKeyCombo) -> ShortcutProblem? {
+    static func problem(_ combo: HotKeyCombo, lang: AppLanguage = AppLanguage.active) -> ShortcutProblem? {
         guard KeyNames.isSupported(combo.keyCode) else { return .unsupportedKey }
         if let hit = reserved.first(where: { $0.combo == combo }) {
-            return hit.maju ? .majuShortcut(hit.name) : .standardShortcut(hit.name)
+            let name = hit.name(in: lang)
+            return hit.maju ? .majuShortcut(name) : .standardShortcut(name)
         }
         // 두 키 조합은 ⌃↩ 하나만 받습니다 (사용자가 직접 고를 때만. ⌘↩·⇧↩·⌥↩·⌃글자 같은 편집 조합은 그대로 막음).
         if combo == .controlReturn { return nil }

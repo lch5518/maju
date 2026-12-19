@@ -88,6 +88,7 @@ public struct Caption: Identifiable, Sendable, Equatable {
     public let createdAt: Date
     public internal(set) var source: String
     public internal(set) var sourceLanguage: String
+    public internal(set) var targetLanguage: String
     public internal(set) var translation: String
     public internal(set) var isFinal: Bool
     /// 원문이 바뀔 때마다 증가하는 버전.
@@ -101,7 +102,6 @@ public struct Caption: Identifiable, Sendable, Equatable {
     public internal(set) var corrections: [CorrectionRecord]
     public internal(set) var correctionState: CorrectionState
 
-    public var targetLanguage: String { Lang.target(for: sourceLanguage) }
     /// 지금 원문 버전에 대한 권위 번역(로컬 전체 번역, Live 번역, 교정)이 있는지. 미리보기는 해당하지 않습니다.
     public var isTranslationCurrent: Bool { translatedRevision == revision }
     /// 보이는 번역이 진행형 미리보기(초안)인지.

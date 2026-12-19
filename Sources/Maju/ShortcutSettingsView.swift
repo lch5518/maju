@@ -1,4 +1,5 @@
 import AppKit
+import MajuCore
 import SwiftUI
 
 // 설정 › 단축키: 다른 앱을 쓰는 중에도 시작/정지하는 전역 단축키 (켜기/끄기, 직접 기록, 기본값, 실제 등록 상태)와
@@ -6,67 +7,88 @@ import SwiftUI
 
 struct ShortcutSettings: View {
     @Environment(AppModel.self) private var model
-    static let captionsTitle = "단축키로 통역을 시작할 때 자막 창 열기"
+    @Environment(\.appLanguage) private var lang
+    static var captionsTitle: String { captionsTitle(AppLanguage.active) }
+    static func captionsTitle(_ lang: AppLanguage) -> String {
+        lang.t("단축키로 통역을 시작할 때 자막 창 열기", "Open caption window when starting with a shortcut")
+    }
 
     var body: some View {
         let shortcut = model.shortcut
         let _ = shortcut.layoutRevision
+        let captionsLabel = Self.captionsTitle(lang)
         Form {
             DemoSettingsNote()
             if model.options.demo?.hotKeyTest == true {
                 Section {
-                    Label("검사용 데모: 검사 전용 키(F16–F19)만 등록하고, 단축키 설정은 별도 검사 저장소에 둡니다.",
+                    Label(L("검사용 데모: 검사 전용 키(F16–F19)만 등록하고, 단축키 설정은 별도 검사 저장소에 둡니다.",
+                            "Test demo: only registers test keys (F16–F19) and stores shortcut settings in a separate test domain.",
+                            lang: lang),
                           systemImage: "testtube.2")
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
             Section {
-                Toggle("다른 앱에서도 단축키로 시작/정지",
+                Toggle(L("다른 앱에서도 단축키로 시작/정지", "Start/stop from other apps", lang: lang),
                        isOn: Binding(get: { shortcut.enabled }, set: { shortcut.setEnabled($0) }))
                     // 묶인 Form 의 스위치는 이름 없는 AXCheckBox 로 나옴(실측): VoiceOver 이름을 직접 붙입니다.
-                    .accessibilityLabel("다른 앱에서도 단축키로 시작/정지")
+                    .accessibilityLabel(L("다른 앱에서도 단축키로 시작/정지", "Start/stop from other apps", lang: lang))
                     .disabled(shortcut.status == .notInThisProcess)
-                LabeledContent("단축키") { ShortcutRecorderField(shortcut: shortcut) }
-                LabeledContent("상태") {
+                LabeledContent(L("단축키", "Shortcut", lang: lang)) { ShortcutRecorderField(shortcut: shortcut) }
+                LabeledContent(L("상태", "Status", lang: lang)) {
                     HStack(spacing: 8) {
                         ShortcutStatusLabel(status: shortcut.status)
                         if shortcut.canRetry {
-                            Button("다시 확인") { shortcut.retry() }
-                                .help("다른 앱이 조합을 놓았거나 macOS 단축키를 바꿨다면 같은 조합을 다시 등록합니다")
+                            Button(L("다시 확인", "Retry", lang: lang)) { shortcut.retry() }
+                                .help(L("다른 앱이 조합을 놓았거나 macOS 단축키를 바꿨다면 같은 조합을 다시 등록합니다",
+                                        "Try registering the same shortcut again after freeing it in macOS or another app",
+                                        lang: lang))
                         }
                     }
                 }
                 ShortcutEditMessage(shortcut: shortcut)
             } header: {
-                Text("다른 앱에서 시작/정지")
+                Text(L("다른 앱에서 시작/정지", "Global Shortcut", lang: lang))
             } footer: {
-                Text("마주가 실행 중이면(창을 모두 닫아도 메뉴 막대에 있으면) 다른 앱이 앞에 있어도 이 조합으로 연속 통역을 시작/정지합니다. 마주를 앞으로 가져오지 않고 추가 권한이 필요 없습니다. 한 번 누르면 한 번만 바뀌며, 누른 채 있거나 시작 중·정지 중에 누른 것은 무시합니다.")
+                Text(L("마주가 실행 중이면(창을 모두 닫아도 메뉴 막대에 있으면) 다른 앱이 앞에 있어도 이 조합으로 연속 통역을 시작/정지합니다. 마주를 앞으로 가져오지 않고 추가 권한이 필요 없습니다. 한 번 누르면 한 번만 바뀌며, 누른 채 있거나 시작 중·정지 중에 누른 것은 무시합니다.",
+                       "While Maju is running (even with all windows closed, as long as it is in the menu bar), this shortcut starts or stops interpreting from any app without stealing focus or requiring extra permissions. Key repeats and presses during transitions are ignored.",
+                       lang: lang))
                     .foregroundStyle(Theme.textSecondary)
             }
             Section {
-                Toggle(Self.captionsTitle, isOn: Binding(get: { model.showsCaptionsOnShortcutStart },
-                                                        set: { model.showsCaptionsOnShortcutStart = $0 }))
-                    .accessibilityLabel(Self.captionsTitle)
+                Toggle(captionsLabel, isOn: Binding(get: { model.showsCaptionsOnShortcutStart },
+                                                    set: { model.showsCaptionsOnShortcutStart = $0 }))
+                    .accessibilityLabel(captionsLabel)
             } header: {
-                Text("자막 창")
+                Text(L("자막 창", "Caption Window", lang: lang))
             } footer: {
-                Text("위 전역 단축키나 마주 안의 ⌘↩·통역 메뉴로 통역을 시작하면 항상 위 자막 창을 띄웁니다. 마주를 앞으로 가져오지 않고, 이미 떠 있으면 위치·크기를 그대로 둡니다. 정지해도 자막 창과 마지막 자막은 남으며, 직접 닫을 수 있습니다. 시작 버튼을 누를 때는 열지 않습니다.")
+                Text(L("위 전역 단축키나 마주 안의 ⌘↩·통역 메뉴로 통역을 시작하면 항상 위 자막 창을 띄웁니다. 마주를 앞으로 가져오지 않고, 이미 떠 있으면 위치·크기를 그대로 둡니다. 정지해도 자막 창과 마지막 자막은 남으며, 직접 닫을 수 있습니다. 시작 버튼을 누를 때는 열지 않습니다.",
+                       "Shows the always-on-top caption window when starting via the global shortcut, ⌘↩, or the Interpret menu without stealing focus. If already visible, its size and position stay unchanged. Clicking the Start button does not open it automatically.",
+                       lang: lang))
                     .foregroundStyle(Theme.textSecondary)
             }
             Section {
-                Label("⌃ 또는 ⌘ 를 포함한 수정 키 두 개 이상과 키 하나 (예: ⌃⇧↩, ⌃⌥M). 두 키 조합은 ⌃↩ 만 받습니다. 수정 키 없는 키, ⇧·⌥ 만 쓴 글자, 그 밖의 수정 키 하나짜리 조합, fn(지구본)을 함께 누른 글자 키는 받지 않습니다.",
+                Label(L("⌃ 또는 ⌘ 를 포함한 수정 키 두 개 이상과 키 하나 (예: ⌃⇧↩, ⌃⌥M). 두 키 조합은 ⌃↩ 만 받습니다. 수정 키 없는 키, ⇧·⌥ 만 쓴 글자, 그 밖의 수정 키 하나짜리 조합, fn(지구본)을 함께 누른 글자 키는 받지 않습니다.",
+                        "Use a key with at least two modifiers including ⌃ or ⌘ (e.g. ⌃⇧↩, ⌃⌥M). Only ⌃↩ is accepted as a two-key shortcut. Bare keys, ⇧/⌥-only letters, other single-modifier combos, and letter keys with fn (Globe) are rejected.",
+                        lang: lang),
                       systemImage: "keyboard")
-                Label("마주 안 단축키(⌘↩ 등)와 흔한 macOS 표준 단축키는 받지 않습니다. macOS 키보드 단축키에 켜져 있거나 다른 앱이 독점 등록한 조합은 등록하지 않고 이유를 보여 주며, 쓰던 조합은 그대로 동작합니다.",
+                Label(L("마주 안 단축키(⌘↩ 등)와 흔한 macOS 표준 단축키는 받지 않습니다. macOS 키보드 단축키에 켜져 있거나 다른 앱이 독점 등록한 조합은 등록하지 않고 이유를 보여 주며, 쓰던 조합은 그대로 동작합니다.",
+                        "In-app Maju shortcuts (like ⌘↩) and common macOS shortcuts are not allowed. Shortcuts enabled in macOS Keyboard Shortcuts or registered exclusively by another app are rejected with a reason while keeping your current shortcut active.",
+                        lang: lang),
                       systemImage: "checkmark.shield")
-                Label("macOS나 다른 앱이 이미 가로채는 조합은 눌러도 그쪽이 반응하고 여기에 기록되지 않습니다. 다른 앱 안에서만 쓰는 단축키, 독점하지 않은 등록, 키 재배치 도구(Karabiner 등)의 조합은 macOS가 알려 주지 않으니, 누를 때 다른 앱도 반응하면 다른 조합을 고르거나 끄세요.",
+                Label(L("macOS나 다른 앱이 이미 가로채는 조합은 눌러도 그쪽이 반응하고 여기에 기록되지 않습니다. 다른 앱 안에서만 쓰는 단축키, 독점하지 않은 등록, 키 재배치 도구(Karabiner 등)의 조합은 macOS가 알려 주지 않으니, 누를 때 다른 앱도 반응하면 다른 조합을 고르거나 끄세요.",
+                        "Shortcuts already intercepted by macOS or another app won't reach this recorder. macOS cannot detect app-local shortcuts, non-exclusive hotkeys, or remapping tools (like Karabiner); if another app responds too, choose a different shortcut or disable this one.",
+                        lang: lang),
                       systemImage: "questionmark.circle")
-                Label("글자 키는 지금 ASCII 자판(\(KeyboardLayout.asciiLayoutName ?? "ABC")) 글자로 보여 줍니다. 한글 입력 중에도 같은 키입니다.",
+                Label(L("글자 키는 지금 ASCII 자판(\(KeyboardLayout.asciiLayoutName ?? "ABC")) 글자로 보여 줍니다. 한글 입력 중에도 같은 키입니다.",
+                        "Letter keys are displayed using your current ASCII keyboard layout (\(KeyboardLayout.asciiLayoutName ?? "ABC")). The physical key stays the same when typing in Korean.",
+                        lang: lang),
                       systemImage: "globe")
             } header: {
-                Text("새 조합 규칙과 겹침")
+                Text(L("새 조합 규칙과 겹침", "Shortcut Rules & Conflicts", lang: lang))
             }
-            Section("마주 안에서") {
-                LabeledContent("통역 시작/정지", value: "⌘↩")
+            Section(L("마주 안에서", "In Maju", lang: lang)) {
+                LabeledContent(L("통역 시작/정지", "Start/Stop Interpreting", lang: lang), value: "⌘↩")
             }
         }
         .formStyle(.grouped)
@@ -76,6 +98,7 @@ struct ShortcutSettings: View {
 /// 지금 조합을 보여 주고, 누르면 새 조합을 기록하는 칸 + 취소 + 기본값.
 private struct ShortcutRecorderField: View {
     let shortcut: GlobalShortcut
+    @Environment(\.appLanguage) private var lang
     @ViewState private var monitor = RecorderKeyMonitor()
 
     var body: some View {
@@ -91,33 +114,42 @@ private struct ShortcutRecorderField: View {
             }
             .buttonStyle(.bordered)
             .disabled(!shortcut.canEdit)
-            .help(recording == nil ? "누르고 새 조합을 누르면 바뀝니다" : "새 조합을 누르세요. 취소: esc")
-            .accessibilityLabel("전역 단축키")
-            .accessibilityValue(recording == nil ? shortcut.combo.spoken : "기록 중. 새 조합을 누르세요")
-            .accessibilityHint(recording == nil ? "누르면 새 조합을 기록합니다" : "Escape 를 누르면 취소합니다")
+            .help(recording == nil
+                  ? L("누르고 새 조합을 누르면 바뀝니다", "Click and press a new key combination", lang: lang)
+                  : L("새 조합을 누르세요. 취소: esc", "Press a new combination. Press Esc to cancel", lang: lang))
+            .accessibilityLabel(L("전역 단축키", "Global shortcut", lang: lang))
+            .accessibilityValue(recording == nil
+                                ? shortcut.combo.spoken
+                                : L("기록 중. 새 조합을 누르세요", "Recording. Press a new combination", lang: lang))
+            .accessibilityHint(recording == nil
+                               ? L("누르면 새 조합을 기록합니다", "Press to record a new combination", lang: lang)
+                               : L("Escape 를 누르면 취소합니다", "Press Escape to cancel", lang: lang))
             if recording != nil {
-                Button("취소") { shortcut.cancelRecording() }
-                    .accessibilityLabel("단축키 기록 취소")
+                Button(L("취소", "Cancel", lang: lang)) { shortcut.cancelRecording() }
+                    .accessibilityLabel(L("단축키 기록 취소", "Cancel shortcut recording", lang: lang))
             }
-            Button("기본값") { shortcut.resetToDefault() }
+            Button(L("기본값", "Default", lang: lang)) { shortcut.resetToDefault() }
                 .disabled(!shortcut.canEdit || (shortcut.isDefault && shortcut.registeredCombo != nil))
-                .help("기본 조합 \(shortcut.configuration.defaultCombo.symbols) 로 되돌립니다 (쓸 수 없으면 지금 조합 유지)")
-                .accessibilityLabel("기본값으로 되돌리기")
-                .accessibilityHint("기본 조합 \(shortcut.configuration.defaultCombo.spoken)")
+                .help(L("기본 조합 \(shortcut.configuration.defaultCombo.symbols) 로 되돌립니다 (쓸 수 없으면 지금 조합 유지)",
+                        "Restore default \(shortcut.configuration.defaultCombo.symbols) (keeps current shortcut if unavailable)",
+                        lang: lang))
+                .accessibilityLabel(L("기본값으로 되돌리기", "Reset to default", lang: lang))
+                .accessibilityHint(L("기본 조합 \(shortcut.configuration.defaultCombo.spoken)",
+                                     "Default shortcut \(shortcut.configuration.defaultCombo.spoken)", lang: lang))
         }
         .onChange(of: shortcut.isRecording) { _, now in
             if now {
                 monitor.start(shortcut)
-                announce("새 단축키를 누르세요. 취소하려면 Escape.")
+                announce(L("새 단축키를 누르세요. 취소하려면 Escape.", "Press a new shortcut. Press Escape to cancel.", lang: lang))
             } else {
                 monitor.stop()
             }
         }
         .onChange(of: shortcut.recording?.rejection) { _, rejection in
-            if let rejection { announce("\(rejection.spoken): \(ShortcutText.problem(rejection.problem))") }
+            if let rejection { announce("\(rejection.spoken): \(ShortcutText.problem(rejection.problem, lang: lang))") }
         }
         .onChange(of: shortcut.lastEdit) { _, edit in
-            if let edit { announce(ShortcutText.edit(edit)) }
+            if let edit { announce(ShortcutText.edit(edit, lang: lang)) }
         }
         .onDisappear {
             shortcut.cancelRecording()
@@ -128,7 +160,7 @@ private struct ShortcutRecorderField: View {
     private func fieldText(_ recording: GlobalShortcut.Recording?) -> String {
         guard let recording else { return shortcut.combo.symbols }
         let held = (recording.heldFunction ? "fn" : "") + HotKeyCombo.modifierSymbols(recording.heldModifiers)
-        return held.isEmpty ? "새 조합을 누르세요…" : "\(held)…"
+        return held.isEmpty ? L("새 조합을 누르세요…", "Press shortcut…", lang: lang) : "\(held)…"
     }
 
     private func announce(_ text: String) {
@@ -139,24 +171,29 @@ private struct ShortcutRecorderField: View {
 /// 기록 중 거절 이유 또는 마지막으로 바꾸려 한 결과 한 줄.
 private struct ShortcutEditMessage: View {
     let shortcut: GlobalShortcut
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         if let recording = shortcut.recording {
             if let rejection = recording.rejection {
-                TintedLabel(text: "\(rejection.symbols): \(ShortcutText.problem(rejection.problem)). 다른 조합을 누르거나 esc 로 취소하세요.",
+                TintedLabel(text: L("\(rejection.symbols): \(ShortcutText.problem(rejection.problem, lang: lang)). 다른 조합을 누르거나 esc 로 취소하세요.",
+                                    "\(rejection.symbols): \(ShortcutText.problem(rejection.problem, lang: lang)). Try another combination or press Esc to cancel.",
+                                    lang: lang),
                             symbol: "exclamationmark.triangle.fill", tint: Theme.warning)
             } else {
-                TintedLabel(text: "새 조합을 누르세요. esc 로 취소합니다. 기록하는 동안에는 단축키로 통역이 시작/정지되지 않습니다.",
+                TintedLabel(text: L("새 조합을 누르세요. esc 로 취소합니다. 기록하는 동안에는 단축키로 통역이 시작/정지되지 않습니다.",
+                                    "Press a new shortcut, or Esc to cancel. Interpreting will not toggle while recording.",
+                                    lang: lang),
                             symbol: "record.circle", tint: Theme.accentText, ink: Theme.textSecondary)
             }
         } else if let edit = shortcut.lastEdit {
             switch edit {
             case .changed:
-                TintedLabel(text: ShortcutText.edit(edit), symbol: "checkmark.circle.fill", tint: Theme.success)
+                TintedLabel(text: ShortcutText.edit(edit, lang: lang), symbol: "checkmark.circle.fill", tint: Theme.success)
             case .rejected:
-                TintedLabel(text: ShortcutText.edit(edit), symbol: "exclamationmark.triangle.fill", tint: Theme.warning)
+                TintedLabel(text: ShortcutText.edit(edit, lang: lang), symbol: "exclamationmark.triangle.fill", tint: Theme.warning)
             case .unchanged, .cancelled:
-                TintedLabel(text: ShortcutText.edit(edit), symbol: "info.circle", tint: Theme.textSecondary, ink: Theme.textSecondary)
+                TintedLabel(text: ShortcutText.edit(edit, lang: lang), symbol: "info.circle", tint: Theme.textSecondary, ink: Theme.textSecondary)
             }
         }
     }
@@ -165,19 +202,22 @@ private struct ShortcutEditMessage: View {
 /// 전역 단축키 상태 (설정 한 줄).
 struct ShortcutStatusLabel: View {
     let status: GlobalShortcut.Status
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         switch status {
         case .registered(let combo):
-            TintedLabel(text: ShortcutText.status(status), symbol: "checkmark.circle.fill", tint: Theme.success)
-                .accessibilityLabel("\(combo.spoken) 사용 중")
+            TintedLabel(text: ShortcutText.status(status, lang: lang), symbol: "checkmark.circle.fill", tint: Theme.success)
+                .accessibilityLabel(L("\(combo.spoken) 사용 중", "\(combo.spoken) active", lang: lang))
         case .unavailable(let combo, let problem):
-            TintedLabel(text: ShortcutText.status(status), symbol: "exclamationmark.triangle.fill", tint: Theme.warning)
-                .accessibilityLabel("\(combo.spoken) 등록하지 못함: \(ShortcutText.problem(problem))")
+            TintedLabel(text: ShortcutText.status(status, lang: lang), symbol: "exclamationmark.triangle.fill", tint: Theme.warning)
+                .accessibilityLabel(L("\(combo.spoken) 등록하지 못함: \(ShortcutText.problem(problem, lang: lang))",
+                                      "Could not register \(combo.spoken): \(ShortcutText.problem(problem, lang: lang))",
+                                      lang: lang))
         case .notInThisProcess:
-            TintedLabel(text: ShortcutText.status(status), symbol: "theatermasks", tint: Theme.textSecondary, ink: Theme.textSecondary)
+            TintedLabel(text: ShortcutText.status(status, lang: lang), symbol: "theatermasks", tint: Theme.textSecondary, ink: Theme.textSecondary)
         case .off, .pending:
-            Text(ShortcutText.status(status))
+            Text(ShortcutText.status(status, lang: lang))
                 .foregroundStyle(Theme.textSecondary)
         }
     }

@@ -97,6 +97,7 @@ public actor LiveInterpreter {
 
     private var key = ""
     private var direction: String?
+    private var pair: (String, String) = ("en", "ko")
     private var onUpdate: (@Sendable (LiveUpdate) -> Void)?
     private var onStatusChange: (@Sendable (LiveStatus) -> Void)?
 
@@ -151,16 +152,28 @@ public actor LiveInterpreter {
     public func start(key: String, language: String?,
                       onUpdate: @escaping @Sendable (LiveUpdate) -> Void,
                       onStatusChange: @escaping @Sendable (LiveStatus) -> Void) async throws {
+        try await start(key: key, language: language, pair: ("en", "ko"), onUpdate: onUpdate, onStatusChange: onStatusChange)
+    }
+
+    /// Connects and starts interpreting between `pair.0` and `pair.1` (fixed `language` or nil for auto).
+    public func start(key: String, language: String?, pair: (String, String),
+                      onUpdate: @escaping @Sendable (LiveUpdate) -> Void,
+                      onStatusChange: @escaping @Sendable (LiveStatus) -> Void) async throws {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw GeminiBridgeError.missingKey }
         guard phase == .idle || phase == .failed else { throw GeminiBridgeError.alreadyRunning }
 
         resetBuffers()
         self.key = trimmed
-        direction = LanguageCode.normalize(language)
+        let a = LanguageCode.normalize(pair.0) ?? "en"
+        let bRaw = LanguageCode.normalize(pair.1) ?? "ko"
+        let b = bRaw == a ? (a == "ko" ? "en" : "ko") : bRaw
+        self.pair = (a, b)
+        let norm = LanguageCode.normalize(language)
+        direction = (norm == a || norm == b) ? norm : nil
         self.onUpdate = onUpdate
         self.onStatusChange = onStatusChange
-        ledger = TurnLedger(configuration: configuration.ledger, direction: direction)
+        ledger = TurnLedger(configuration: configuration.ledger, direction: direction, pair: self.pair)
         session += 1
         generation += 1
         phase = .connecting
@@ -195,13 +208,24 @@ public actor LiveInterpreter {
         if phase == .live { pump(generation: generation) }
     }
 
-    /// Changes the fixed direction ("en" → Korean, "ko" → English) or switches to auto (nil) mid-session.
+    /// Changes the fixed direction or switches to auto (nil) mid-session.
     public func setLanguage(_ language: String?) async {
-        let normalized = LanguageCode.normalize(language)
-        guard normalized != direction else { return }
+        await setLanguages(fixed: language, pair: pair)
+    }
+
+    /// Changes both the active language pair and fixed direction mid-session.
+    public func setLanguages(fixed language: String?, pair newPair: (String, String)) async {
+        let a = LanguageCode.normalize(newPair.0) ?? pair.0
+        let bRaw = LanguageCode.normalize(newPair.1) ?? pair.1
+        let b = bRaw == a ? (a == "ko" ? "en" : "ko") : bRaw
+        let normalizedPair = (a, b)
+        let rawFixed = LanguageCode.normalize(language)
+        let normalized = (rawFixed == a || rawFixed == b) ? rawFixed : nil
+        guard normalized != direction || normalizedPair != pair else { return }
+        pair = normalizedPair
         direction = normalized
         guard phase == .connecting || phase == .live || phase == .reconnecting else { return }
-        deliver(ledger.setDirection(normalized))
+        deliver(ledger.setDirection(normalized, pair: normalizedPair))
         report(.directionChanged(normalized))
         guard phase == .live, let connection else { return } // a pending (re)connect sends the new setup
         let gen = generation
@@ -210,7 +234,7 @@ public actor LiveInterpreter {
         case .contextUpdate:
             contextUpdateSentAt = now()
             do {
-                try await connection.send(LiveWire.contextUpdate(systemInstruction: InterpreterPrompt.systemInstruction(direction: normalized)))
+                try await connection.send(LiveWire.contextUpdate(systemInstruction: InterpreterPrompt.systemInstruction(direction: normalized, pair: normalizedPair)))
             } catch {
                 await connectionFailed(generation: gen, error: error)
             }
@@ -281,7 +305,7 @@ public actor LiveInterpreter {
         }
         let usedHandle = isReconnect ? resumptionHandle : nil
         do {
-            try await connection.send(LiveWire.setup(systemInstruction: InterpreterPrompt.systemInstruction(direction: direction),
+            try await connection.send(LiveWire.setup(systemInstruction: InterpreterPrompt.systemInstruction(direction: direction, pair: pair),
                                                      resumptionHandle: usedHandle,
                                                      options: configuration.session))
             try await withTimeout(configuration.setupTimeout) {

@@ -65,10 +65,12 @@ public final class CaptionStore {
     public var latest: Caption? { captions.last }
 
     @discardableResult
-    public func apply(_ update: RecognitionUpdate, engine: ProcessingMode, fixedLanguage: String?) -> ApplyResult {
+    public func apply(_ update: RecognitionUpdate, engine: ProcessingMode, fixedLanguage: String?,
+                      pair: LanguagePair = .defaultPair) -> ApplyResult {
         let text = update.source.trimmingCharacters(in: .whitespacesAndNewlines)
         let liveTranslation = update.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let language = Lang.normalize(reported: update.language, text: text, fixed: fixedLanguage)
+        let language = Lang.normalize(reported: update.language, text: text, fixed: fixedLanguage, pair: pair)
+        let target = Lang.target(for: language, in: pair)
 
         guard let i = index[update.id] else {
             if text.isEmpty && (liveTranslation ?? "").isEmpty { return .ignored }
@@ -79,6 +81,7 @@ public final class CaptionStore {
                 createdAt: Date(),
                 source: text,
                 sourceLanguage: language,
+                targetLanguage: target,
                 translation: liveTranslation ?? "",
                 isFinal: update.isFinal,
                 revision: 1,
@@ -112,11 +115,12 @@ public final class CaptionStore {
         }
 
         var sourceChanged = false
-        if text != engineSources[update.id] || language != c.sourceLanguage {
+        if text != engineSources[update.id] || language != c.sourceLanguage || target != c.targetLanguage {
             if text.isEmpty && c.isFinal { return .ignored }
             engineSources[update.id] = text
             c.source = text
             c.sourceLanguage = language
+            c.targetLanguage = target
             c.revision += 1
             c.segments = [.text(text)]
             c.corrections = []

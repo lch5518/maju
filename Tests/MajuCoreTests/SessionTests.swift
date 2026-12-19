@@ -600,3 +600,160 @@ struct SlowStartTests {
         #expect(engines.first?.cancelled.count == 0)
     }
 }
+
+@Suite("세션: 통역 중 로컬 모델 자동 전환")
+@MainActor
+struct LocalModelReloadTests {
+    private final class EventLog: Sendable {
+        private let items = Mutex<[String]>([])
+        func append(_ item: String) { items.withLock { $0.append(item) } }
+        var snapshot: [String] { items.withLock { $0 } }
+    }
+
+    @MainActor
+    private final class Selection {
+        var model = "turbo"
+        var fail: Error?
+        var engines: [NamedEngine] = []
+    }
+
+    private final class NamedEngine: SpeechEngine {
+        let mode: ProcessingMode = .local
+        let name: String
+        let log: EventLog
+        let pushes = Mutex<[Int]>([])
+        let delay: Bool
+        let failWith: Error?
+
+        init(name: String, log: EventLog, delay: Bool = false, failWith: Error? = nil) {
+            self.name = name
+            self.log = log
+            self.delay = delay
+            self.failWith = failWith
+        }
+
+        func start(language: String?, onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
+                   onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
+            log.append("start:\(name)")
+            if let failWith { throw failWith }
+            if delay {
+                do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch {
+                    log.append("cancel:\(name)")
+                    throw CancellationError()
+                }
+            }
+            onStatus(EngineStatus("이 Mac 에서 인식 중 · \(name)"))
+        }
+
+        func push(_ samples: [Float]) async {
+            if let tag = samples.first { pushes.withLock { $0.append(Int(tag)) } }
+        }
+        func setLanguage(_ language: String?) async {}
+        func stop() async { log.append("stop:\(name)") }
+    }
+
+    @Test("실행 중 로컬 모델 변경 시 이전 엔진을 먼저 정리한 뒤 새 모델로 자동 재시작하고 마이크는 유지")
+    func reloadsInOrderAndKeepsMic() async throws {
+        let log = EventLog()
+        let state = Selection()
+        let audio = FakeAudio()
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { _ in
+                let e = NamedEngine(name: state.model, log: log)
+                state.engines.append(e)
+                return e
+            },
+            translator: FakeTranslator(), makeDecider: { nil }, audio: audio, gate: NetworkGate()
+        )
+        let session = InterpreterSession(dependencies: deps, mode: .local)
+        await session.start()
+        audio.send(1)
+        #expect(await eventually { state.engines.first?.pushes.withLock { $0 } == [1] })
+
+        state.model = "cohere-nano"
+        await session.reloadLocalEngine()
+        #expect(session.phase == .running)
+        #expect(session.activeMode == .local)
+        #expect(session.errorMessage == nil)
+        #expect(audio.starts.count == 1) // 마이크 캡처는 끊지 않고 유지
+        #expect(log.snapshot == ["start:turbo", "stop:turbo", "start:cohere-nano"])
+
+        audio.send(2)
+        #expect(await eventually { state.engines.last?.pushes.withLock { $0 } == [2] })
+        #expect(state.engines.first?.pushes.withLock { $0 } == [1]) // 이전 모델에는 더 이상 오디오가 가지 않음
+        await session.stop()
+    }
+
+    @Test("대기 중이거나 Gemini Live 중에는 로컬 모델을 바꿔도 세션을 건드리지 않음")
+    func noopWhenIdleOrLive() async {
+        let h = Harness(scope: .localOnly)
+        await h.session.reloadLocalEngine()
+        #expect(h.session.phase == .idle)
+        #expect(h.engines.isEmpty)
+
+        let live = Harness(scope: .live)
+        await live.session.start()
+        let countBefore = live.engines.count
+        await live.session.reloadLocalEngine()
+        #expect(live.session.phase == .running)
+        #expect(live.session.activeMode == .live)
+        #expect(live.engines.count == countBefore)
+        await live.session.stop()
+    }
+
+    @Test("느린 새 모델 불러오기 중 정지하거나 다른 모델로 다시 바꾸면 이전 로드를 취소하고 정상 전환")
+    func cancelOrSupersedeSlowReload() async throws {
+        let log = EventLog()
+        let state = Selection()
+        let slowModels: Set<String> = ["cohere-2b"]
+        let audio = FakeAudio()
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { _ in
+                NamedEngine(name: state.model, log: log, delay: slowModels.contains(state.model))
+            },
+            translator: FakeTranslator(), makeDecider: { nil }, audio: audio, gate: NetworkGate()
+        )
+        let session = InterpreterSession(dependencies: deps, mode: .local)
+        await session.start()
+
+        // 1) 느린 모델(cohere-2b) 로드 중 → 빠른 모델(q5)로 다시 변경
+        state.model = "cohere-2b"
+        let slowReload = Task { await session.reloadLocalEngine() }
+        #expect(await eventually { log.snapshot.contains("start:cohere-2b") && session.phase == .starting })
+
+        state.model = "q5"
+        await session.reloadLocalEngine()
+        await slowReload.value
+        #expect(session.phase == .running)
+        #expect(session.errorMessage == nil)
+        #expect(log.snapshot == ["start:turbo", "stop:turbo", "start:cohere-2b", "cancel:cohere-2b", "start:q5"])
+
+        // 2) 느린 모델 로드 중 사용자가 정지 누름 → 오류 없이 즉시 대기 상태
+        state.model = "cohere-2b"
+        let slowReload2 = Task { await session.reloadLocalEngine() }
+        #expect(await eventually { log.snapshot.filter { $0 == "start:cohere-2b" }.count == 2 })
+        await session.stop()
+        await slowReload2.value
+        #expect(session.phase == .idle)
+        #expect(session.errorMessage == nil)
+    }
+
+    @Test("미설치 모델로 전환하면 이전 모델을 정리하고 오류를 표시한 뒤 대기 상태로 돌아감")
+    func uninstalledModelTearsDownCleanly() async {
+        let log = EventLog()
+        let state = Selection()
+        let deps = InterpreterSession.Dependencies(
+            makeEngine: { _ in NamedEngine(name: state.model, log: log, failWith: state.fail) },
+            translator: FakeTranslator(), makeDecider: { nil }, audio: FakeAudio(), gate: NetworkGate()
+        )
+        let session = InterpreterSession(dependencies: deps, mode: .local)
+        await session.start()
+
+        state.model = "cohere-2b"
+        state.fail = SessionError.modelNotInstalled("Cohere Transcribe 2.0 (2B)")
+        await session.reloadLocalEngine()
+        #expect(session.phase == .idle)
+        #expect(session.errorMessage?.contains("Cohere Transcribe 2.0 (2B)") == true)
+        #expect(log.snapshot == ["start:turbo", "stop:turbo", "start:cohere-2b"])
+    }
+}

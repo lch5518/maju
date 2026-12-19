@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Foundation
+import MajuCore
 import Observation
 
 // 다른 앱을 쓰는 중에도 연속 통역을 시작/정지하는 전역 단축키 (기본 ⌃⇧↩).
@@ -422,73 +423,114 @@ final class GlobalShortcut {
 /// 전역 단축키 화면 문구 (설정, 메뉴 막대 창, 메뉴, 도움말이 같이 씀).
 @MainActor
 enum ShortcutText {
-    static func problem(_ p: ShortcutProblem) -> String {
+    static func problem(_ p: ShortcutProblem) -> String { problem(p, lang: AppLanguage.active) }
+
+    static func problem(_ p: ShortcutProblem, lang: AppLanguage) -> String {
         switch p {
-        case .needsModifiers: "⌃ 또는 ⌘ 를 포함해 수정 키를 두 개 이상 누르세요 (두 키 조합은 ⌃↩ 만. 그 밖에는 글자 입력·다른 앱 명령과 겹침)"
-        case .majuShortcut(let name): "마주 안 단축키와 같음 (\(name))"
-        case .standardShortcut(let name): "macOS 표준 단축키와 같음 (\(name))"
-        case .macOSShortcut: "macOS 키보드 단축키에서 사용 중"
-        case .otherApp: "다른 앱이 이미 독점 등록함"
-        case .failed(let code): "등록 실패 (오류 \(code))"
-        case .testKeysOnly: "검사용 데모는 F16–F19 만 등록함"
-        case .notActive: "단축키가 꺼져 있음"
-        case .unsupportedKey: "단축키로 쓸 수 없는 키"
-        case .functionModifier: "fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)"
+        case .needsModifiers:
+            lang.t("⌃ 또는 ⌘ 를 포함해 수정 키를 두 개 이상 누르세요 (두 키 조합은 ⌃↩ 만. 그 밖에는 글자 입력·다른 앱 명령과 겹침)",
+                   "Use at least two modifiers including ⌃ or ⌘ (only ⌃↩ is allowed with two keys; others conflict with typing or app commands)")
+        case .majuShortcut(let name):
+            lang.t("마주 안 단축키와 같음 (\(name))", "Already used in Maju (\(name))")
+        case .standardShortcut(let name):
+            lang.t("macOS 표준 단축키와 같음 (\(name))", "Conflicts with standard macOS shortcut (\(name))")
+        case .macOSShortcut:
+            lang.t("macOS 키보드 단축키에서 사용 중", "In use by a macOS keyboard shortcut")
+        case .otherApp:
+            lang.t("다른 앱이 이미 독점 등록함", "Already registered exclusively by another app")
+        case .failed(let code):
+            lang.t("등록 실패 (오류 \(code))", "Registration failed (error \(code))")
+        case .testKeysOnly:
+            lang.t("검사용 데모는 F16–F19 만 등록함", "Test demo only registers F16–F19")
+        case .notActive:
+            lang.t("단축키가 꺼져 있음", "Shortcut is turned off")
+        case .unsupportedKey:
+            lang.t("단축키로 쓸 수 없는 키", "Key cannot be used in a shortcut")
+        case .functionModifier:
+            lang.t("fn(지구본)을 함께 누른 조합은 쓸 수 없음 (fn 없이 누르세요)",
+                   "Combinations with fn (Globe) are not supported (press without fn)")
         }
     }
 
     /// 설정의 상태 한 줄.
-    static func status(_ s: GlobalShortcut.Status) -> String {
+    static func status(_ s: GlobalShortcut.Status) -> String { status(s, lang: AppLanguage.active) }
+
+    static func status(_ s: GlobalShortcut.Status, lang: AppLanguage) -> String {
         switch s {
-        case .notInThisProcess: "격리 데모: 등록하지 않음"
-        case .pending: "확인 중…"
-        case .off: "꺼짐"
-        case .registered(let combo): "\(combo.symbols) 사용 중"
-        case .unavailable(let combo, let p): "\(combo.symbols) 등록하지 못함: \(problem(p))"
+        case .notInThisProcess: lang.t("격리 데모: 등록하지 않음", "Isolated demo: not registered")
+        case .pending: lang.t("확인 중…", "Checking…")
+        case .off: lang.t("꺼짐", "Off")
+        case .registered(let combo): lang.t("\(combo.symbols) 사용 중", "Active (\(combo.symbols))")
+        case .unavailable(let combo, let p):
+            lang.t("\(combo.symbols) 등록하지 못함: \(problem(p, lang: lang))",
+                   "Could not register \(combo.symbols): \(problem(p, lang: lang))")
         }
     }
 
     /// 마지막으로 바꾸려 한 결과.
-    static func edit(_ e: GlobalShortcut.EditResult) -> String {
+    static func edit(_ e: GlobalShortcut.EditResult) -> String { edit(e, lang: AppLanguage.active) }
+
+    static func edit(_ e: GlobalShortcut.EditResult, lang: AppLanguage) -> String {
         switch e {
-        case .changed(let from, let to): "바꿈: " + (from.map { "\($0.symbols) → " } ?? "") + to.symbols
-        case .unchanged(let c): "그대로: 이미 \(c.symbols) 사용 중"
+        case .changed(let from, let to):
+            lang.t("바꿈: ", "Changed: ") + (from.map { "\($0.symbols) → " } ?? "") + to.symbols
+        case .unchanged(let c):
+            lang.t("그대로: 이미 \(c.symbols) 사용 중", "Unchanged: already using \(c.symbols)")
         case .rejected(let c, let p, let kept):
-            "바꾸지 않음: \(c.symbols) — \(problem(p))" + (kept.map { ". \($0.symbols) 계속 사용 중" } ?? "")
-        case .cancelled(let kept): "기록 취소" + (kept.map { ". \($0.symbols) 계속 사용 중" } ?? "")
+            lang.t("바꾸지 않음: \(c.symbols) — \(problem(p, lang: lang))" + (kept.map { ". \($0.symbols) 계속 사용 중" } ?? ""),
+                   "Not changed: \(c.symbols) — \(problem(p, lang: lang))" + (kept.map { ". Keeping \($0.symbols)" } ?? ""))
+        case .cancelled(let kept):
+            lang.t("기록 취소" + (kept.map { ". \($0.symbols) 계속 사용 중" } ?? ""),
+                   "Recording cancelled" + (kept.map { ". Keeping \($0.symbols)" } ?? ""))
         }
     }
 
     /// 메뉴 막대 창의 한 줄. 끈 경우에는 보이지 않습니다.
-    static func menuLine(_ s: GlobalShortcut.Status) -> String? {
+    static func menuLine(_ s: GlobalShortcut.Status) -> String? { menuLine(s, lang: AppLanguage.active) }
+
+    static func menuLine(_ s: GlobalShortcut.Status, lang: AppLanguage) -> String? {
         switch s {
-        case .registered(let combo): "다른 앱에서도 \(combo.symbols)"
-        case .unavailable(let combo, _): "전역 단축키 \(combo.symbols) 등록하지 못함"
-        case .notInThisProcess: "격리 데모: 전역 단축키 없음"
+        case .registered(let combo): lang.t("다른 앱에서도 \(combo.symbols)", "Global shortcut: \(combo.symbols)")
+        case .unavailable(let combo, _):
+            lang.t("전역 단축키 \(combo.symbols) 등록하지 못함", "Global shortcut \(combo.symbols) unavailable")
+        case .notInThisProcess: lang.t("격리 데모: 전역 단축키 없음", "Isolated demo: no global shortcut")
         case .pending, .off: nil
         }
     }
 
     /// "통역" 메뉴의 안내 항목 (누를 수 없음).
-    static func commandMenuItem(_ s: GlobalShortcut.Status) -> String {
+    static func commandMenuItem(_ s: GlobalShortcut.Status) -> String { commandMenuItem(s, lang: AppLanguage.active) }
+
+    static func commandMenuItem(_ s: GlobalShortcut.Status, lang: AppLanguage) -> String {
         switch s {
-        case .registered(let combo): "다른 앱에서도: \(combo.symbols)"
-        case .unavailable(let combo, _): "전역 단축키 \(combo.symbols): 등록하지 못함"
-        case .off: "전역 단축키: 꺼짐"
-        case .notInThisProcess: "전역 단축키: 격리 데모라 없음"
-        case .pending: "전역 단축키: 확인 중…"
+        case .registered(let combo): lang.t("다른 앱에서도: \(combo.symbols)", "Global Shortcut: \(combo.symbols)")
+        case .unavailable(let combo, _):
+            lang.t("전역 단축키 \(combo.symbols): 등록하지 못함", "Global Shortcut \(combo.symbols): Unavailable")
+        case .off: lang.t("전역 단축키: 꺼짐", "Global Shortcut: Off")
+        case .notInThisProcess: lang.t("전역 단축키: 격리 데모라 없음", "Global Shortcut: Disabled in Demo")
+        case .pending: lang.t("전역 단축키: 확인 중…", "Global Shortcut: Checking…")
         }
     }
 
     /// 시작/정지 버튼 도움말.
-    static func help(_ s: GlobalShortcut.Status) -> String {
-        if case .registered(let combo) = s { return "연속 통역 시작/정지 (⌘↩ · 다른 앱에서도 \(combo.symbols))" }
-        return "연속 통역 시작/정지 (⌘↩)"
+    static func help(_ s: GlobalShortcut.Status) -> String { help(s, lang: AppLanguage.active) }
+
+    static func help(_ s: GlobalShortcut.Status, lang: AppLanguage) -> String {
+        if case .registered(let combo) = s {
+            return lang.t("연속 통역 시작/정지 (⌘↩ · 다른 앱에서도 \(combo.symbols))",
+                          "Start/Stop interpreting (⌘↩ · Global \(combo.symbols))")
+        }
+        return lang.t("연속 통역 시작/정지 (⌘↩)", "Start/Stop interpreting (⌘↩)")
     }
 
     /// 시작/정지 버튼 VoiceOver 힌트.
-    static func accessibilityHint(_ s: GlobalShortcut.Status) -> String {
-        if case .registered(let combo) = s { return "단축키 Command-Return. 다른 앱에서도 \(combo.spoken)" }
-        return "단축키 Command-Return"
+    static func accessibilityHint(_ s: GlobalShortcut.Status) -> String { accessibilityHint(s, lang: AppLanguage.active) }
+
+    static func accessibilityHint(_ s: GlobalShortcut.Status, lang: AppLanguage) -> String {
+        if case .registered(let combo) = s {
+            return lang.t("단축키 Command-Return. 다른 앱에서도 \(combo.spoken)",
+                          "Shortcut Command-Return. Global shortcut \(combo.spoken)")
+        }
+        return lang.t("단축키 Command-Return", "Shortcut Command-Return")
     }
 }

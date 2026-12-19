@@ -29,6 +29,32 @@ public enum LocalModel: String, CaseIterable, Sendable {
 
     /// Bytes downloaded by `LocalModels.install` (exact sum of the pinned files).
     public var downloadBytes: Int64 { ModelCatalog.spec(self).totalBytes }
+
+    /// Languages supported for on-device interpretation (ASR ∩ Apple Translation) by this model.
+    /// Whisper supports all 25 Apple Translation languages; Cohere Transcribe 2.0 supports 14 ASR
+    /// languages of which 13 (all except Greek `el`) have on-device Apple Translation packs.
+    public var supportedLanguages: [String] {
+        switch family {
+        case .whisper: Self.whisperTranslationLanguages
+        case .cohere: Self.cohereTranslationLanguages
+        }
+    }
+
+    public func supports(language: String) -> Bool {
+        guard let code = LanguageCode.normalize(language) else { return false }
+        return supportedLanguages.contains(code)
+    }
+
+    /// 25 languages supported by both whisper.cpp large-v3-turbo and Apple Translation.
+    public static let whisperTranslationLanguages: [String] = [
+        "en", "ko", "ja", "zh", "es", "fr", "de", "it", "pt", "nl", "pl", "ar", "vi",
+        "ru", "hi", "id", "th", "tr", "uk", "da", "fi", "he", "ms", "no", "sv",
+    ]
+
+    /// 13 languages supported by both Cohere Transcribe 2.0 (FluidAudio) and Apple Translation.
+    public static let cohereTranslationLanguages: [String] = [
+        "en", "ko", "ja", "zh", "es", "fr", "de", "it", "pt", "nl", "pl", "ar", "vi",
+    ]
 }
 
 /// Progress of `LocalModels.install`, delivered off the main thread (throttled to ~4 per second).
@@ -111,23 +137,31 @@ public enum LocalKitError: Error, LocalizedError, Sendable, Equatable {
         case .translationNotInstalled(let f, let t):
             return "Apple 번역 언어팩(\(f)→\(t))이 설치되어 있지 않습니다."
         case .unsupportedLanguage(let l):
-            return "지원하지 않는 언어: \(l) (en/ko만 지원)"
+            return "지원하지 않는 언어: \(l)"
         }
     }
 }
 
-/// Language identifiers used across Maju: "en", "ko", or nil for automatic EN/KO detection.
+/// Language identifiers used across Maju: 25 Apple-Translation-compatible ISO 639-1 codes, or nil for auto.
 enum LanguageCode {
-    static let supported: Set<String> = ["en", "ko"]
+    static let supported: Set<String> = Set(LocalModel.whisperTranslationLanguages)
 
-    /// Normalizes "en-US", "ko_KR", "KO" etc. to "en"/"ko"; anything else -> nil.
+    /// Normalizes BCP-47 tags ("en-US", "ko_KR", "zh-Hans", "nb-NO", "iw") to canonical 2-letter codes; anything else -> nil.
     static func normalize(_ raw: String?) -> String? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
             return nil
         }
-        let base = String(raw.prefix { $0 != "-" && $0 != "_" })
+        var base = String(raw.prefix { $0 != "-" && $0 != "_" })
+        if base == "nb" || base == "nn" { base = "no" }
+        if base == "iw" { base = "he" }
         return supported.contains(base) ? base : nil
     }
 
-    static func other(_ code: String) -> String { code == "ko" ? "en" : "ko" }
+    static func other(_ code: String, in pair: (String, String) = ("en", "ko")) -> String {
+        code == pair.1 ? pair.0 : pair.1
+    }
+
+    static func writesWithoutSpaces(_ code: String) -> Bool {
+        code == "ja" || code == "zh" || code == "th"
+    }
 }

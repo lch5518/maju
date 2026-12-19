@@ -26,8 +26,10 @@ struct CaptionPresentation: Equatable {
     let stateLabel: String?
     let correctionCount: Int
     let isCheckingCorrection: Bool
+    private let lang: AppLanguage
 
-    init(_ c: Caption) {
+    init(_ c: Caption, lang: AppLanguage = AppLanguage.active) {
+        self.lang = lang
         let failure: String? = if case .failed(let m) = c.translationStatus { m } else { nil }
         if !c.isFinal {
             stage = .listening
@@ -38,21 +40,21 @@ struct CaptionPresentation: Equatable {
         } else {
             stage = .final
         }
-        speaker = Lang.displayName(c.sourceLanguage)
-        direction = "\(Lang.displayName(c.sourceLanguage)) → \(Lang.displayName(c.targetLanguage))"
+        speaker = Lang.displayName(c.sourceLanguage, lang: lang)
+        direction = "\(Lang.displayName(c.sourceLanguage, lang: lang)) → \(Lang.displayName(c.targetLanguage, lang: lang))"
         if let failure {
-            translation = "번역하지 못했습니다 (\(failure))"
+            translation = lang.t("번역하지 못했습니다 (\(failure))", "Translation failed (\(failure))")
             isPlaceholder = true
         } else if c.translation.isEmpty {
-            translation = "번역 중…"
+            translation = lang.t("번역 중…", "Translating…")
             isPlaceholder = true
         } else {
             translation = c.translation
             isPlaceholder = false
         }
         stateLabel = switch stage {
-        case .listening: "인식 중"
-        case .translating: c.translation.isEmpty ? nil : "번역 갱신 중"
+        case .listening: lang.t("인식 중", "Listening")
+        case .translating: c.translation.isEmpty ? nil : lang.t("번역 갱신 중", "Updating translation")
         case .final, .failed: nil
         }
         correctionCount = c.correctionState == .applied ? c.corrections.count : 0
@@ -63,8 +65,11 @@ struct CaptionPresentation: Equatable {
     var accessibilitySummary: String {
         var parts = [direction, translation]
         if let stateLabel { parts.append(stateLabel) }
-        if correctionCount > 0 { parts.append("사전 교정 \(correctionCount)건") }
-        if isCheckingCorrection { parts.append("교정 확인 중") }
+        if correctionCount > 0 {
+            parts.append(lang.t("사전 교정 \(correctionCount)건",
+                                "\(correctionCount) dictionary \(correctionCount == 1 ? "correction" : "corrections")"))
+        }
+        if isCheckingCorrection { parts.append(lang.t("교정 확인 중", "Checking corrections")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -96,10 +101,11 @@ struct CaptionRow: View {
     var selectable = true
 
     @Environment(\.captionInk) private var ink
+    @Environment(\.appLanguage) private var lang
     @ViewState private var showingCorrections = false
 
     var body: some View {
-        let p = CaptionPresentation(caption)
+        let p = CaptionPresentation(caption, lang: lang)
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             if case .margin(let shown) = speaker {
                 Group {
@@ -109,7 +115,7 @@ struct CaptionRow: View {
                         Color.clear.frame(height: 1).accessibilityHidden(true)
                     }
                 }
-                .frame(width: CaptionMetrics.speakerColumn, alignment: .leading)
+                .frame(width: lang == .en ? 76 : CaptionMetrics.speakerColumn, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: max(4, sourceSize * 0.38)) {
                 if case .above(true) = speaker {
@@ -121,9 +127,9 @@ struct CaptionRow: View {
             }
         }
         .contextMenu {
-            Button("번역 복사") { copy(caption.translation) }
+            Button(L("번역 복사", "Copy Translation", lang: lang)) { copy(caption.translation) }
                 .disabled(caption.translation.isEmpty)
-            Button("원문 복사") { copy(caption.source) }
+            Button(L("원문 복사", "Copy Original", lang: lang)) { copy(caption.source) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(p.accessibilitySummary)
@@ -185,23 +191,28 @@ struct CaptionRow: View {
             if p.isCheckingCorrection {
                 HStack(spacing: 4) {
                     ProgressView().controlSize(.mini)
-                    Text("교정 확인 중")
+                    Text(L("교정 확인 중", "Checking…", lang: lang))
                 }
                 .font(.system(size: labelSize))
                 .foregroundStyle(ink.secondary)
                 .fixedSize()
-                .help("Gemini 교정 확인 중 (그동안 원문을 그대로 둡니다)")
+                .help(L("Gemini 교정 확인 중 (그동안 원문을 그대로 둡니다)",
+                        "Checking Gemini corrections (keeping original text in the meantime)", lang: lang))
             }
             if p.correctionCount > 0 {
                 Button { showingCorrections = true } label: {
-                    Label("교정 \(p.correctionCount)건", systemImage: "checkmark.seal")
+                    Label(L("교정 \(p.correctionCount)건",
+                            "\(p.correctionCount) \(p.correctionCount == 1 ? "fix" : "fixes")", lang: lang),
+                          systemImage: "checkmark.seal")
                         .font(.system(size: labelSize, weight: .medium))
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(ink.accent)
                 .fixedSize()
-                .help("사전 교정 전/후 보기")
-                .accessibilityLabel("사전 교정 \(p.correctionCount)건, 교정 전후 보기")
+                .help(L("사전 교정 전/후 보기", "View before and after correction", lang: lang))
+                .accessibilityLabel(L("사전 교정 \(p.correctionCount)건, 교정 전후 보기",
+                                      "\(p.correctionCount) dictionary \(p.correctionCount == 1 ? "correction" : "corrections"), view before and after",
+                                      lang: lang))
                 .popover(isPresented: $showingCorrections, arrowEdge: .bottom) {
                     CorrectionDetail(records: caption.corrections)
                 }
@@ -248,35 +259,39 @@ private extension View {
 /// 사전 교정 전/후 (단어와 번역).
 struct CorrectionDetail: View {
     let records: [CorrectionRecord]
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("사전 교정").font(.headline)
+            Text(L("사전 교정", "Dictionary Correction", lang: lang)).font(.headline)
             ForEach(records) { record in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Text(record.original).strikethrough().foregroundStyle(Theme.textSecondary)
                         Image(systemName: "arrow.right").foregroundStyle(Theme.textSecondary)
-                            .accessibilityLabel("에서")
+                            .accessibilityLabel(L("에서", "to", lang: lang))
                         Text(record.replacement).fontWeight(.semibold).foregroundStyle(Theme.accentText)
                         if record.occurrences > 1 {
-                            Text("\(record.occurrences)곳").font(.caption).foregroundStyle(Theme.textSecondary)
+                            Text(L("\(record.occurrences)곳", "\(record.occurrences)×", lang: lang))
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                         GridRow {
-                            Text("교정 전 번역").foregroundStyle(Theme.textSecondary)
+                            Text(L("교정 전 번역", "Before", lang: lang)).foregroundStyle(Theme.textSecondary)
                             Text(record.translationBefore.isEmpty ? "—" : record.translationBefore)
                         }
                         GridRow {
-                            Text("교정 후 번역").foregroundStyle(Theme.textSecondary)
+                            Text(L("교정 후 번역", "After", lang: lang)).foregroundStyle(Theme.textSecondary)
                             Text(record.translationAfter)
                         }
                     }
                     .textSelection(.enabled)
                 }
             }
-            Text("Gemini가 사전 후보 중에서 고른 표준형입니다. 일치한 부분만 바꾸고 이 Mac에서 다시 번역했습니다.")
+            Text(L("Gemini가 사전 후보 중에서 고른 표준형입니다. 일치한 부분만 바꾸고 이 Mac에서 다시 번역했습니다.",
+                   "Canonical form chosen by Gemini from your dictionary candidates. Only matching words were updated and retranslated on this Mac.",
+                   lang: lang))
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -319,6 +334,7 @@ struct FollowingScrollView<Content: View>: View {
     @ViewBuilder var content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appLanguage) private var lang
     @ViewState private var position = ScrollPosition(edge: .bottom)
     @ViewState private var following = true
 
@@ -349,13 +365,13 @@ struct FollowingScrollView<Content: View>: View {
                     following = true
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { position.scrollTo(edge: .bottom) }
                 } label: {
-                    Label("최신 자막으로", systemImage: "arrow.down")
+                    Label(L("최신 자막으로", "Latest Captions", lang: lang), systemImage: "arrow.down")
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)
                 .keyboardShortcut(.downArrow, modifiers: [.command])
                 .padding(12)
-                .help("새 자막을 다시 따라갑니다 (⌘↓)")
+                .help(L("새 자막을 다시 따라갑니다 (⌘↓)", "Follow new captions again (⌘↓)", lang: lang))
             }
         }
     }
@@ -400,24 +416,33 @@ struct CaptionList: View {
 /// 자막이 없을 때: 지금 상태에서 할 일만 짧게 적습니다 (시스템 빈 화면 구성).
 struct EmptyCaptions: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
 
     var body: some View {
         ContentUnavailableView {
-            Label(model.isRunning ? "듣고 있습니다" : "통역 시작(⌘↩)을 누른 뒤 말하세요",
+            Label(model.isRunning
+                  ? L("듣고 있습니다", "Listening", lang: lang)
+                  : L("통역 시작(⌘↩)을 누른 뒤 말하세요", "Press Start (⌘↩) and begin speaking", lang: lang),
                   systemImage: model.isRunning ? "waveform" : "person.2.wave.2")
         } description: {
-            Text(Self.hint(model.session.direction))
+            Text(Self.hint(model.session.direction, pair: model.languagePair, lang: lang))
             if !model.isRunning {
-                Text("대화 내용과 오디오는 저장하지 않습니다.")
+                Text(L("대화 내용과 오디오는 저장하지 않습니다.", "Transcripts and audio are never saved.", lang: lang))
             }
         }
     }
 
-    static func hint(_ d: Direction) -> String {
+    static func hint(_ d: Direction, pair: LanguagePair = .defaultPair, lang: AppLanguage = AppLanguage.active) -> String {
+        let a = Lang.displayName(pair.first, lang: lang)
+        let b = Lang.displayName(pair.second, lang: lang)
         switch d {
-        case .auto: "자동 감지: 영어와 한국어를 모두 듣고 상대 언어로 번역합니다."
-        case .enToKo: "영어로 말하면 한국어로 번역합니다."
-        case .koToEn: "한국어로 말하면 영어로 번역합니다."
+        case .auto:
+            return lang.t("자동 감지: \(a)와(과) \(b)를 모두 듣고 상대 언어로 번역합니다.",
+                          "Auto-detect: listens to both \(a) and \(b) and translates into the other language.")
+        case .enToKo:
+            return lang.t("\(a)로 말하면 \(b)로 번역합니다.", "Speak in \(a) to translate into \(b).")
+        case .koToEn:
+            return lang.t("\(b)로 말하면 \(a)로 번역합니다.", "Speak in \(b) to translate into \(a).")
         }
     }
 }

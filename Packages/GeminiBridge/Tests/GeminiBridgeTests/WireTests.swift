@@ -132,12 +132,26 @@ import Testing
         #expect(LanguageCode.normalize("en-US") == "en")
         #expect(LanguageCode.normalize("KO") == "ko")
         #expect(LanguageCode.normalize("ko_KR") == "ko")
-        #expect(LanguageCode.normalize("ja") == nil)
+        #expect(LanguageCode.normalize("ja-JP") == "ja")
+        #expect(LanguageCode.normalize("zh-Hans") == "zh")
+        #expect(LanguageCode.normalize("nb-NO") == "no")
+        #expect(LanguageCode.normalize("zz") == nil)
         #expect(LanguageCode.normalize(nil) == nil)
         #expect(LanguageCode.normalize("") == nil)
         #expect(LanguageCode.detect("안녕하세요 Maju") == "ko")
         #expect(LanguageCode.detect("Hello there") == "en")
         #expect(LanguageCode.detect("123 !") == nil)
+        #expect(LanguageCode.detect("こんにちは世界", in: ("ja", "ko")) == "ja")
+        #expect(LanguageCode.detect("Hola buenos días amigo", in: ("en", "es")) == "es")
+    }
+
+    @Test func multilingualPrompt() {
+        let jaKo = InterpreterPrompt.systemInstruction(direction: nil, pair: ("ja", "ko"))
+        #expect(jaKo.contains("Japanese (日本語)"))
+        #expect(jaKo.contains("Korean (한국어)"))
+        let fixedJa = InterpreterPrompt.systemInstruction(direction: "ja", pair: ("ja", "ko"))
+        #expect(fixedJa.contains("speaking Japanese (日本語)"))
+        #expect(fixedJa.contains("into natural Korean (한국어)"))
     }
 
     @Test func textMergeRules() {

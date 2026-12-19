@@ -97,6 +97,7 @@ struct TurnLedger {
     var configuration: Configuration
     private(set) var turns: [Turn] = []
     private(set) var direction: String?
+    private(set) var pair: (String, String)
     /// Stream position (seconds) of audio already handed to the active connection.
     var sentPosition: Double = 0
     private(set) var streamBase: Double = 0
@@ -105,9 +106,10 @@ struct TurnLedger {
     private var recentFinalSources: [String] = []
     private var replayGuard: ReplayGuard?
 
-    init(configuration: Configuration = Configuration(), direction: String? = nil) {
+    init(configuration: Configuration = Configuration(), direction: String? = nil, pair: (String, String) = ("en", "ko")) {
         self.configuration = configuration
         self.direction = direction
+        self.pair = pair
     }
 
     // MARK: Queries
@@ -233,8 +235,9 @@ struct TurnLedger {
         return updates
     }
 
-    mutating func setDirection(_ newDirection: String?) -> [LiveUpdate] {
+    mutating func setDirection(_ newDirection: String?, pair newPair: (String, String)? = nil) -> [LiveUpdate] {
         direction = newDirection
+        if let newPair { pair = newPair }
         var updates: [LiveUpdate] = []
         for index in turns.indices where !turns[index].outputStarted && !turns[index].finalEmitted {
             turns[index].fixedLanguage = newDirection
@@ -408,10 +411,12 @@ struct TurnLedger {
 
     private func language(of turn: Turn) -> String {
         if let fixed = turn.fixedLanguage { return fixed }
-        if let detected = turn.detectedLanguage { return detected }
-        if let fromSource = LanguageCode.detect(turn.source) { return fromSource }
-        if let fromTranslation = LanguageCode.detect(turn.translationText) { return LanguageCode.target(of: fromTranslation) }
-        return direction ?? "en"
+        if let detected = turn.detectedLanguage, detected == pair.0 || detected == pair.1 { return detected }
+        if let fromSource = LanguageCode.detect(turn.source, in: pair) { return fromSource }
+        if let fromTranslation = LanguageCode.detect(turn.translationText, in: pair) {
+            return LanguageCode.target(of: fromTranslation, in: pair)
+        }
+        return direction ?? pair.0
     }
 
     private mutating func emit(_ index: Int) -> [LiveUpdate] {

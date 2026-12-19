@@ -67,7 +67,27 @@ enum Preferences {
         if let s = demo.captionScale { seed["captionScale"] = s }
         if let s = demo.overlayScale { seed["overlayScale"] = s }
         if let t = demo.overlayTransparency { seed["overlayTransparency"] = t }
+        seed["appLanguage"] = (demo.language ?? .ko).rawValue
+        seed["languageFirst"] = demo.languagePair.first
+        seed["languageSecond"] = demo.languagePair.second
         return seed
+    }
+
+    static var appLanguage: AppLanguageSetting {
+        get { AppLanguageSetting(rawValue: d.string(forKey: "appLanguage") ?? "") ?? .system }
+        set { d.set(newValue.rawValue, forKey: "appLanguage") }
+    }
+
+    static var languagePair: LanguagePair {
+        get {
+            let first = d.string(forKey: "languageFirst") ?? Lang.english
+            let second = d.string(forKey: "languageSecond") ?? Lang.korean
+            return LanguagePair(first: first, second: second)
+        }
+        set {
+            d.set(newValue.first, forKey: "languageFirst")
+            d.set(newValue.second, forKey: "languageSecond")
+        }
     }
 
     static var mode: ProcessingMode {
@@ -148,14 +168,16 @@ enum PackState: Equatable, Sendable {
 
     var isInstalled: Bool { if case .installed = self { true } else { false } }
 
-    var label: String {
+    var label: String { label(in: AppLanguage.active) }
+
+    func label(in lang: AppLanguage) -> String {
         switch self {
-        case .checking: "확인 중…"
-        case .installed(.highFidelity): "설치됨 (고품질)"
-        case .installed(.lowLatency): "설치됨 (저지연)"
-        case .installed(.system): "설치됨"
-        case .downloadable: "내려받기 필요"
-        case .unsupported: "지원되지 않음"
+        case .checking: lang.t("확인 중…", "Checking…")
+        case .installed(.highFidelity): lang.t("설치됨 (고품질)", "Installed (High Fidelity)")
+        case .installed(.lowLatency): lang.t("설치됨 (저지연)", "Installed (Low Latency)")
+        case .installed(.system): lang.t("설치됨", "Installed")
+        case .downloadable: lang.t("내려받기 필요", "Download Required")
+        case .unsupported: lang.t("지원되지 않음", "Unsupported")
         }
     }
 }
@@ -178,17 +200,34 @@ final class AppModel {
     var devices: [AudioInputDevice] = []
     var defaultDevice: AudioInputDevice?
     var hasKey: Bool
+    /// 사용자가 설정한 표시 언어 (시스템 설정 따름 / 한국어 / English).
+    var appLanguageSetting: AppLanguageSetting {
+        didSet {
+            guard appLanguageSetting != oldValue else { return }
+            Preferences.appLanguage = appLanguageSetting
+            applyResolvedLanguage()
+        }
+    }
+    /// 현재 화면에 적용 중인 표시 언어. 바뀌면 모든 SwiftUI 창이 즉시 다시 그려집니다.
+    private(set) var language: AppLanguage
     var localModel: LocalModel = Preferences.localModel {
         didSet {
+            guard localModel != oldValue else { return }
             Preferences.localModel = localModel
-            prewarmIfLocal()
+            ensureLanguagePairSupported()
+            if session.mode == .local, session.isRunning {
+                Task { await session.reloadLocalEngine() }
+            } else {
+                prewarmIfLocal()
+            }
         }
     }
     var modelStates: [LocalModel: ModelState] = [:]
     /// 끝나지 않은 이전 내려받기에서 이어 쓸 수 있는 바이트 (다시 받을 때 처음부터 받지 않음).
     var resumableBytes: [LocalModel: Int64] = [:]
-    var packEnKo: PackState = .checking
-    var packKoEn: PackState = .checking
+    /// 현재 선택된 언어 쌍(`first → second`, `second → first`)의 Apple 번역 언어 팩 상태.
+    var packForward: PackState = .checking
+    var packReverse: PackState = .checking
     var dictionary: [DictionaryEntry] = Preferences.dictionary {
         didSet {
             Preferences.dictionary = dictionary
@@ -242,8 +281,21 @@ final class AppModel {
 
     init(options: LaunchOptions = .current) {
         self.options = options
+        let initialSetting: AppLanguageSetting = if let demo = options.demo {
+            Preferences.store.string(forKey: "appLanguage").flatMap(AppLanguageSetting.init(rawValue:))
+                ?? demo.language ?? .ko
+        } else {
+            Preferences.appLanguage
+        }
+        let initialLanguage = initialSetting.resolved()
+        self.appLanguageSetting = initialSetting
+        self.language = initialLanguage
+        AppLanguage.active = initialLanguage
         settingsTab = options.demo?.settingsTab ?? .general
         let gate = self.gate
+        let initialMode = Preferences.mode
+        let initialSupported = initialMode == .local ? Preferences.localModel.supportedLanguages : Lang.allSupported
+        let initialPair = Preferences.languagePair.clamped(to: initialSupported)
         let deps: InterpreterSession.Dependencies
         if let demo = options.demo {
             // 격리 데모: 마이크·네트워크·Keychain·모델을 쓰지 않는 합성 부품만 연결합니다.
@@ -252,8 +304,8 @@ final class AppModel {
             let demoKey = demo.hasKey && !demo.missing.contains(.key)
             hasKey = demoKey
             deps = DemoEngines.dependencies(audio: DemoAudioInput(), gate: gate, hasKey: { demoKey })
-            session = InterpreterSession(dependencies: deps, mode: Preferences.mode, decisionEnabled: false,
-                                         direction: Preferences.direction, deviceUID: nil)
+            session = InterpreterSession(dependencies: deps, mode: initialMode, decisionEnabled: false,
+                                         direction: Preferences.direction, languagePair: initialPair, deviceUID: nil)
         } else {
             let capture = MicrophoneCapture()
             self.capture = capture
@@ -265,9 +317,10 @@ final class AppModel {
                 key: { KeychainItem.geminiKey.read() }
             )
             session = InterpreterSession(dependencies: deps,
-                                         mode: Preferences.mode,
+                                         mode: initialMode,
                                          decisionEnabled: false,
                                          direction: Preferences.direction,
+                                         languagePair: initialPair,
                                          deviceUID: Preferences.deviceUID)
         }
         // 격리 데모는 전역 단축키를 등록하지 않습니다. `--demo-hotkey-test` 만 검사 전용 키(F16–F19)를
@@ -314,6 +367,17 @@ final class AppModel {
 
     var isDemo: Bool { options.isDemo }
 
+    /// 시스템 설정 따름일 때 macOS 언어 변경을 다시 반영합니다.
+    func refreshLanguage() {
+        applyResolvedLanguage()
+    }
+
+    private func applyResolvedLanguage() {
+        let resolved = appLanguageSetting.resolved()
+        if language != resolved { language = resolved }
+        AppLanguage.active = resolved
+    }
+
     /// 오류 배너 문구. 데모의 `--demo-error` 는 배너 배치 검수용입니다.
     var errorMessage: String? { session.errorMessage ?? demoError }
     private var demoError: String?
@@ -332,8 +396,7 @@ final class AppModel {
     /// 새 실행 파일의 첫 로드는 Metal 셰이더 컴파일로 수 초가 걸리므로 시작 버튼 지연을 가립니다.
     /// 실패해도 무시합니다 — 실제 시작 때 같은 오류가 다시 보고됩니다.
     func prewarmIfLocal() {
-        // 통역 중에는 미리 올리지 않습니다: 실행 중인 엔진이 이전 모델을 쥐고 있어 두 모델이 함께 메모리에 오르기 때문
-        // (선택한 모델은 다음 시작부터 쓰임).
+        // 통역 중에는 미리 올리지 않습니다: 실행 중 모델을 바꿀 때는 reloadLocalEngine 이 이전 모델을 먼저 정리한 뒤 새 모델을 올립니다.
         guard !isDemo, session.mode == .local, !session.isRunning, LocalModels.installed(localModel) else { return }
         let model = localModel
         Task.detached(priority: .utility) { try? await LocalModels.prewarm(model) }
@@ -449,6 +512,7 @@ final class AppModel {
         Preferences.mode = mode
         Task {
             await session.setMode(mode)
+            ensureLanguagePairSupported()
             prewarmIfLocal()
         }
     }
@@ -461,6 +525,60 @@ final class AppModel {
     func setDirection(_ d: Direction) {
         Preferences.direction = d
         Task { await session.setDirection(d) }
+    }
+
+    /// 현재 선택된 통역 언어 쌍.
+    var languagePair: LanguagePair { session.languagePair }
+
+    /// 현재 활성 처리 엔진·로컬 모델이 온디바이스 번역까지 지원하는 언어 목록.
+    /// Whisper·Gemini Live: 25개 언어, Cohere Transcribe 2.0: 13개 언어.
+    var supportedLanguages: [String] {
+        session.mode == .local ? localModel.supportedLanguages : Lang.allSupported
+    }
+
+    func setLanguagePair(_ newPair: LanguagePair) {
+        let clamped = newPair.clamped(to: supportedLanguages)
+        guard clamped != session.languagePair else { return }
+        Preferences.languagePair = clamped
+        packForward = .checking
+        packReverse = .checking
+        Task {
+            await session.setLanguagePair(clamped)
+            await refreshPacks()
+        }
+    }
+
+    func setFirstLanguage(_ code: String) {
+        if code == languagePair.second {
+            swapLanguages()
+        } else {
+            setLanguagePair(LanguagePair(first: code, second: languagePair.second))
+        }
+    }
+
+    func setSecondLanguage(_ code: String) {
+        if code == languagePair.first {
+            swapLanguages()
+        } else {
+            setLanguagePair(LanguagePair(first: languagePair.first, second: code))
+        }
+    }
+
+    func swapLanguages() {
+        setLanguagePair(languagePair.swapped)
+    }
+
+    /// 모델이나 처리 엔진을 바꿨을 때 현재 언어 쌍이 지원 범위 밖이면 지원하는 언어로 안전하게 맞춥니다.
+    private func ensureLanguagePairSupported() {
+        let clamped = session.languagePair.clamped(to: supportedLanguages)
+        guard clamped != session.languagePair else { return }
+        Preferences.languagePair = clamped
+        packForward = .checking
+        packReverse = .checking
+        Task {
+            await session.setLanguagePair(clamped)
+            await refreshPacks()
+        }
     }
 
     func selectDevice(_ uid: String?) {
@@ -503,7 +621,12 @@ final class AppModel {
             out.append(.model(localModel))
         }
         if scope.needsKey, !hasKey { out.append(.key) }
-        if packEnKo == .downloadable || packKoEn == .downloadable {
+        let needsPack: Bool = switch session.direction {
+        case .auto: packForward == .downloadable || packReverse == .downloadable
+        case .enToKo: packForward == .downloadable
+        case .koToEn: packReverse == .downloadable
+        }
+        if needsPack {
             // 로컬 모드 번역과 교정 후 재번역에 필요.
             if scope.mode == .local || scope.decision { out.append(.packs) }
         }
@@ -541,14 +664,16 @@ final class AppModel {
 
     /// 마이크 표시 이름 (데모는 합성 입력이라고 밝힘).
     var microphoneName: String {
-        if isDemo { return "데모 입력 (마이크 사용 안 함)" }
-        if let uid = session.deviceUID, !devices.contains(where: { $0.id == uid }) { return "연결 안 됨 (저장된 장치)" }
-        return routeDevice?.name ?? "마이크 없음"
+        if isDemo { return L("데모 입력 (마이크 사용 안 함)", "Demo Input (No Microphone)", lang: language) }
+        if let uid = session.deviceUID, !devices.contains(where: { $0.id == uid }) {
+            return L("연결 안 됨 (저장된 장치)", "Disconnected (Saved Device)", lang: language)
+        }
+        return routeDevice?.name ?? L("마이크 없음", "No Microphone", lang: language)
     }
 
     var microphoneRoute: String? {
-        if isDemo { return "합성 레벨 · 오디오 없음" }
-        return routeDevice.map { "\($0.routeDescription) → 16 kHz 모노" }
+        if isDemo { return L("합성 레벨 · 오디오 없음", "Synthetic level · No audio", lang: language) }
+        return routeDevice.map { "\($0.routeDescription(in: language)) → \(L("16 kHz 모노", "16 kHz mono", lang: language))" }
     }
 
     var microphoneSymbol: String {
@@ -590,7 +715,9 @@ final class AppModel {
     }
 
     struct DemoRestriction: LocalizedError {
-        var errorDescription: String? { "데모 모드에서는 Keychain을 읽거나 쓰지 않습니다." }
+        var errorDescription: String? {
+            L("데모 모드에서는 Keychain을 읽거나 쓰지 않습니다.", "Demo mode does not read or write the Keychain.")
+        }
     }
 
     // MARK: - 로컬 모델
@@ -629,12 +756,16 @@ final class AppModel {
                         }
                     }
                 }
-                self?.modelStates[model] = LocalModels.installed(model) ? .installed : .failed("설치를 확인하지 못했습니다")
+                let lang = self?.language ?? AppLanguage.active
+                self?.modelStates[model] = LocalModels.installed(model)
+                    ? .installed
+                    : .failed(L("설치를 확인하지 못했습니다", "Could not verify installation", lang: lang))
                 if model == self?.localModel { self?.prewarmIfLocal() }
             } catch is CancellationError {
                 self?.modelStates[model] = .missing
             } catch {
-                self?.modelStates[model] = .failed(error.localizedDescription)
+                let lang = self?.language ?? AppLanguage.active
+                self?.modelStates[model] = .failed(EngineErrorText.describe(error, lang: lang))
             }
             self?.installTasks[model] = nil
             self?.resumableBytes[model] = LocalModels.installed(model) ? 0 : LocalModels.resumableBytes(model)
@@ -659,19 +790,23 @@ final class AppModel {
 
     // MARK: - 언어 팩 (Apple 번역)
 
-    /// 고품질(highFidelity) 우선, 없으면 저지연(lowLatency) 설치 여부를 확인합니다.
+    /// 고품질(highFidelity) 우선, 없으면 저지연(lowLatency) 설치 여부를 현재 언어 쌍 기준으로 확인합니다.
     /// 기본 LanguageAvailability() 는 배포 대상에 따라 설치되지 않은 전략을 보고할 수 있어 전략을 명시합니다.
     func refreshPacks() async {
+        let pair = session.languagePair
         if let demo = options.demo {
             let state: PackState = demo.missing.contains(.packs) ? .downloadable : .installed(.highFidelity)
-            packEnKo = state
-            packKoEn = state
+            packForward = state
+            packReverse = state
             return
         }
-        let en = Locale.Language(identifier: "en")
-        let ko = Locale.Language(identifier: "ko")
-        packEnKo = await Self.state(from: en, to: ko)
-        packKoEn = await Self.state(from: ko, to: en)
+        let first = Locale.Language(identifier: pair.first)
+        let second = Locale.Language(identifier: pair.second)
+        let fwd = await Self.state(from: first, to: second)
+        let rev = await Self.state(from: second, to: first)
+        guard session.languagePair == pair else { return }
+        packForward = fwd
+        packReverse = rev
     }
 
     private nonisolated static func state(from: Locale.Language, to: Locale.Language) async -> PackState {
@@ -700,5 +835,5 @@ final class AppModel {
         }
     }
 
-    var packsReady: Bool { packEnKo.isInstalled && packKoEn.isInstalled }
+    var packsReady: Bool { packForward.isInstalled && packReverse.isInstalled }
 }

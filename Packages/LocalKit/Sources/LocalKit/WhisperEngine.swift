@@ -108,28 +108,36 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
     static var systemInfo: String { String(cString: whisper_print_system_info()) }
 
     func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
+        try await transcribe(samples, language: language, pair: ("en", "ko"), partial: partial, abort: abort)
+    }
+
+    func transcribe(_ samples: [Float], language: String?, pair: (String, String), partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<TranscriptResult?, Error>) in
             queue.async {
-                cont.resume(returning: self.runBlocking(samples, language: language, partial: partial, abort: abort))
+                cont.resume(returning: self.runBlocking(samples, language: language, pair: pair, partial: partial, abort: abort))
             }
         }
     }
 
-    /// Restricted EN/KO language identification on the first 30 s of `samples`.
-    func detectLanguageBlocking(_ samples: [Float]) -> (code: String, en: Float, ko: Float)? {
+    /// Restricted two-language identification on the first 30 s of `samples`.
+    func detectLanguageBlocking(_ samples: [Float], pair: (String, String) = ("en", "ko")) -> (code: String, pA: Float, pB: Float)? {
         let rc = samples.withUnsafeBufferPointer { whisper_pcm_to_mel(ctx, $0.baseAddress, Int32($0.count), threads) }
         guard rc == 0 else { return nil }
-        var probs = [Float](repeating: 0, count: Int(whisper_lang_max_id()) + 1)
+        let maxID = Int(whisper_lang_max_id())
+        var probs = [Float](repeating: 0, count: maxID + 1)
         let id = probs.withUnsafeMutableBufferPointer { whisper_lang_auto_detect(ctx, 0, threads, $0.baseAddress) }
         guard id >= 0 else { return nil }
-        let en = probs[langEN], ko = probs[langKO]
+        let idA = Int(pair.0.withCString { whisper_lang_id($0) })
+        let idB = Int(pair.1.withCString { whisper_lang_id($0) })
+        let pA = (idA >= 0 && idA <= maxID) ? probs[idA] : probs[langEN]
+        let pB = (idB >= 0 && idB <= maxID) ? probs[idB] : probs[langKO]
         if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
-            FileHandle.standardError.write(Data("lang en=\(en) ko=\(ko) top=\(id)\n".utf8))
+            FileHandle.standardError.write(Data("lang \(pair.0)=\(pA) \(pair.1)=\(pB) top=\(id)\n".utf8))
         }
-        return (ko > en ? "ko" : "en", en, ko)
+        return (pB > pA ? pair.1 : pair.0, pA, pB)
     }
 
-    private func runBlocking(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) -> TranscriptResult? {
+    private func runBlocking(_ samples: [Float], language: String?, pair: (String, String), partial: Bool, abort: AbortFlag?) -> TranscriptResult? {
         guard !samples.isEmpty, !freed, !shuttingDown.isSet else { return nil }
         if abort?.isSet == true { return nil }
         if let fixed = LanguageCode.normalize(language) {
@@ -137,13 +145,13 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
                 var r = $0; r.whisper?.languageConfidence = 1; r.detectionTrusted = true; return r
             }
         }
-        // EN/KO detection (one encoder pass + one decoder step), restricted to the two languages.
+        // Two-language detection (one encoder pass + one decoder step), restricted to the active pair.
         let t0 = DispatchTime.now()
-        let detection = detectLanguageBlocking(samples)
+        let detection = detectLanguageBlocking(samples, pair: pair)
         let detectSeconds = Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1e9
-        let en = detection?.en ?? 0, ko = detection?.ko ?? 0
-        let confidence = max(en, ko) / max(en + ko, 1e-9)
-        let strong = confidence >= Self.strongRatio && max(en, ko) >= Self.strongProb
+        let pA = detection?.pA ?? 0, pB = detection?.pB ?? 0
+        let confidence = max(pA, pB) / max(pA + pB, 1e-9)
+        let strong = confidence >= Self.strongRatio && max(pA, pB) >= Self.strongProb
         // Partials are provisional: they always take the detection's best guess (one decode),
         // so they never hold the GPU long enough to delay the final.
         if let detection, strong || partial {
@@ -155,16 +163,15 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
                 return r
             }
         }
-        // Low-confidence detection (typical for isolated short replies such as "네", where whisper's
-        // EN and KO probabilities are both tiny): decode both and keep the more confident transcript.
-        guard let ko1 = decodeBlocking(samples, language: "ko", partial: partial, abort: abort),
-              let en1 = decodeBlocking(samples, language: "en", partial: partial, abort: abort) else { return nil }
-        var best = Self.score(ko1) >= Self.score(en1) ? ko1 : en1
+        // Low-confidence detection (typical for isolated short replies): decode both pair languages and keep the stronger transcript.
+        guard let first = decodeBlocking(samples, language: pair.0, partial: partial, abort: abort),
+              let second = decodeBlocking(samples, language: pair.1, partial: partial, abort: abort) else { return nil }
+        var best = Self.score(second) >= Self.score(first) ? second : first
         if ProcessInfo.processInfo.environment["MAJU_LANG_DEBUG"] == "1" {
-            FileHandle.standardError.write(Data("dual ko=\(ko1.text)|s=\(Self.score(ko1)) en=\(en1.text)|s=\(Self.score(en1))\n".utf8))
+            FileHandle.standardError.write(Data("dual \(pair.0)=\(first.text)|s=\(Self.score(first)) \(pair.1)=\(second.text)|s=\(Self.score(second))\n".utf8))
         }
         best.detectSeconds = detectSeconds
-        best.decodeSeconds = ko1.decodeSeconds + en1.decodeSeconds
+        best.decodeSeconds = first.decodeSeconds + second.decodeSeconds
         best.whisper?.languageConfidence = 0
         best.detectionTrusted = false
         best.dualDecoded = true
@@ -184,9 +191,8 @@ final class WhisperEngine: LoadedEngine, @unchecked Sendable {
     static func score(_ r: TranscriptResult) -> Float {
         let text = TextMerge.clean(r.text)
         guard !text.isEmpty, let scores = r.whisper else { return -1 }
-        let hangul = TextMerge.hangulRatio(text)
         let content = text.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
-        let scriptOK = r.language == "ko" ? hangul >= 0.5 : (hangul < 0.2 && content.contains { CharacterSet.letters.contains($0) })
+        let scriptOK = TextMerge.scriptMatches(text, language: r.language)
         let lone: Float = r.language == "en" && content.count <= 1 ? 0.4 : 1
         return scores.meanTokenProb * (scriptOK ? 1 : 0.5) * lone * (1 - 0.5 * scores.noSpeechProb)
     }

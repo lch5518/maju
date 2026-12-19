@@ -1,4 +1,5 @@
 import AppKit
+import MajuCore
 import SwiftUI
 
 /// `--ui-demo` 시작 동작: 요청한 창(자막 창, 메뉴 막대 창 미리보기, 설정)을 열고, 원하면 합성 통역을 시작합니다.
@@ -11,6 +12,15 @@ struct DemoPresenter: ViewModifier {
     @MainActor private static var menuPreview: NSWindow?
     @MainActor private static var backdrop: NSWindow?
     static let menuPreviewTitle = "메뉴 막대 창 (데모 미리보기)"
+    static let menuPreviewTitleEn = "Menu Bar Window (Demo Preview)"
+
+    static func menuPreviewTitle(for language: AppLanguage) -> String {
+        language == .en ? menuPreviewTitleEn : menuPreviewTitle
+    }
+
+    static func isMenuPreviewTitle(_ title: String) -> Bool {
+        title == menuPreviewTitle || title == menuPreviewTitleEn
+    }
 
     func body(content: Content) -> some View {
         content.task {
@@ -42,8 +52,7 @@ struct DemoPresenter: ViewModifier {
     /// 요청한 크기가 이미 맞으면 true.
     @MainActor
     private static func applyMainSize(_ size: CGSize) -> Bool {
-        let window = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
-            ?? NSApp.windows.first { $0.title.hasPrefix("마주 통역") }
+        let window = MainWindow.window
         guard let window, window.isVisible else { return false }
         if window.contentLayoutRect.size == size || window.contentRect(forFrameRect: window.frame).size == size { return true }
         window.setContentSize(size)
@@ -71,10 +80,10 @@ struct DemoPresenter: ViewModifier {
     /// 메뉴 막대 창과 같은 뷰(MenuBarView)를 일반 창에 띄웁니다. 데모에서는 메뉴 막대 아이콘을 넣지 않기 때문입니다.
     @MainActor
     private static func showMenuPreview(model: AppModel) {
-        let host = NSHostingController(rootView: MenuBarView().demoAccessibility().environment(model))
-        host.sizingOptions = .preferredContentSize
+        let host = NSHostingController(rootView: MenuBarView().demoAccessibility().syncAppLanguage().environment(model))
+        host.sizingOptions = [.intrinsicContentSize]
         let window = NSWindow(contentViewController: host)
-        window.title = menuPreviewTitle
+        window.title = menuPreviewTitle(for: model.language)
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.setFrameOrigin(NSPoint(x: 80, y: 120))
@@ -87,7 +96,7 @@ extension DemoPresenter {
     /// 자막 창 바로 뒤(일반 창 높이)에 여러 밝기의 배경을 둡니다. 화면 영역을 찍어 유리 효과를 실제 배경 위에서 봅니다.
     @MainActor
     static func showBackdrop() {
-        guard let overlay = NSApp.windows.first(where: { $0.title == "자막" }) else { return }
+        guard let overlay = CaptionWindow.window ?? NSApp.windows.first(where: { $0.title == "자막" || $0.title == "Captions" }) else { return }
         let frame = overlay.frame.insetBy(dx: -56, dy: -48)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: DemoBackdrop())

@@ -61,8 +61,22 @@ struct TextMergeTests {
     @Test func languageNormalization() {
         #expect(LanguageCode.normalize("ko-KR") == "ko")
         #expect(LanguageCode.normalize("EN_us") == "en")
-        #expect(LanguageCode.normalize("ja") == nil)
+        #expect(LanguageCode.normalize("ja-JP") == "ja")
+        #expect(LanguageCode.normalize("zh-Hans") == "zh")
+        #expect(LanguageCode.normalize("nb-NO") == "no")
+        #expect(LanguageCode.normalize("zz") == nil)
         #expect(LanguageCode.normalize(nil) == nil)
+        #expect(LocalModel.turbo.supportedLanguages.count == 25)
+        #expect(LocalModel.q5.supportedLanguages.count == 25)
+        #expect(LocalModel.cohereNano.supportedLanguages.count == 13)
+        #expect(LocalModel.cohere2B.supportedLanguages.count == 13)
+        #expect(LocalModel.turbo.supports(language: "ru"))
+        #expect(!LocalModel.cohereNano.supports(language: "ru"))
+        #expect(LocalModel.cohereNano.supports(language: "ja"))
+        #expect(TextMerge.scriptMatches("こんにちは", language: "ja"))
+        #expect(TextMerge.scriptMatches("Привет мир", language: "ru"))
+        #expect(TextMerge.scriptMatches("مرحبا بالعالم", language: "ar"))
+        #expect(!TextMerge.scriptMatches("안녕하세요", language: "en"))
     }
 }
 

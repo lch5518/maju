@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
 //
-// Maju — 영어↔한국어 대면 통역 (네이티브 SwiftUI, macOS)
+// Maju — 다국어 실시간 대면 통역 (네이티브 SwiftUI, macOS)
 //
 // 루트 SwiftPM 패키지. 두 개의 독립 SwiftPM 라이브러리를 링크합니다.
 //   - Packages/LocalKit      (로컬 Whisper 인식 + Apple 번역, 로컬 워커 소유)

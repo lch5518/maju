@@ -336,7 +336,7 @@ public final class TranslationScheduler {
             if error is CancellationError { break }
             if let c, c.engine == .live {
                 // Live: 미리보기는 덤. 언어 팩이 없으면 이 방향의 미리보기만 끄고 Live 를 그대로 둡니다.
-                if Self.describe(error) == "언어 팩 필요" {
+                if Self.isPackMissing(error) {
                     unavailable.insert("\(from)>\(to)")
                     stats.previewsUnavailable += 1
                 }
@@ -368,11 +368,15 @@ public final class TranslationScheduler {
         rows[id] = nil
     }
 
-    static func describe(_ error: Error) -> String {
+    static func isPackMissing(_ error: Error) -> Bool {
         let text = String(describing: error).lowercased()
-        if text.contains("notinstalled") || text.contains("not installed") {
-            return "언어 팩 필요"
+        return text.contains("notinstalled") || text.contains("not installed")
+    }
+
+    static func describe(_ error: Error) -> String {
+        if isPackMissing(error) {
+            return L("언어 팩 필요", "Language pack required")
         }
-        return "번역 실패"
+        return L("번역 실패", "Translation failed")
     }
 }

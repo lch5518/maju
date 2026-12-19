@@ -183,7 +183,7 @@ enum WeekdayGuard {
     }
 
     static func repair(source: String, translation: String, from: String, to: String) -> String {
-        guard from != to else { return translation }
+        guard (from == "en" && to == "ko") || (from == "ko" && to == "en") else { return translation }
         let s = weekdays(in: source, language: from)
         let t = weekdays(in: translation, language: to)
         guard s.count == 1, t.count == 1, s[0].index != t[0].index else { return translation }

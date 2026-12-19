@@ -1,20 +1,23 @@
 import CoreAudio
 import Foundation
+import MajuCore
 
 /// CoreAudio 입력 장치 정보.
 public struct AudioInputDevice: Identifiable, Hashable, Sendable {
     public enum Transport: String, Sendable {
         case builtIn, usb, bluetooth, aggregate, virtual, continuity, other
 
-        public var label: String {
+        public var label: String { label(in: AppLanguage.active) }
+
+        public func label(in lang: AppLanguage) -> String {
             switch self {
-            case .builtIn: "내장"
+            case .builtIn: lang.t("내장", "Built-in")
             case .usb: "USB"
             case .bluetooth: "Bluetooth"
-            case .aggregate: "통합 장치"
-            case .virtual: "가상 장치"
-            case .continuity: "iPhone (연속성)"
-            case .other: "기타"
+            case .aggregate: lang.t("통합 장치", "Aggregate")
+            case .virtual: lang.t("가상 장치", "Virtual")
+            case .continuity: lang.t("iPhone (연속성)", "iPhone (Continuity)")
+            case .other: lang.t("기타", "Other")
             }
         }
 
@@ -39,10 +42,12 @@ public struct AudioInputDevice: Identifiable, Hashable, Sendable {
     public let sampleRate: Double
     public let channels: Int
 
-    /// "USB · 48 kHz · 2채널"
-    public var routeDescription: String {
+    /// "USB · 48 kHz · 2채널" / "USB · 48 kHz · 2 ch"
+    public var routeDescription: String { routeDescription(in: AppLanguage.active) }
+
+    public func routeDescription(in lang: AppLanguage) -> String {
         let khz = sampleRate >= 1000 ? String(format: "%.1f kHz", sampleRate / 1000).replacingOccurrences(of: ".0 ", with: " ") : "? kHz"
-        return "\(transport.label) · \(khz) · \(channels)채널"
+        return "\(transport.label(in: lang)) · \(khz) · \(lang.t("\(channels)채널", "\(channels) ch"))"
     }
 }
 
@@ -81,7 +86,7 @@ public enum AudioDeviceCatalog {
     static func device(for id: AudioObjectID) -> AudioInputDevice? {
         let channels = inputChannelCount(id)
         guard channels > 0, let uid = stringProperty(id, kAudioDevicePropertyDeviceUID) else { return nil }
-        let name = stringProperty(id, kAudioObjectPropertyName) ?? "알 수 없는 장치"
+        let name = stringProperty(id, kAudioObjectPropertyName) ?? L("알 수 없는 장치", "Unknown Device")
         return AudioInputDevice(id: uid, objectID: id, name: name, transport: transport(id),
                                 sampleRate: nominalRate(id), channels: channels)
     }

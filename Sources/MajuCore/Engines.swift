@@ -38,9 +38,25 @@ public protocol SpeechEngine: AnyObject, Sendable {
     func start(language: String?,
                onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
                onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws
+    func start(language: String?, pair: LanguagePair,
+               onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
+               onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws
     func push(_ samples: [Float]) async
     func setLanguage(_ language: String?) async
+    func setLanguage(_ language: String?, pair: LanguagePair) async
     func stop() async
+}
+
+public extension SpeechEngine {
+    func start(language: String?, pair: LanguagePair,
+               onUpdate: @escaping @Sendable (RecognitionUpdate) -> Void,
+               onStatus: @escaping @Sendable (EngineStatus) -> Void) async throws {
+        try await start(language: language, onUpdate: onUpdate, onStatus: onStatus)
+    }
+
+    func setLanguage(_ language: String?, pair: LanguagePair) async {
+        await setLanguage(language)
+    }
 }
 
 /// 로컬 번역기 (Apple Translation, MacTranslator).

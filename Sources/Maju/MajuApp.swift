@@ -28,10 +28,11 @@ struct MajuApp: App {
     private static let demo = LaunchOptions.current.demo
 
     var body: some Scene {
-        Window("마주 통역", id: WindowID.main) {
+        Window("Maju", id: WindowID.main) {
             MainView()
                 .demoPresenter()
                 .demoAccessibility()
+                .syncAppLanguage()
                 .environment(model)
                 .frame(minWidth: 520, minHeight: 460)
         }
@@ -41,10 +42,11 @@ struct MajuApp: App {
         .commands { MajuCommands(model: model) }
 
         // 항상 위에 떠 있는 자막 창. 마지막 위치·크기로 다시 열립니다(OverlayFrame). 앱을 시작할 때 저절로 열리지는 않습니다.
-        Window("자막", id: WindowID.captions) {
+        Window(L("자막", "Captions", lang: model.language), id: WindowID.captions) {
             OverlayView()
                 .background(OverlayFrameRecorder())
                 .demoAccessibility()
+                .syncAppLanguage()
                 .environment(model)
         }
         .windowLevel(.floating)
@@ -66,6 +68,7 @@ struct MajuApp: App {
             SettingsView()
                 .background(SettingsWindowReader())
                 .demoAccessibility()
+                .syncAppLanguage()
                 .environment(model)
         }
     }
@@ -92,7 +95,7 @@ enum MainWindowReopen {
 enum MainWindow {
     static var window: NSWindow? {
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowID.main) == true }
-            ?? NSApp.windows.first { $0.title.hasPrefix("마주 통역") && $0.level == .normal }
+            ?? NSApp.windows.first { ($0.title == "Maju" || $0.title.hasPrefix("마주 통역")) && $0.level == .normal }
     }
 
     static var needsReveal: Bool {
@@ -207,8 +210,11 @@ struct MajuCommands: Commands {
             if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
         }
         let _ = model.openSettingsWindow = { [openSettings] in SettingsWindow.show(using: openSettings) }
-        CommandMenu("통역") {
-            Button(model.isRunning ? "통역 정지" : "통역 시작") {
+        let lang = model.language
+        CommandMenu(L("통역", "Interpret", lang: lang)) {
+            Button(model.isRunning
+                   ? L("통역 정지", "Stop Interpreting", lang: lang)
+                   : L("통역 시작", "Start Interpreting", lang: lang)) {
                 let event = NSApp.currentEvent
                 model.toggleFromCommand(isRepeat: event?.type == .keyDown && event?.isARepeat == true)
             }
@@ -216,56 +222,68 @@ struct MajuCommands: Commands {
                 .disabled(model.session.phase == .stopping)
             // 전역 단축키 안내 (누를 수 없음). 바꾸기·끄기는 설정 › 단축키.
             let _ = model.shortcut.layoutRevision
-            Button(ShortcutText.commandMenuItem(model.shortcut.status)) {}
+            Button(ShortcutText.commandMenuItem(model.shortcut.status, lang: lang)) {}
                 .disabled(true)
             Divider()
-            Section("방향") {
-                directionItem(.auto, key: "1")
-                directionItem(.enToKo, key: "2")
-                directionItem(.koToEn, key: "3")
+            Section(L("방향", "Direction", lang: lang)) {
+                directionItem(.auto, key: "1", lang: lang)
+                directionItem(.enToKo, key: "2", lang: lang)
+                directionItem(.koToEn, key: "3", lang: lang)
+                Button(L("언어 자리 바꾸기", "Swap Languages", lang: lang)) { model.swapLanguages() }
             }
             Divider()
-            Section("처리 엔진") {
+            Section(L("처리 엔진", "Engine", lang: lang)) {
                 ForEach(ProcessingMode.allCases) { m in
-                    Toggle(EngineChoice.title(m), isOn: Binding(get: { model.session.mode == m },
-                                                              set: { if $0 { model.setMode(m) } }))
+                    Toggle(EngineChoice.title(m, lang: lang), isOn: Binding(get: { model.session.mode == m },
+                                                                            set: { if $0 { model.setMode(m) } }))
                 }
             }
-            Toggle("Gemini 교정", isOn: Binding(get: { model.session.decisionEnabled },
-                                              set: { model.setDecision($0) }))
+            Toggle(L("Gemini 교정", "Gemini Correction", lang: lang),
+                   isOn: Binding(get: { model.session.decisionEnabled },
+                                 set: { model.setDecision($0) }))
                 .disabled(!model.hasKey)
             Divider()
-            Button(model.overlayOpen ? "자막 창 닫기" : "자막 창 보기") {
+            Button(model.overlayOpen
+                   ? L("자막 창 닫기", "Close Caption Window", lang: lang)
+                   : L("자막 창 보기", "Show Caption Window", lang: lang)) {
                 if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
             }
             .keyboardShortcut("k", modifiers: [.command, .shift])
-            Button("자막 지우기") { model.clearCaptions() }
+            Button(L("자막 지우기", "Clear Captions", lang: lang)) { model.clearCaptions() }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
                 .disabled(model.session.store.captions.isEmpty)
         }
         CommandGroup(after: .toolbar) {
-            Button("자막 글자 크게") { model.adjustCaptionScale(by: 1) }
+            Button(L("자막 글자 크게", "Larger Captions", lang: lang)) { model.adjustCaptionScale(by: 1) }
                 .keyboardShortcut("+", modifiers: .command)
                 .disabled(model.captionScale >= AppModel.scaleRange.upperBound)
-            Button("자막 글자 작게") { model.adjustCaptionScale(by: -1) }
+            Button(L("자막 글자 작게", "Smaller Captions", lang: lang)) { model.adjustCaptionScale(by: -1) }
                 .keyboardShortcut("-", modifiers: .command)
                 .disabled(model.captionScale <= AppModel.scaleRange.lowerBound)
-            Button("자막 글자 기본 크기") { model.captionScale = 1 }
+            Button(L("자막 글자 기본 크기", "Reset Caption Size", lang: lang)) { model.captionScale = 1 }
                 .keyboardShortcut("0", modifiers: .command)
             Divider()
-            Button("자막 창 글자 크게") { model.adjustOverlayScale(by: 1) }
+            Button(L("자막 창 글자 크게", "Larger Overlay Captions", lang: lang)) { model.adjustOverlayScale(by: 1) }
                 .keyboardShortcut("+", modifiers: [.command, .option])
                 .disabled(model.overlayScale >= AppModel.scaleRange.upperBound)
-            Button("자막 창 글자 작게") { model.adjustOverlayScale(by: -1) }
+            Button(L("자막 창 글자 작게", "Smaller Overlay Captions", lang: lang)) { model.adjustOverlayScale(by: -1) }
                 .keyboardShortcut("-", modifiers: [.command, .option])
                 .disabled(model.overlayScale <= AppModel.scaleRange.lowerBound)
             Divider()
         }
     }
 
-    private func directionItem(_ d: Direction, key: KeyEquivalent) -> some View {
-        Toggle(DirectionChoice.title(d), isOn: Binding(get: { model.session.direction == d },
-                                                       set: { if $0 { model.setDirection(d) } }))
+    private func directionItem(_ d: Direction, key: KeyEquivalent, lang: AppLanguage) -> some View {
+        let pair = model.languagePair
+        let title: String = if d == .auto {
+            L("자동 감지 (\(Lang.displayName(pair.first, lang: lang)) ↔ \(Lang.displayName(pair.second, lang: lang)))",
+              "Auto-detect (\(Lang.displayName(pair.first, lang: lang)) ↔ \(Lang.displayName(pair.second, lang: lang)))",
+              lang: lang)
+        } else {
+            DirectionChoice.title(d, lang: lang, pair: pair)
+        }
+        return Toggle(title, isOn: Binding(get: { model.session.direction == d },
+                                           set: { if $0 { model.setDirection(d) } }))
             .keyboardShortcut(key, modifiers: .command)
     }
 }
@@ -337,13 +355,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
             // 검수하는 창을 활성 창으로: 메뉴 막대 창 미리보기 > 설정 > 메인 창 (자막 창은 실제로도 보통 비활성).
             let demo = LaunchOptions.current.demo
-            let title = demo?.openMenuPreview == true ? DemoPresenter.menuPreviewTitle
-                : (demo?.openSettings == true ? nil : "마주 통역")
-            if let title {
-                NSApp.windows.first { $0.title == title }?.makeKeyAndOrderFront(nil)
-            } else {
+            if demo?.openMenuPreview == true {
+                NSApp.windows.first { DemoPresenter.isMenuPreviewTitle($0.title) }?.makeKeyAndOrderFront(nil)
+            } else if demo?.openSettings == true {
                 NSApp.windows.first { $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true }?
                     .makeKeyAndOrderFront(nil)
+            } else {
+                MainWindow.window?.makeKeyAndOrderFront(nil)
             }
         }
     }

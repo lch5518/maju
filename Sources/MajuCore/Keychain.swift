@@ -21,8 +21,8 @@ public struct KeychainItem: Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .empty: "빈 키는 저장할 수 없습니다."
-            case .status(let s): "Keychain 오류 (\(s))"
+            case .empty: L("빈 키는 저장할 수 없습니다.", "Cannot save an empty key.")
+            case .status(let s): L("Keychain 오류 (\(s))", "Keychain error (\(s))")
             }
         }
     }
@@ -61,7 +61,7 @@ public struct KeychainItem: Sendable {
         try delete()
         var add = baseQuery
         add[kSecValueData as String] = data
-        add[kSecAttrLabel as String] = "Maju – Gemini API 키"
+        add[kSecAttrLabel as String] = L("Maju – Gemini API 키", "Maju – Gemini API Key")
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else { throw Failure.status(status) }
