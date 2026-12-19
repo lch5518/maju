@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run against a disposable, already-running --ui-demo --demo-menu --demo-overlay --demo-settings-tab=models.
+# Run against a disposable, already-running --ui-demo --demo-lang=ko --demo-menu --demo-overlay --demo-settings-tab=models.
 # Usage: bash scripts/settings-focus-check.sh <demo-pid>
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -56,12 +56,12 @@ away
 from_panel
 expect_front
 [[ $(settings_id) == "$first" ]]
-ax close "마주 통역"
+ax close "Maju"
 ax hide
 from_panel
 expect_front
 [[ $(settings_id) == "$first" ]]
-[[ $("$scratch/ui-windows" "$pid") != *" 마주 통역"* ]]
+[[ $("$scratch/ui-windows" "$pid") != *" Maju"* ]]
 ax close "로컬 모델"
 [[ -z $(settings_id) ]]
 "$scratch/ui-keys" "$pid" cmd+comma

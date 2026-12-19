@@ -4,7 +4,7 @@
 
 > The measurements and checks in this document were run when the app was named Maru (마루). Commands, paths, identifiers, and sample sentences have been updated to the current name (`maju`, `Maju`, `MAJU_`, `app.maju.Maju`, '마주' / Maju). During the original runs, they were `maru`, `Maru`, `MARU_`, `app.maru.Maru`, and '마루' (Maru), and quoted recognition outputs and confirmation dialog text also used that name.
 
-Whisper large-v3-turbo remains the default, and you can select **Cohere Transcribe 2.0 Nano** or **Cohere Transcribe 2.0 (2B)** under Settings › Local Models. Both run on this Mac via Core ML (Neural Engine) and share the same pipeline as Whisper for translation (Apple Translation), the caption store, progressive translation, correction, and all four network scopes. "2B" refers to the parameter count; the download size is 4.26 GB.
+Whisper large-v3-turbo remains the default (25 languages), and you can select **Cohere Transcribe 2.0 Nano** or **Cohere Transcribe 2.0 (2B)** under Settings › Local Models. Both run on this Mac via Core ML (Neural Engine), support **13 languages** for on-device translation (English, Korean, Japanese, Chinese, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Arabic, Vietnamese — 14 Cohere ASR languages excluding Greek `el`, which Apple Translation does not support), and share the same pipeline as Whisper for translation (Apple Translation), the caption store, progressive translation, correction, and all four network scopes. "2B" refers to the parameter count; the download size is 4.26 GB.
 
 ## Summary of Results (2026-12-08, Apple M6 · macOS 27.2.1 · Swift 6.4.2 release, `say` synthesized speech, real-time)
 
@@ -116,21 +116,22 @@ Nano's auto-direction first Korean source (about 1.1 s) is slower than fixed dir
 ## 2. Real-Time Recognition Pipeline
 
 - Uses the same `LocalRecognizer`: energy VAD, 400 ms pre-roll, 800 ms endpointing, growing-window partials roughly every 0.5 s, utterances over 18 s split into windows with 1 s overlap and appended to the same row (UUID), one final result, and retraction via an empty final. `push` never blocks on inference, the window decode queue is bounded to 60 s of audio, and partials are skipped when window decodes fall behind. Stopping returns after decoding any remaining windows.
-- Cohere invocation: `CoherePipeline.transcribe(audio:models:language:transcriptMode: .verbatim)`. Fixed direction passes `.english`/`.korean`; auto passes **`nil` explicitly** (omitting it defaults to English). Partial cancellation uses task cancellation between decoder steps.
+- Cohere invocation: `CoherePipeline.transcribe(audio:models:language:transcriptMode: .verbatim)`. Fixed direction passes the selected Cohere language (any of the 13 supported languages); auto passes **`nil` explicitly** (omitting it defaults to English). Partial cancellation uses task cancellation between decoder steps.
 - Immediately after loading a model, a single decode on 1 s of noise finishes device specialization up front (first call on 2B took 8.2 s in earlier tests). This time is included in the "Loading" ("불러오는 중") state, and pressing Stop cancels without waiting for startup to complete (loading finishes in the background for the next start to reuse). Gemini Live connection startup still stops after completing, as before.
-- Other models are not prewarmed while interpreting is active (so two models are never loaded into memory alongside the running engine's model). A newly selected model takes effect on the next start.
+- Other models are not prewarmed while interpreting is active (so two models are never loaded into memory alongside the running engine's model). Selecting a different local model while interpreting automatically stops and releases the previous model before loading and restarting with the newly selected one.
 
-### Non-English / Non-Korean Output (Standalone "네" → "で")
+### Out-of-Pair Output & Language Detection (e.g., Standalone "네" → "で")
 
-Cohere 2.0 chooses among 14 languages on its own and does not report the language it chose. In auto mode, the language is inferred from the script of the output.
+Cohere 2.0 chooses among 14 languages on its own and does not report the language it chose. In auto mode for any selected pair `A ↔ B`, the language is inferred from the output's script (and, for same-script pairs such as English ↔ French or German ↔ Spanish, Apple's `NLLanguageRecognizer` constrained to the two active languages).
 
-1. Contains Hangul (more Hangul than Kana, Hanzi/Kanji, or accented Latin) → Korean; ASCII Latin only → English; digits/punctuation only → inconclusive.
-2. Anything else (Kana, Hanzi/Kanji, Cyrillic, Greek, Arabic, accented Latin) is **neither English nor Korean**:
+1. For distinct-script pairs (such as English ↔ Korean), script counts identify the active language (e.g., Hangul dominant → Korean; ASCII Latin only → English; digits/punctuation only → inconclusive). For same-script pairs, `NLLanguageRecognizer` picks between `A` and `B`.
+2. Any output whose script matches **neither language in the active pair** (e.g., Kana, Hanzi/Kanji, Cyrillic, Greek, Arabic, or accented Latin during an English ↔ Korean session):
    - Partial results are not displayed (the app waits for the next result from that window).
-   - For final results, the same audio is re-transcribed using one encoder pass + two greedy decodes forced with `<|en|>` and `<|ko|>` (`CohereRecheck`), choosing whichever has the higher mean **model token probability** (softmax of decoder logits). If the chosen candidate is not written in that language's script (Korean: ≥ 50% Hangul; English: ASCII Latin) or its mean probability is below 0.5, **both are discarded and no row is displayed** (non-EN/KO speech or noise).
+   - For final results, the same audio is re-transcribed using one encoder pass + two greedy decodes forced with `<|langA|>` and `<|langB|>` (`CohereRecheck.choosePair`), choosing whichever has the higher mean **model token probability** (softmax of decoder logits). If the chosen candidate is not written in that language's script or its mean probability is below 0.5, **both are discarded and no row is displayed** (out-of-pair speech or noise).
    - This decode follows the exact same rules as `CoherePipeline`'s 2.0 greedy loop (no penalties or n-gram blocking, v3 static cache), and a real-model test verifies that it produces the exact same text as fixed-language `transcribe` (`recheckLoopMatchesThePipeline`). This separate loop is only used because `CoherePipeline` does not expose probabilities.
 3. No specific phrases or words are hardcoded. Whisper's no-speech probability and token-probability filters apply only to Whisper results; for Cohere results, only text rules such as empty text and broadcast caption credits apply (no fabricated scores).
 4. Whisper is never used for this recheck. Behavior is identical when only Cohere models are installed, and Whisper is not loaded even if installed.
+5. Note on verification scope: the 25-sample recheck table and real-audio latency tables above were measured on **English ↔ Korean** (2026-12-08). Generalized 13-language pair routing and `CohereRecheck.choosePair` are verified via unit tests (`CohereLogicTests`); live audio across non-EN/KO pairs has not yet been benchmarked.
 
 ## 3. Limitations
 
@@ -150,7 +151,8 @@ Cohere 2.0 chooses among 14 languages on its own and does not report the languag
 | Installing both models (production installer, live Hugging Face, model folder on this Mac) | **Real** |
 | Real interrupted download → resume | **Real** (1 forced kill). Resume ranges, concurrent calls, cancellation, hash mismatch, server ignoring Range, HTTPS rejection, and atomic replacement are deterministically tested against a `127.0.0.1` server (`InstallTests` 15) |
 | Cohere real-time recognition → captions → Apple Translation (production session) | **Real (synthesized speech, real-time)** — tables above, `RealLocalTests.realCohereConversation` (Nano · 2B), `CohereIntegrationTests` (Nano · 2B) |
-| Standalone "네" recheck, discarding other languages | **Real models** on 25 synthesized responses; decision rules unit-tested with measured values (`CohereLogicTests`) |
+| Standalone "네" recheck, discarding other languages | **Real models** on 25 synthesized EN/KO responses; decision rules & generalized 13-language pair routing unit-tested (`CohereLogicTests`) |
+| Non-EN/KO language pairs (13 supported languages) | **Unit-tested** (`CohereLogicTests`, `LanguagePair` clamping); real audio beyond EN↔KO unverified |
 | Offline operation | **Real** — outbound network blocked via `sandbox-exec`, both models running from a Cohere-only model folder |
 | Stop while loading model | **Simulated** (injected slow engine, `SlowStartTests`). Clicking Stop in the app during an actual first 2B load was not tested |
 | Human voices, real microphones, ambient noise, other Macs | **Unverified** |

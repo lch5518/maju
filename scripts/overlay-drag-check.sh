@@ -33,7 +33,7 @@ launch() {
   # PRE: 맨 앞에 둘 사용자 기본값 인자 쌍(-키 값). AppKit 은 '-' 로 시작하는 인자 다음 인자를 그 값으로 짝지어 읽어서,
   # 짝이 어긋난 낱개 값(예: Always)은 열 파일로 보고 창을 열지 않습니다(실측).
   # shellcheck disable=SC2086
-  "$APP" ${PRE:-} --ui-demo --demo-appearance=light --demo-size=760x560 "$@" >/dev/null 2>"$ERR" &
+  "$APP" ${PRE:-} --ui-demo --demo-lang=ko --demo-appearance=light --demo-size=760x560 "$@" >/dev/null 2>"$ERR" &
   PID=$!; sleep 6
   WID=$($T/ui-windows "$PID" | grep ' 자막$' | cut -d' ' -f1 || true)
   [[ -n "$WID" ]] || { say "FAIL 자막 창이 열리지 않음: $*"; FAIL=$((FAIL + 1)); }
@@ -112,7 +112,7 @@ finish
 
 say "== 3. 배경 투명도: 설정 › 일반 › 자막 창 배경 투명도 (열려 있는 자막 창에 바로 적용)"
 launch --demo-overlay --demo-backdrop --demo-settings --demo-correction-last
-MAIN=$($T/ui-windows "$PID" | grep ' 마주 통역$' | cut -d' ' -f1)
+MAIN=$($T/ui-windows "$PID" | grep ' Maju$' | cut -d' ' -f1)
 check "슬라이더 접근성 이름·값·켜짐(기본 80%)" "$(AXW= ax value '자막 창 배경 투명도')" "0.8 | 80% | 켜짐"
 # shot: 찍기 직전 자막 창 위치를 다시 읽고 자막 창 영역만 찍습니다(데모 창만). BW: 배경 창의 흰 문서 칸이 자막 창 왼쪽에서 덮는 너비.
 # plate: 흰 문서 칸 위, 글자 없는 아래 여백 띠의 가장 밝은 픽셀 = 흰 바탕이 유리 판을 지나 보이는 밝기.
@@ -157,7 +157,7 @@ defaults delete "$FD" >/dev/null 2>&1 || true
 # 주 화면: 전체 높이 SH, 보이는 영역 VX VY VW VH (왼쪽 위 기준 pt)
 read -r _ _ _ SH VX VY VW VH <<<"$($T/ui-windows screens | head -1)"
 # 자막 창을 열지 않고 시작합니다(--demo-overlay 없음). 위치·크기만 검사 도메인에 저장·복원.
-launch_closed() { "$APP" --ui-demo --demo-appearance=light --demo-size=760x560 --demo-remember-frame "$@" >/dev/null 2>"$ERR" &
+launch_closed() { "$APP" --ui-demo --demo-lang=ko --demo-appearance=light --demo-size=760x560 --demo-remember-frame "$@" >/dev/null 2>"$ERR" &
   PID=$!; sleep 6; }
 quit() { $T/ui-keys "$PID" cmd+q >/dev/null; for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
   kill -0 "$PID" 2>/dev/null && echo 남음 || echo 종료; }
@@ -183,13 +183,13 @@ check "닫았다 열기 → 바꾼 크기 그대로" "$(geom)" "100 150 700 320"
 check "⌘Q 종료" "$(quit)" 종료
 launch_closed --demo-correction-last
 check "또 다시 실행: 자막 창을 열지 않음" "$(geom)" ""
-M0=$($T/ui-windows "$PID" | grep ' 마주 통역' | cut -d' ' -f2-5)
+M0=$($T/ui-windows "$PID" | grep ' Maju$' | cut -d' ' -f2-5)
 $T/ui-keys "$PID" cmd+return; sleep 2
 check "⌘↩ 통역 시작(단축키 경로)으로 열림 → 저장한 자리·크기" "$(geom)" "100 150 700 320"
 check "데모는 맨 앞이 아님(다른 앱 포커스 그대로)" "$(ax frontmost)" false
 sleep 8
 check "합성 자막이 8초 동안 바뀌어도 창이 되돌아가지 않음" "$(geom)" "100 150 700 320"
-check "메인 창 위치·크기는 그대로" "$($T/ui-windows "$PID" | grep ' 마주 통역' | cut -d' ' -f2-5)" "$M0"
+check "메인 창 위치·크기는 그대로" "$($T/ui-windows "$PID" | grep ' Maju$' | cut -d' ' -f2-5)" "$M0"
 check "⌘Q 종료" "$(quit)" 종료
 # 저장값이 화면 밖·깨진 값이면 (주 화면 하나에서 볼 수 있는 경우만. 여러 화면·음수 좌표는 단위 테스트)
 fit() { defaults write "$FD" overlayFrame -string "$1"; launch_closed --demo-empty; $T/ui-keys "$PID" cmd+shift+k; sleep 1.5; geom; finish; }

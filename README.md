@@ -2,18 +2,18 @@
   <img src="Artwork/AppIcon.png" alt="Maju app icon — overlapping plum and pear-green speech bubbles on a white tile" width="128" height="128">
 </p>
 
-<h1 align="center">Maju — Real-Time English ↔ Korean Face-to-Face Interpreter</h1>
+<h1 align="center">Maju — Real-Time Multilingual Face-to-Face Interpreter</h1>
 
 <p align="center">
-  <strong>English</strong> · <a href="docs/ko/README.md">한국어</a>
+  <strong>English</strong> · <a href="docs/ko/README.md">한국어</a> · <a href="SECURITY.md">Security</a>
 </p>
 
-Maju (마주) is a native macOS SwiftUI app for real-time English ↔ Korean interpretation between two people sitting face to face.
+Maju is a native macOS SwiftUI app for real-time bidirectional face-to-face interpretation between two people.
 Translations are displayed large, source captions smaller underneath, and an always-on-top floating caption window stays visible above other apps.
-The app UI is Korean-first; documentation is available in English and [Korean](docs/ko/README.md).
+The app supports **25 languages** with Whisper and Gemini Live (and **13 languages** with Cohere Transcribe 2.0), with a bilingual **English / Korean** UI that follows your macOS language by default and switches live without restarting.
 
-- **Local Processing**: Transcribes speech on this Mac and translates with Apple Translation. The default ASR model is Whisper large-v3-turbo (`whisper.cpp`, Metal), and you can optionally switch to Cohere Transcribe 2.0 Nano or 2.0 (2B) (Core ML) in Settings. Works without an API key, and when Gemini correction is off, nothing leaves this Mac.
-- **Gemini 4 Live Processing**: Streams audio to Google to receive transcription and translation together.
+- **Local Processing**: Transcribes speech on this Mac and translates with Apple Translation. The default ASR model is Whisper large-v3-turbo (`whisper.cpp`, Metal, 25 languages), and you can switch to Whisper `q5` (25 languages) or Cohere Transcribe 2.0 Nano / 2.0 (2B) (Core ML, 13 languages) in Settings—even mid-session with automatic reload. Works without an API key, and when Gemini correction is off, nothing leaves this Mac.
+- **Gemini 4 Live Processing**: Streams audio to Google to receive transcription and translation together across all 25 languages.
 - **Gemini Decision 1 Correction** (toggled independently of the processing engine): Queries Gemini only for candidates matching your short name dictionary to correct the source transcript, then re-translates the corrected sentence locally on this Mac.
 
 > Verification scope: See [Verification Status: Real / Simulated / Unverified](#verification-status-real--simulated--unverified) for what has been tested on real hardware/services versus simulated or unverified.
@@ -31,9 +31,9 @@ scripts/package.sh
 open dist/Maju.app
 ```
 
-The build output is `dist/Maju.app`. On first launch, download a speech recognition model under **Settings › Local Models** (`설정 › 로컬 모델`) and prepare English↔Korean translation languages under **Settings › Language Packs** (`설정 › 언어 팩`). Register an API key in Settings only if you plan to use Gemini. ([Local Models](#3-local-models-whisper--cohere) · [Apple Translation Language Packs](#4-apple-translation-language-packs) · [Gemini API Key](#5-gemini-api-key))
+The build output is `dist/Maju.app`. On first launch, download a speech recognition model under **Settings › Local Models** and prepare Apple Translation packs for your active language pair under **Settings › Language Packs**. Register an API key in Settings only if you plan to use Gemini. ([Local Models](#3-local-models-whisper--cohere) · [Apple Translation Language Packs](#4-apple-translation-language-packs) · [Gemini API Key](#5-gemini-api-key))
 
-In Finder, the app displays as **Maju** in English and **마주** in Korean. On a Mac that previously ran the earlier name **Maru (마루)**, Maju migrates previous preferences, the name dictionary, installed models, and the Gemini Keychain item once on first launch. See [8. Privacy](#8-privacy) for details.
+The app name is unified as **Maju** across Finder, Dock, window titles, and menus regardless of UI language. On a Mac that previously ran the earlier name **Maru (마루)**, Maju migrates previous preferences, the name dictionary, installed models, and the Gemini Keychain item once on first launch. See [8. Privacy](#8-privacy) for details.
 
 ### Requirements
 
@@ -73,7 +73,7 @@ MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maju-shots                
 - `scripts/ui-demo.sh` packages `.build/ui-demo/MajuUIDemo.app` under bundle ID `app.maju.Maju.uidemo` and runs it with `--ui-demo`.
 - The demo uses only synthetic transcripts, synthetic audio input, and synthetic translation. It never touches the microphone, ASR models, network, or Keychain.
 - Preferences stay in memory only and no menu bar icon is added. A pill banner ("화면 미리보기 · 합성 자막 · 마이크 꺼짐" — *UI preview · synthetic captions · mic off*) stays visible below the toolbar.
-- Flags include `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|shortcut|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns` (fast back-and-forth turns for checking the overlay previous-translation line), `--demo-late-turns` (sample where turns after an earlier "Thank you." are failed or still translating), and more (`Sources/Maju/LaunchOptions.swift`).
+- Flags include `--demo-lang=en|ko`, `--demo-pair=en-ko` (any supported pair such as `ja-en` or `ko-zh`), `--demo-scope=1…4`, `--demo-direction=auto|en-ko|ko-en`, `--demo-appearance=light|dark`, `--demo-size=WxH`, `--demo-running`, `--demo-overlay`, `--demo-menu`, `--demo-settings`, `--demo-settings-tab=general|shortcut|models|packs|gemini|dictionary|privacy`, `--demo-rapid-turns` (fast back-and-forth turns for checking the overlay previous-translation line), `--demo-late-turns` (sample where turns after an earlier "Thank you." are failed or still translating), and more (`Sources/Maju/LaunchOptions.swift`).
   - Inspection flags: `--demo-activate` (render window as active), `--demo-backdrop` (display white document, colored, and dark backdrop windows behind the overlay to check Liquid Glass readability), `--demo-reduce-transparency` / `--demo-increase-contrast` (override accessibility settings inside this demo process only without changing system preferences), `--demo-remember-frame` (persist only the overlay window frame to test domain `app.maju.Maju.uidemo.frame` across relaunches), and `--demo-overlay-resize=WxH` (resize the overlay window in-process on first show since it does not accept AXSize).
   - `scripts/ui-interact.sh` sends synthetic key events and accessibility actions exclusively to the demo process (never to other apps).
   - The demo does not register a global hotkey (Settings › Shortcut shows isolated demo status). Only `--demo-hotkey-test` (for check scripts) registers test-only keys `⌃⇧F16–F19` and writes shortcut settings to isolated test domain `app.maju.Maju.uidemo.hotkey`.
@@ -84,14 +84,15 @@ MAJU_DEMO_FROM=dist/Maju.app scripts/ui-shots.sh /tmp/maju-shots                
 
 | Action | How |
 |---|---|
-| Start / Stop continuous interpretation | Left toolbar button **Start / Stop** (`통역 시작 / 통역 정지` — system accent when idle, red while running), `⌘↩`, menu bar popover, or the always-visible control row in the caption overlay. Also menu **Interpret** (`통역`) › Start. |
-| Start / Stop from other apps | **`⌃⇧↩`** (Control-Shift-Return, default). Whenever Maju is running — even with all windows closed or another app focused — each press toggles continuous interpretation without bringing Maju to the front. Disable or record a different shortcut under Settings › Shortcut ([details below](#startstop-from-other-apps-global-shortcut)). |
-| Direction | Center toolbar segmented control: **Auto / EN → KO / KO → EN** (compact labels in narrow windows). `⌘1` / `⌘2` / `⌘3`. Takes effect immediately mid-session. |
-| Processing engine | Toolbar **Interpreter Options** (sliders icon) › Engine **Local (This Mac) / Gemini Live**, menu **Interpret**, menu bar popover, or Settings › General. Switching mid-session stops the previous engine and switches immediately. Intentionally has no keyboard shortcut to prevent accidental cloud streaming. |
+| Start / Stop continuous interpretation | Left toolbar button **Start / Stop** (system accent when idle, red while running), `⌘↩`, menu bar popover (left- or right-click menu bar icon), or the always-visible control row in the caption overlay. Also menu **Interpret** › Start. Clicking the Dock icon reopens or focuses the main window. |
+| Start / Stop from other apps | **`⌃⇧↩`** (Control-Shift-Return, default). Whenever Maju is running — even with all windows closed or another app focused — each press toggles continuous interpretation without bringing Maju to the front. Disable or record a different shortcut under Settings › Shortcuts ([details below](#startstop-from-other-apps-global-shortcut)). |
+| Languages & direction | Center toolbar dropdowns **`[ Language A ▾ ]` · `[ ⇄ Auto / → / ← ▾ ]` · `[ Language B ▾ ]`** (compact codes in narrow windows). `⌘1` (Auto) / `⌘2` (A → B) / `⌘3` (B → A), plus **Swap Languages**. Supports 25 languages with Whisper & Gemini Live and 13 with Cohere. Takes effect immediately mid-session. |
+| Processing engine & local model | Toolbar **Interpreter Options** (sliders icon) › Engine **Local (This Mac) / Gemini Live**, menu **Interpret**, menu bar popover, or Settings › General. Switching engines or selecting a different local model under Settings › Local Models mid-session automatically stops and unloads the previous model before restarting with the new one. Engine switching intentionally has no keyboard shortcut to prevent accidental cloud streaming. |
+| App display language | **Settings › General › Language** (`System Default` / `한국어` / `English`). Applies immediately across all windows, menus, and tooltips without restarting. |
 | Correction | Interpreter Options › **Gemini Correction**, menu **Interpret**, menu bar popover, or Settings › General (requires a saved API key). |
-| What is currently being sent | One-line summary in the main window bottom bar (e.g., *"Local + Gemini Correction: Audio stays on this Mac · only correction text is sent to Google"*). Click `ⓘ` to compare all four scopes. |
+| What is currently being sent | One-line summary in the main window bottom bar (e.g., *"Local + Gemini Correction: Audio stays on this Mac · Only correction text sent to Google"*). Click `ⓘ` to compare all four scopes. |
 | Microphone | Interpreter Options › Microphone, menu bar popover, or Settings › General › Input. Active device and live input level (while running) appear on the bottom bar right; exact input route (e.g., `Built-in · 48 kHz · 1 ch → 16 kHz mono`) is shown in tooltips and Settings. |
-| Always-on-top caption overlay | Toolbar **Caption Window** button or `⇧⌘K` (open/close). Displays the current caption large, with the finished translation of the immediately preceding turn pinned as a single compact line above it. Long current captions scroll cleanly while keeping the previous translation line fixed. Adjust font size with `가−`/`가+` on the right of the header row or `⌥⌘−` / `⌥⌘+`. Remembers its last moved position and size across close/reopen and relaunch. |
+| Always-on-top caption overlay | Toolbar **Caption Window** button or `⇧⌘K` (open/close). Displays the current caption large, with the finished translation of the immediately preceding turn pinned as a single compact line above it. Long current captions scroll cleanly while keeping the previous translation line fixed. Adjust font size with `A−`/`A+` (`가−`/`가+` in Korean UI) on the right of the header row or `⌥⌘−` / `⌥⌘+`. Remembers its last moved position and size across close/reopen and relaunch. |
 | Main window font size | `⌘+` / `⌘−` / `⌘0` (View menu) or Settings › General. Also scales dynamically with window width. |
 | Before / after correction | Click the blue underlined word in the source line, or click the keyboard-accessible **N Corrections** (`교정 N건`) button next to it to open a popover showing original vs. corrected terms and translations. |
 | Read earlier captions | Scrolling up pauses auto-follow so new captions do not yank the view back down. Click **Latest Captions** (`⌘↓`) to resume following. Right-click to copy translation or source text. |
@@ -129,13 +130,13 @@ While Maju is running (including in the menu bar with all windows closed), **`�
 
 Built around the macOS 27 design system (UI Kit, HIG, Liquid Glass), using one consistent control vocabulary across all windows:
 
-- **Toolbar** (system Liquid Glass): Start/Stop, Direction segmented control, Caption Window toggle, Interpreter Options. Window subtitle shows status (Idle / Interpreting). Even at the 520 pt minimum width, Start/Stop and all three directions remain in the toolbar.
-- **Captions**: Translation large (22–40 pt scaled by window width), source caption smaller in secondary color underneath. The spoken language label ("영어" / "한국어") sits in a left column (or above the translation in narrow windows) and appears only when the spoken language changes, grouping consecutive turns tightly.
-  - Live recognizing rows render translation in muted gray with "인식 중…" (*Recognizing…*) at the end of the source line. Font size and layout stay fixed when finalized so rows never jump.
+- **Toolbar** (system Liquid Glass): Start/Stop, language pair & direction dropdowns (`[ Language A ▾ ] · [ ⇄ Auto / → / ← ▾ ] · [ Language B ▾ ]`), Caption Window toggle, Interpreter Options. Window subtitle shows status (Ready / Interpreting). Even at the 520 pt minimum width, Start/Stop and the language/direction controls remain in the toolbar.
+- **Captions**: Translation large (22–40 pt scaled by window width), source caption smaller in secondary color underneath. The spoken language label (e.g., `"English"` / `"Korean"`) sits in a left column (or above the translation in narrow windows) and appears only when the spoken language changes, grouping consecutive turns tightly.
+  - Live recognizing rows render translation in muted gray with `"Listening…"` (`"인식 중…"`) at the end of the source line. Font size and layout stay fixed when finalized so rows never jump.
 - **Bottom bar**: One-sentence privacy scope summary on the left, active input device and level on the right.
 - **Notices**: Readiness and error banners appear below the toolbar only when relevant.
 - **Always-on-top caption overlay**: Shows the current caption large (translation + smaller source) with a **single compact previous-translation line** pinned above it so fast conversations stay readable.
-  - One unified top header row holds the previous translation on the left and font size (`가−`/`가+`), Main Window, and Start/Stop on the right. There is no separate status text row (the red "Stop" pill signals active state, and VoiceOver reads status, direction, and scope as the button's accessibility value). The current caption sits directly below this header row even when the window is resized taller.
+  - One unified top header row holds the previous translation on the left and font size (`A−`/`A+`), Main Window, and Start/Stop on the right. There is no separate status text row (the red "Stop" pill signals active state, and VoiceOver reads status, direction, and scope as the button's accessibility value). The current caption sits directly below this header row even when the window is resized taller.
   - Default initial size is compact (`820×160`, bottom-center of screen), resizable down to `460×120`. Moving or resizing saves the window frame (`x y w h`) and restores it on every reopen (`⇧⌘K`, toolbar, menu, shortcut start, or relaunch) without auto-opening on app launch. If the remembered frame falls off-screen (e.g., disconnected display), it is clamped into the visible area or re-centered at the bottom of the main screen preserving size.
   - The previous-translation line displays spoken language + translation on a single truncated line, with the full sentence in a hover tooltip, full VoiceOver readout, and right-click Copy.
   - Inspects **only the turn immediately preceding the current caption**. Pins it only when its final source text has a completed translation for that revision; never pins recognizing rows, "Translating…", or failure messages. Intermediate updates, re-translations, or corrections of the same utterance UUID do not count as a new turn, and a correction updates the pinned line in place.
@@ -155,12 +156,12 @@ Built around the macOS 27 design system (UI Kit, HIG, Liquid Glass), using one c
 
 The active scope is determined by combining the **Processing Engine (Local / Gemini Live)** and the **Gemini Correction toggle**. The main window bottom bar and menu bar popover always display the exact `Name: Statement` string; the overlay exposes the name visually and the full statement via tooltip and VoiceOver. Numbers (`①–④`) are used only in documentation tables and omitted from the UI. Compare all four scopes in the bottom bar `ⓘ` popover, Settings › General, or Settings › Privacy.
 
-| | Name | On-Screen Statement (Korean UI) | What Is Sent | API Key |
+| | Name | On-Screen Statement (English UI; matching Korean in Korean UI) | What Is Sent | API Key |
 |---|---|---|---|---|
-| ① | Full Local (`완전 로컬`) | 음성과 텍스트 모두 이 Mac에서 처리 · 아무것도 전송하지 않음 *(Audio & text stay on this Mac · nothing sent)* | Nothing | Not needed |
-| ② | Local + Gemini Correction (`로컬 + Gemini 교정`) | **음성은 이 Mac에서 처리 · 교정용 텍스트만 Google에 전송** *(Audio stays on this Mac · only correction text sent to Google)* | **Only the current final utterance's sentence** containing dictionary candidates (capped at 160 chars including ellipses), the matched phrase, and candidate canonical terms | Required |
-| ③ | Gemini Live | 음성을 Google Gemini Live로 전송 · 인식과 번역을 Google에서 처리 *(Audio sent to Google Gemini Live · transcription & translation on Google)* | Microphone audio (16 kHz mono PCM, 100 ms frames) | Required |
-| ④ | Gemini Live + Correction (`Gemini Live + 교정`) | 음성을 Google Gemini Live로 전송 · 교정용 텍스트도 Google에 전송 *(Audio sent to Google Gemini Live · correction text also sent to Google)* | ③ + correction text from ② | Required |
+| ① | Fully Local (`완전 로컬`) | Audio and text stay on this Mac · Nothing sent | Nothing | Not needed |
+| ② | Local + Gemini Correction (`로컬 + Gemini 교정`) | **Audio stays on this Mac · Only correction text sent to Google** | **Only the current final utterance's sentence** containing dictionary candidates (capped at 160 chars including ellipses), the matched phrase, and candidate canonical terms | Required |
+| ③ | Gemini Live | Audio sent to Google Gemini Live · Recognition & translation on Google | Microphone audio (16 kHz mono PCM, 100 ms frames) | Required |
+| ④ | Gemini Live + Correction (`Gemini Live + 교정`) | Audio sent to Google Gemini Live · Correction text also sent to Google | ③ + correction text from ② | Required |
 
 Narrowing the scope takes effect **synchronously inside the same call**:
 - **Switching Live → Local, Stop, or terminal failure**: The audio pump's engine slot and `NetworkGate` close before the first `await`. Subsequent audio chunks never reach the socket (verified by chunk tag numbers in wire tests).
@@ -168,14 +169,17 @@ Narrowing the scope takes effect **synchronously inside the same call**:
 
 ## 3. Local Models (Whisper · Cohere)
 
-| Model (stored ID) | Description | Download | Default |
-|---|---|---|---|
-| `turbo` | Whisper **large-v3-turbo**, full precision (F16), `whisper.cpp` · Metal GPU | 1.62 GB | ✅ Default |
-| `q5` | `q5_0` quantized variant of the same model | 574 MB | |
-| `cohere-2.0-nano` | **Cohere Transcribe 2.0 Nano** (450M), INT8 encoder + FP16 decoder, Core ML · Neural Engine | 530 MB | |
-| `cohere-2.0` | **Cohere Transcribe 2.0 (2B)** — 2B parameters, FP16, Core ML · Neural Engine | 4.26 GB | |
+| Model (stored ID) | Description | Languages | Download | Default |
+|---|---|---|---|---|
+| `turbo` | Whisper **large-v3-turbo**, full precision (F16), `whisper.cpp` · Metal GPU | 25 | 1.62 GB | ✅ Default |
+| `q5` | `q5_0` quantized variant of the same model | 25 | 574 MB | |
+| `cohere-2.0-nano` | **Cohere Transcribe 2.0 Nano** (450M), INT8 encoder + FP16 decoder, Core ML · Neural Engine | 13 | 530 MB | |
+| `cohere-2.0` | **Cohere Transcribe 2.0 (2B)** — 2B parameters, FP16, Core ML · Neural Engine | 13 | 4.26 GB | |
 
-For Cohere installation, recognition pipeline, non-EN/KO output handling, and measured comparisons, see **[docs/COHERE.md](docs/COHERE.md)**. The comparison below covers the two Whisper models.
+- **Supported languages**: Whisper (`turbo`/`q5`) and Gemini Live support **25 languages** compatible with Apple Translation (`en, ko, ja, zh, es, fr, de, it, pt, nl, pl, ar, vi, ru, hi, id, th, tr, uk, da, fi, he, ms, no, sv`). Cohere Transcribe 2.0 Nano & 2B support **13 languages** for on-device translation (`en, ko, ja, zh, es, fr, de, it, pt, nl, pl, ar, vi`; Greek `el` is excluded because Apple Translation does not support it). Switching to Cohere while an unsupported language is active automatically adjusts the pair to supported languages.
+- **Automatic mid-session model switching**: Selecting a different local model in Settings › Local Models while interpreting automatically stops and unloads the previous model before loading and restarting with the newly selected model, so two models are never resident in memory simultaneously.
+
+For Cohere installation, recognition pipeline, out-of-pair output handling, and measured comparisons, see **[docs/COHERE.md](docs/COHERE.md)**. The comparison below covers the two Whisper models.
 
 ### Whisper Model Comparison (Measured on Apple M6 — Final Code, Run B)
 
@@ -214,7 +218,7 @@ Measured with the LocalKit benchmark harness (`maju-local-bench stream`, Run B) 
 ## 4. Apple Translation Language Packs
 
 - Local translation (①②) and post-correction re-translation (②④) run **entirely on this Mac** via Apple Translation.
-- **Settings › Language Packs** reports real status for EN→KO and KO→EN **per strategy**: *Installed (High-Fidelity)*, *Installed (Low-Latency)*, *Download Required*, or *Unsupported*.
+- **Settings › Language Packs** reports real status for both directions of your **active selected language pair** **per strategy**: *Installed (High-Fidelity)*, *Installed (Low-Latency)*, *Download Required*, or *Unsupported* (across all 25 supported Apple Translation languages).
 - **Download Language Packs** invokes macOS's system download sheet via `translationTask` + `prepareTranslation()`, explicitly requesting `.highFidelity`.
   - Why: Leaving the strategy unspecified defaults to low-latency depending on the executable's recorded SDK version, causing already-installed high-fidelity packs to show as "Download Required" and trigger redundant downloads (observed on the M6 test machine).
 
@@ -248,12 +252,12 @@ Register *canonical* terms and comma-separated *variants* under **Settings › N
 - **Finals always re-translate the entire utterance**: Even if the final source matches the last interim hypothesis, the draft preview is replaced by a fresh full-utterance translation (displaying the preview with "Updating translation…" in the meantime). Translations are versioned by source revision, one task per caption at a time, and finalized rows only accept translations matching the final revision.
 - When Live translation is empty or delayed on finalization, local Apple Translation fills in the final caption; if an authoritative Live translation arrives afterward, it takes precedence.
 - **Live preview**: If a recognizing Live row has source text but no meaningful Live translation progress for 2 seconds, on-device Apple Translation produces a progressive preview. The 2 s deadline runs from when the source first advances past the last translation progress and is not deferred by frequent source updates or repeated stale Live chunks. Genuine new Live translations immediately win without mixing, discarding earlier local tasks. Final Live translations and corrections are never overwritten by late local previews. If a final arrives carrying only a stale Live chunk behind meaningful new source text, the full utterance is supplemented locally. Numeric punctuation (`1.5`/`15`, `−15`/`15`) is compared semantically. Previews add zero network calls (no Gemini audio, Google calls, or Decision calls). If language packs are absent, previews quietly stay off while Live runs normally.
-- Caption language follows the `en`/`ko` reported by the engine per utterance, so late finals from before a mid-session direction change still translate in their original direction.
+- Caption language follows the source language code reported by the engine per utterance (and target language for the active pair), so late finals from before a mid-session direction or language-pair change still translate in their original direction.
 
 ## 8. Privacy
 
 - **Not stored**: Transcripts and translations live only in memory (latest 200 rows). No audio files are written, no speech or translation text is logged, and neither speaker diarization nor audio playback (TTS) is performed.
-- **Stored locally**: Preferences (engine, direction, mic UID, local model `turbo`/`q5`/`cohere-2.0-nano`/`cohere-2.0`, main & overlay font scale, overlay background transparency, overlay window frame `x y w h`, global shortcut combo and enabled state) and name dictionary (`UserDefaults`), Gemini API key (`Keychain`), and downloaded speech models (`~/Library/Application Support/Maju/Models`). Isolated demo mode (`--ui-demo`) reads and writes none of these (`--demo-remember-frame` writes only the overlay frame to test domain `app.maju.Maju.uidemo.frame`).
+- **Stored locally**: Preferences (app display language `appLanguage`, language pair `languageFirst`/`languageSecond`, engine, direction, mic UID, local model `turbo`/`q5`/`cohere-2.0-nano`/`cohere-2.0`, main & overlay font scale, overlay background transparency, overlay window frame `x y w h`, global shortcut combo and enabled state) and name dictionary (`UserDefaults`), Gemini API key (`Keychain`), and downloaded speech models (`~/Library/Application Support/Maju/Models`). Isolated demo mode (`--ui-demo`) reads and writes none of these (`--demo-remember-frame` writes only the overlay frame to test domain `app.maju.Maju.uidemo.frame`).
 - **One-time migration from Maru**: On the real app's first launch, missing preference keys are copied from `app.maru.Maru` to `app.maju.Maju`, `~/Library/Application Support/Maru/Models` is moved to `Maju/Models` (skipped if the destination is non-empty), and Keychain item `app.maru.Maru.gemini` is migrated to `app.maju.Maju.gemini` (deleted only after the new item is saved and verified). macOS may prompt once for Keychain access and once for microphone permission under the new bundle ID.
 - Spoken audio returned by Gemini Live is discarded unread without decoding or playback (`GeminiBridge`).
 
@@ -283,8 +287,8 @@ scripts/test.sh --filter MajuCoreTests            # Core tests (including progre
 scripts/test.sh --filter MajuUITests              # UI presentation, isolated demo, and global shortcut tests
 scripts/test.sh --filter FourModeWireTests        # Real GeminiBridge + loopback mock server
 MAJU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # Real Whisper & Cohere Nano/2B (whichever are installed)
-(cd Packages/LocalKit && swift test)              # LocalKit 64 tests: loopback HTTP installer, Cohere recheck, streaming, real Whisper/Cohere
-(cd Packages/GeminiBridge && swift test)          # GeminiBridge 65 tests: wire protocol, TurnLedger, loopback WS/REST, redaction
+(cd Packages/LocalKit && swift test)              # LocalKit 64 tests: loopback HTTP installer, multilingual & Cohere recheck, streaming, real Whisper/Cohere
+(cd Packages/GeminiBridge && swift test)          # GeminiBridge 66 tests: wire protocol, multilingual prompts, TurnLedger, loopback WS/REST, redaction
 MAJU_DEMO_FROM=dist/Maju.app scripts/hotkey-check.sh /tmp/maju-hotkey              # OS-level global hotkey check (isolated demo + test-only keys)
 MAJU_DEMO_FROM=dist/Maju.app scripts/shortcut-captions-check.sh /tmp/maju-captions # Shortcut-triggered overlay check (non-activating)
 MAJU_DEMO_FROM=dist/Maju.app scripts/overlay-drag-check.sh /tmp/maju-overlay       # Overlay drag regions, transparency, frame persistence, compact header
@@ -300,14 +304,14 @@ OS-level isolated verification scripts:
 
 | Suite | Coverage |
 |---|---|
-| `MajuCoreTests` (124) | Scope ② exact statement & all 4 scopes, stable UUID interim→final, targeted removal (`CaptionStore.remove(ids:)`), late interim drop, empty-final retraction, versioned translation, dictionary boundaries/Korean particles/longest-match/grouping/span-only replacement, single-sentence 160-char context cap, correction accept/abstain/error/timeout, **cancellation during in-flight Decision or re-translation**, key deletion cancellation, simulated wire counts across 4 scopes, Live→Local immediate gate closure, zero sends after stop, direction-change late finals, failure recovery, progressive translation (`ProgressiveDraftTests`, `ProgressiveLocalTests`, `ProgressiveLiveTests`, `ProgressiveSessionTests`, `StaleNativeFinalTests`), cancel-while-loading (`SlowStartTests`), and one-time Maru→Maju migration (`LegacyMigrationTests`). |
+| `MajuCoreTests` (132) | Scope ② exact statement & all 4 scopes (KO & EN), multilingual `LanguagePair` clamping/normalization, `AppLanguage` resolution, stable UUID interim→final, targeted removal (`CaptionStore.remove(ids:)`), late interim drop, empty-final retraction, versioned translation, dictionary boundaries/Korean particles/longest-match/grouping/span-only replacement, single-sentence 160-char context cap, correction accept/abstain/error/timeout, **cancellation during in-flight Decision or re-translation**, key deletion cancellation, simulated wire counts across 4 scopes, Live→Local immediate gate closure, zero sends after stop, direction-change late finals, failure recovery, **mid-session automatic local model reload (`LocalModelReloadTests`)**, progressive translation (`ProgressiveDraftTests`, `ProgressiveLocalTests`, `ProgressiveLiveTests`, `ProgressiveSessionTests`, `StaleNativeFinalTests`), cancel-while-loading (`SlowStartTests`), and one-time Maru→Maju migration (`LegacyMigrationTests`). |
 | `FourModeWireTests` (serial + exclusive endpoint lock) | Connects **real GeminiBridge** (`LiveInterpreter` → `URLSessionWebSocketTask`, `WordDecision` → `URLSession`) to a `127.0.0.1` loopback mock server and counts serialized frames/requests per scope: ① 0 bytes; ② 3 Decision POSTs, 0 WS; ③ 1 WS, 1 setup, 9 ordered tagged audio frames, 1 `audioStreamEnd`, 0 POST; ④ ③ + 3 POSTs. Verifies zero prior utterances/audio/keys in Decision bodies, header-only auth, model IDs, zero post-switch audio arrival, mid-flight cancel, abstention/low confidence, and zero connections without a key. |
-| `MajuUITests` (114) | Global shortcut rules (52 tests: `fn` rejection on regular keys vs. acceptance on function/arrow keys, corrupt key code fallback, `⌃↩` rules & macOS overlap, default `⌃⇧↩`, layout-aware display labels, key-repeat debouncing, atomic register-before-unregister, recorder state machine), clear-glass ink opacity & contrast, sample-only clearing, launch argument isolation, in-memory demo store, synthetic engine/correction flow, consistent naming & scope statements across all windows, overlay frame persistence, and previous-line truncation/selection rules. |
+| `MajuUITests` (120) | Global shortcut rules (52 tests: `fn` rejection on regular keys vs. acceptance on function/arrow keys, corrupt key code fallback, `⌃↩` rules & macOS overlap, default `⌃⇧↩`, layout-aware display labels, key-repeat debouncing, atomic register-before-unregister, recorder state machine), bilingual KO/EN presentation & language pair dropdown rules, clear-glass ink opacity & contrast, sample-only clearing, launch argument isolation (`--demo-lang`, `--demo-pair`), in-memory demo store, synthetic engine/correction flow, consistent naming & scope statements across all windows, overlay frame persistence, and previous-line truncation/selection rules. |
 | `CaptureTests` (4) | Offline rendering via real `AVAudioEngine` verifying capture callback delivery, first 100 ms chunk, stereo → 16 kHz mono / 16-bit downmix, and CoreAudio device UID/route inspection. |
 | `ProgressiveWireTests` (5) | Verifies progressive translation preserves exact 4-scope wire counts over real GeminiBridge sockets ([docs/PROGRESSIVE.md](docs/PROGRESSIVE.md) §3.5). |
 | `RealLocalTests` | Real Apple Translation EN↔KO, scope ② correction + real Apple re-translation atomic commit; with `MAJU_REAL_LOCAL=1`, real Whisper `turbo` and installed Cohere Nano/2B end-to-end recognition → caption → translation (plus Decision mock loopback). |
-| `LocalKitTests` (64) | Loopback HTTP installer (15 tests: atomic multi-file install, 0 requests once installed, `Range` resume, server ignoring `Range`, cancel & resume, immediate retry after last waiter cancels, shared concurrent downloads, SHA-256 mismatch, HTTP 404, stat invalidation, atomic revision swap, plain-HTTP rejection, pinned catalog), Cohere script/recheck logic, streaming behavior, and real installed Whisper/Cohere integration tests. |
-| `GeminiBridgeTests` (65) | Wire encoding/decoding, `TurnLedger` state machine, `LiveInterpreter` reconnection/handover/redaction (including key redaction on thrown close errors), `WordDecision` bounded context/thresholding, and real `URLSession` loopback WebSocket & HTTP tests. |
+| `LocalKitTests` (64) | Loopback HTTP installer (15 tests: atomic multi-file install, 0 requests once installed, `Range` resume, server ignoring `Range`, cancel & resume, immediate retry after last waiter cancels, shared concurrent downloads, SHA-256 mismatch, HTTP 404, stat invalidation, atomic revision swap, plain-HTTP rejection, pinned catalog), 25/13 multilingual normalization, Cohere script/recheck/pair logic, streaming behavior, and real installed Whisper/Cohere integration tests. |
+| `GeminiBridgeTests` (66) | Wire encoding/decoding, 25-language prompt & `TurnLedger` pair routing, `LiveInterpreter` reconnection/handover/redaction (including key redaction on thrown close errors), `WordDecision` bounded context/thresholding, and real `URLSession` loopback WebSocket & HTTP tests. |
 
 ## 11. Packaging and Signing
 
@@ -322,7 +326,7 @@ OS-level isolated verification scripts:
 5. Verifies `codesign --verify --strict`, microphone entitlement, `NSMicrophoneUsageDescription`, a clean-environment `--self-check` launch, and writes the executable SHA-256 to `dist/Maju.sha256`.
 6. `scripts/package.sh --verify-repro`: cleans build artifacts, rebuilds from scratch, and compares executable SHA-256 digests across both builds.
 
-`Info.plist`'s `NSMicrophoneUsageDescription` is localized in Korean. The app runs unsandboxed (shared local model folder; see `docs/LOCAL.md`).
+`Info.plist` sets `CFBundleDevelopmentRegion = en` and `LSHasLocalizedDisplayName = false` (unified `Maju` app name) with an English default `NSMicrophoneUsageDescription` and Korean localization in `Resources/ko.lproj/InfoPlist.strings`. The app runs unsandboxed (shared local model folder; see `docs/LOCAL.md`). See [SECURITY.md](SECURITY.md) for signing and distribution guidance.
 
 ---
 
@@ -349,6 +353,9 @@ Runs completed before the Maru → Maju rename executed under the earlier bundle
 | Cohere Transcribe 2.0 Nano & 2B installation (production installer) | **Real** | Installed and SHA-256 verified from pinned Hugging Face revisions into `Maju/Models` (Nano 60.7 s, 2B 405.6 s), including one killed-and-resumed download ([docs/COHERE.md](docs/COHERE.md)). |
 | Cohere live ASR → caption → Apple Translation & model comparison | **Real (synthetic speech, real time)** | 2 runs each of Whisper `turbo`, Nano, and 2B via `maju-translation-bench --model`, plus offline sandbox verification without Whisper installed ([docs/COHERE.md](docs/COHERE.md)). |
 | Model download UI (progress / cancel / resume buttons) | **Partially verified** | Installer verified against real Hugging Face and loopback HTTP tests; UI inspected only in isolated demo mode. |
+| Bilingual UI (English / Korean) & unified `Maju` app name | **Real rendering + unit tests** | Verified live language switching and English/Korean rendering in isolated demo screenshots (`--demo-lang=en\|ko`), unit tests (`MajuCoreTests`, `MajuUITests`), and packaged `dist/Maju.app` (`Info.plist` + `ko.lproj`). |
+| Multilingual pairs (25 languages on Whisper & Gemini Live, 13 on Cohere) | **Unit-tested + real OS/library capability check; real audio verified on EN↔KO only** | Empirically verified all 25 languages against macOS `LanguageAvailability` and `whisper_lang_id` and 13 languages against FluidAudio `CohereAsrConfig.Language`, plus unit tests across `LocalKit`, `GeminiBridge`, `MajuCore`, and `MajuUITests`. Real-audio end-to-end speech streaming has been verified on **English ↔ Korean** only; non-EN/KO live audio has not yet been tested. |
+| Mid-session automatic local model reload | **Simulated (`LocalModelReloadTests`) + real app build** | Verified stop → unload → reload → restart sequencing and failure handling via injected mock engines; switching models mid-speech on a real microphone has not been benchmarked. |
 | Developer ID signing & notarization | **Unverified** | No Developer ID certificate on this machine. |
 
 ## Known Limitations
@@ -361,6 +368,10 @@ Runs completed before the Maru → Maju rename executed under the earlier bundle
 - On Macs where `⌃↩` is enabled in macOS Keyboard Shortcuts (`CopySymbolicHotKeys`), recording `⌃↩` is rejected until the user disables that system shortcut in System Settings (Maju never modifies system shortcuts).
 - Global shortcuts work only while Maju is running (no login item installed) and are not delivered during Secure Input (password fields). Only macOS shortcuts and *exclusive* registrations by other apps can be detected as conflicts; non-exclusive global hotkeys, app-local shortcuts, or remappers may both react. Releasing a conflicting shortcut in another app requires clicking **Check Again**.
 - Ad-hoc signed builds trigger Gatekeeper warnings on other Macs; public binary distribution requires Developer ID signing and Apple notarization.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for vulnerability reporting instructions, security and privacy guarantees, Keychain QA precautions, and Developer ID signing requirements for public binary releases.
 
 ## License
 

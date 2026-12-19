@@ -80,7 +80,7 @@ hold_proc() { # hold_proc <이름> <키 코드> → HOLD_PID (⌃⇧ + 키를 �
 probe_free() { "$TOOL" probe "$1" "$2" | tee -a "$LOG" | grep -q "status=0 "; }
 launch_demo() { # launch_demo <기록 파일> [추가 인자…] → DEMO
   local log=$1; shift
-  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-hotkey-test --demo-empty --demo-settings --demo-settings-tab=shortcut \
+  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-hotkey-test --demo-lang=ko --demo-empty --demo-settings --demo-settings-tab=shortcut \
     --demo-menu --demo-appearance=light "$@" > "$log" 2>&1 &
   DEMO=$!; disown "$DEMO"; PIDS+=("$DEMO")
   wait_log "$log" "\] (등록|등록하지 못함|꺼짐)" 15 || true

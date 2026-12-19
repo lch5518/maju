@@ -59,7 +59,9 @@ for scene in "${SCENES[@]}"; do
   # 자막 창 장면(--demo-backdrop)은 활성화하지 않습니다.
   activate=(--demo-activate)
   [[ "$args" == *--demo-backdrop* ]] && activate=()
-  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh ${activate[@]+"${activate[@]}"} "${argv[@]}" >/dev/null 2>&1 &
+  lang_args=()
+  [[ -n "${MAJU_DEMO_LANG:-}" ]] && lang_args=(--demo-lang="$MAJU_DEMO_LANG")
+  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh ${activate[@]+"${activate[@]}"} ${lang_args[@]+"${lang_args[@]}"} "${argv[@]}" >/dev/null 2>&1 &
   pid=$!
   sleep "$wait"
   if [[ ${#activate[@]} -gt 0 ]]; then
@@ -70,7 +72,7 @@ for scene in "${SCENES[@]}"; do
   while read -r wid x y w h title; do
     [[ -z "$wid" ]] && continue
     file="$OUT/$name--$(slug "$title").png"
-    if [[ "$args" == *--demo-backdrop* && "$title" == "자막" ]]; then
+    if [[ "$args" == *--demo-backdrop* && ( "$title" == "자막" || "$title" == "Captions" ) ]]; then
       # 유리 검수: 자막 창과 그 뒤 데모 배경 창만 실제 위치 그대로 겹쳐 찍습니다(다른 앱·바탕 화면 제외).
       .build/ui-demo/ui-capture "$pid" "$((x - 40))" "$((y - 32))" "$((w + 80))" "$((h + 64))" "$file"
     elif [[ "$args" == *--demo-backdrop* && ( "$title" == "-" || "$title" == "" ) ]]; then

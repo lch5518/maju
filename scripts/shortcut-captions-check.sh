@@ -64,7 +64,7 @@ wait_log() { for _ in $(seq 1 $(( $3 * 10 ))); do grep -Eq -- "$2" "$1" 2>/dev/n
 count() { grep -Ec -- "$2" "$1" 2>/dev/null || true; }
 launch() { # launch <이름> [추가 인자…] → DEMO, DLOG
   DLOG="$OUT/demo-$1.log"; shift
-  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-hotkey-test --demo-empty --demo-appearance=light "$@" > "$DLOG" 2>&1 &
+  MAJU_DEMO_REUSE=1 scripts/ui-demo.sh --demo-hotkey-test --demo-lang=ko --demo-empty --demo-appearance=light "$@" > "$DLOG" 2>&1 &
   DEMO=$!; disown "$DEMO"
   wait_log "$DLOG" "\] (등록|등록하지 못함|꺼짐)" 15 || true
   sleep 1.2
@@ -110,7 +110,7 @@ launch A
 check "데모가 ⌃⇧F18 독점 등록 (기록 + 다른 프로세스는 등록 못 함)" \
   bash -c "grep -q '\] 등록: ⌃⇧F18' '$DLOG' && '$TOOL' probe $F18 $CS | grep -q 'status=-9878'"
 check "기본값: 단축키로 시작할 때 자막 창 켬" grep -q "단축키로 시작할 때 자막 창: 켬" "$DLOG"
-ax close "마주 통역"; sleep 0.5
+ax close "Maju"; sleep 0.5
 check "창이 하나도 없음 (메뉴 막대 아이콘 없는 데모: 프로세스만 실행 중)" test -z "$(windows)"
 FRONT=$("$TOOL" frontmost)
 if press "창이 모두 닫힌 채 시작"; then
@@ -159,7 +159,7 @@ wid=$(.build/ui-demo/ui-windows "$DEMO" | LC_ALL=C awk '$6=="단축키" {print $
 ax press "단축키로 통역을 시작할 때 자막 창 열기"
 wait_log "$DLOG" "자막 창: 끔" 3 || true
 check "스위치 끔 → 검사 저장소에 shortcutStartCaptionsOff = 1" bash -c "[[ \$(defaults read $STORE shortcutStartCaptionsOff 2>/dev/null) == 1 ]]"
-ax close "마주 통역"; sleep 0.4
+ax close "Maju"; sleep 0.4
 if press "꺼진 채 시작"; then
   session running || true; sleep 1
   check "꺼진 채 단축키 시작: 자막 창 열지 않음 (창: $(windows))" bash -c "! grep -q '자막 창 보이기' '$DLOG' && [[ '$(windows)' != *자막* ]]"
@@ -198,13 +198,13 @@ if press "가린 채 시작"; then
   check "맨 앞 앱 그대로, 마주 비활성" bash -c "[[ \$('$TOOL' frontmost) == $FRONT ]] && ! grep -q '마주 활성=true' '$DLOG'"
   press "정지" && session idle || true
   ax press "메인 창 보기"; sleep 0.8
-  check "나중에 '메인 창 보기'로 메인 창을 다시 엶 (창: $(windows))" bash -c "[[ '$(windows)' == *'마주 통역'* ]]"
+  check "나중에 '메인 창 보기'로 메인 창을 다시 엶 (창: $(windows))" bash -c "[[ '$(windows)' == *'Maju'* ]]"
 fi
 check "종료" quit_demo
 
 say "⑧ 시작하지 못함(Gemini Live, 키 없음) → 단축키·⌘↩ 모두 자막 창을 열지 않음"
 launch D --demo-scope=3 --demo-no-key
-ax close "마주 통역"; sleep 0.4
+ax close "Maju"; sleep 0.4
 if press "시작 실패"; then
   wait_log "$DLOG" "세션 starting" 3 || true; sleep 1.2
   check "단축키: 시작 실패 → 대기, 자막 창 없음" bash -c "grep -Eq '(누름|⌘↩) → 시작' '$DLOG' && ! grep -q '세션 running' '$DLOG' && ! grep -q '자막 창' <(grep -v '단축키로 시작할 때' '$DLOG') && [[ -z '$(windows)' ]]"
@@ -225,7 +225,7 @@ if [[ "${MAJU_CAPTIONS_ACTIVE:-0}" == 1 ]]; then
       .build/ui-demo/ui-keys "$DEMO" cmd+return >> "$LOG" 2>&1 || true
       wait_log "$DLOG" "키 창: " 3 || true
       check "앞의 마주에서 ⌘↩: 자막 창 열림, 키 창은 메인 창 그대로 ($(grep '키 창: ' "$DLOG" | tail -1 | sed 's/.*키 창: //'))" \
-        bash -c "grep -q '자막 창 보이기: 열기 · 마주 활성=true' '$DLOG' && grep -q '키 창: 마주 통역' '$DLOG'"
+        bash -c "grep -q '자막 창 보이기: 열기 · 마주 활성=true' '$DLOG' && grep -q '키 창: Maju' '$DLOG'"
       .build/ui-demo/ui-keys "$DEMO" cmd+return >> "$LOG" 2>&1 || true
       session idle || true
     else skip "마주가 앞일 때 ⌘↩ (데모를 앞으로 가져오지 못함)"; fi

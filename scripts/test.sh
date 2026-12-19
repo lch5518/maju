@@ -8,4 +8,4 @@ PLUGIN="$(xcode-select -p 2>/dev/null)/usr/lib/swift/host/plugins/testing/libTes
 if [[ -f "$PLUGIN" ]]; then
   ARGS+=(-Xswiftc -load-plugin-library -Xswiftc "$PLUGIN")
 fi
-exec swift test "${ARGS[@]}" "$@"
+exec swift test ${ARGS[@]+"${ARGS[@]}"} "$@"
