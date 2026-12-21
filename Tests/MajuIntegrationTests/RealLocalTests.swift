@@ -222,7 +222,7 @@ struct RealLocalTests {
         samples += [Float](repeating: 0, count: 16_000 * 2)
         let feed = SpeechFeed(samples: samples)
         let deps = InterpreterSession.Dependencies(
-            makeEngine: { _ in LocalEngineAdapter(model: .turbo) }, translator: MacTranslatorAdapter(),
+            makeEngine: { _ in LocalEngineAdapter(model: .turbo, segmentation: .continuous) }, translator: MacTranslatorAdapter(),
             makeDecider: { nil }, audio: feed, gate: NetworkGate())
         let session = InterpreterSession(dependencies: deps, mode: .local)
         var previews: [String] = []

@@ -15,6 +15,10 @@ struct SegmenterConfig: Sendable {
     var onsetFrames = 3
     /// Conservative endpoint: this much trailing silence closes an utterance (800 ms).
     var endpointSilenceSeconds: Double = 0.8
+    /// Adaptive endpoint: once an utterance has at least this much new audio (0 = disabled),
+    /// a shorter pause (`softEndpointSilenceSeconds`) closes the turn cleanly.
+    var softEndpointAfterSeconds: Double = 0
+    var softEndpointSilenceSeconds: Double = 0
     /// Audio kept from before the detected onset (400 ms) so the first phoneme is never clipped.
     var preRollSeconds: Double = 0.4
     /// Silence kept after the last voiced frame of a closed utterance.
@@ -167,6 +171,17 @@ struct Segmenter: Sendable {
         return events
     }
 
+    /// Forces a quiet-valley split on the currently open utterance when it has at least `minSeconds`
+    /// of new audio (used when live transcript text grows long during rapid continuous speech).
+    mutating func splitCurrentIfLongerThan(_ minSeconds: Double, searchSeconds: Double? = nil) -> [SegmenterEvent] {
+        guard let cur = current else { return [] }
+        let newSeconds = Double(cur.samples.count - cur.overlapSamples) / Double(config.sampleRate)
+        guard newSeconds >= minSeconds else { return [] }
+        var events: [SegmenterEvent] = []
+        split(searchSeconds: searchSeconds ?? min(config.splitSearchSeconds, max(1.2, newSeconds * 0.35)), into: &events)
+        return events
+    }
+
     // MARK: - Frame processing
 
     private mutating func processFrame(_ frame: ArraySlice<Float>, into events: inout [SegmenterEvent]) {
@@ -194,7 +209,13 @@ struct Segmenter: Sendable {
             cur.trailingSilenceFrames += 1
         }
 
-        if cur.trailingSilenceFrames >= config.frames(config.endpointSilenceSeconds) {
+        let newSeconds = Double(cur.samples.count - cur.overlapSamples) / Double(config.sampleRate)
+        let silenceLimit: Double = (config.softEndpointAfterSeconds > 0
+                                    && config.softEndpointSilenceSeconds > 0
+                                    && newSeconds >= config.softEndpointAfterSeconds)
+            ? min(config.endpointSilenceSeconds, config.softEndpointSilenceSeconds)
+            : config.endpointSilenceSeconds
+        if cur.trailingSilenceFrames >= config.frames(silenceLimit) {
             close(cur, trimTrailing: true, reason: .endpoint, into: &events)
             current = nil
             // The trailing silence becomes the next utterance's pre-roll.
@@ -298,12 +319,15 @@ struct Segmenter: Sendable {
 
     /// Sliding window: finalize the current piece at its quietest recent point and continue
     /// in a new utterance that re-includes `overlapSeconds` of audio before the cut.
-    private mutating func split(into events: inout [SegmenterEvent]) {
+    private mutating func split(searchSeconds: Double? = nil, into events: inout [SegmenterEvent]) {
         guard let cur = current else { return }
         let n = config.frameSamples
         let frames = cur.frameDB.count
-        let lo = max(1, frames - config.frames(config.splitSearchSeconds))
-        let hi = max(lo + 1, frames - config.frames(0.5))
+        let search = searchSeconds ?? config.splitSearchSeconds
+        let minCutFrame = max(1, (cur.overlapSamples / n) + config.frames(0.5))
+        let lo = max(minCutFrame, frames - config.frames(search))
+        let hi = max(lo + 1, frames - config.frames(0.4))
+        guard lo < frames - 1, hi <= frames else { return }
         // Quietest 100 ms (5-frame moving average) inside the search region.
         var best = hi - 1
         var bestLevel = Float.greatestFiniteMagnitude
@@ -315,6 +339,7 @@ struct Segmenter: Sendable {
             if avg < bestLevel { bestLevel = avg; best = k }
         }
         let cut = min(cur.samples.count, best * n + n / 2)
+        guard cut > cur.overlapSamples else { return }
         let pieceFrames = cut / n
         let voicedBefore = cur.frameDB.prefix(pieceFrames).filter { $0 > config.minSpeechDBFS }.count
         let first = Utterance(

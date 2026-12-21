@@ -11,10 +11,11 @@ import Synchronization
 public final class LocalEngineAdapter: SpeechEngine {
     public let mode: ProcessingMode = .local
     public let model: LocalModel
-    private let recognizer = LocalRecognizer()
+    private let recognizer: LocalRecognizer
 
-    public init(model: LocalModel) {
+    public init(model: LocalModel, segmentation: LocalRecognizer.TurnSegmentation = .conversational) {
         self.model = model
+        self.recognizer = LocalRecognizer(segmentation: segmentation)
     }
 
     public func start(language: String?,

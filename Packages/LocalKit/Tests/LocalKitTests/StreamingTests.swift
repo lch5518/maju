@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import LocalKit
 
@@ -95,6 +96,38 @@ struct SegmenterTests {
         }
         #expect(finals.last?.reason == .endpoint)
         #expect(finals.dropLast().allSatisfy { $0.reason == .split })
+    }
+
+    @Test func softEndpointClosesLongTurnOnBriefPauseWithoutChoppingShortTurn() {
+        let part1 = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]         // ~2.4 s (< 5.5 s)
+        let part2 = ["golf", "hotel", "india", "juliet", "kilo", "lima", "mike", "november", "oscar", "papa"] // +4.0 s → ~6.8 s total (>= 5.5 s)
+        let part3 = ["quebec", "romeo", "sierra", "tango"]                            // ~1.6 s
+        let vocab = WordAudio.vocabulary(for: [part1 + part2 + part3])
+        var seed: UInt64 = 19
+        var audio = WordAudio.noise(8_000, seed: &seed)
+        audio += WordAudio.render(part1, vocabulary: vocab, seed: &seed)
+        audio += WordAudio.noise(7_200, seed: &seed)                                  // 450 ms pause while short → must NOT break
+        audio += WordAudio.render(part2, vocabulary: vocab, seed: &seed)
+        audio += WordAudio.noise(7_200, seed: &seed)                                  // 450 ms pause after > 5.5 s → MUST close cleanly
+        audio += WordAudio.render(part3, vocabulary: vocab, seed: &seed)
+        audio += WordAudio.noise(24_000, seed: &seed)                                 // 1.5 s trailing silence
+
+        var cfg = SegmenterConfig()
+        cfg.softEndpointAfterSeconds = 5.5
+        cfg.softEndpointSilenceSeconds = 0.36
+        var seg = Segmenter(config: cfg)
+        var finals: [Utterance] = []
+        for i in stride(from: 0, to: audio.count, by: 1600) {
+            for e in seg.push(Array(audio[i..<min(audio.count, i + 1600)])) {
+                if case .final(let u) = e { finals.append(u) }
+            }
+        }
+        #expect(finals.count == 2, "expected 2 turns (not chopped at 2.4 s, closed at 6.8 s), got \(finals.count)")
+        #expect(finals.allSatisfy { $0.reason == .endpoint })
+        if finals.count == 2 {
+            #expect(WordAudio.decode(finals[0].samples, vocabulary: vocab) == part1 + part2)
+            #expect(WordAudio.decode(finals[1].samples, vocabulary: vocab) == part3)
+        }
     }
 }
 
@@ -277,5 +310,87 @@ struct RecognizerTests {
         }
         try await rec.start(model: .turbo, language: "ru", pair: ("ru", "ko")) { _ in }
         await rec.stop()
+    }
+
+    @Test func conversationalModeRotatesNonstopSpeechWithoutDroppingWords() async throws {
+        // ~20 s of uninterrupted speech with zero pauses in conversational mode: must auto-break
+        // into multiple concise finalized rows without losing or duplicating words.
+        let filler = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet",
+                      "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango"]
+        let script = (0..<50).map { filler[$0 % filler.count] }
+        let vocab = WordAudio.vocabulary(for: [script])
+        let fake = FakeTranscriber(vocabulary: vocab)
+        let rec = LocalRecognizer(transcriber: fake, config: .conversational)
+        let log = UpdateLog()
+        try await rec.start(model: .cohereNano, language: "en") { log.record($0) }
+        var seed: UInt64 = 21
+        let audio = WordAudio.noise(8_000, seed: &seed) + WordAudio.render(script, vocabulary: vocab, seed: &seed)
+            + WordAudio.noise(16_000 * 2, seed: &seed)
+        await rec.feed(audio)
+        await rec.stop()
+        let finals = log.finals
+        #expect(finals.count >= 2, "expected nonstop speech to rotate into multiple turns, got \(finals.count)")
+        #expect(Set(finals.map(\.id)).count == finals.count)
+        let combined = finals.map(\.source).joined(separator: " ").split(separator: " ").map(String.init)
+        #expect(combined == script)
+    }
+
+    @Test func earlyTextLengthBreakRotatesLongRapidCaption() async throws {
+        // ~8 s continuous speech (< 10 s maxUtteranceSeconds) whose partial already produces a long
+        // sentence (> 110 chars) at 4.5 s → conversational mode splits early into >= 2 rows.
+        let words = (0..<22).map { "w\($0)" }
+        let vocab = WordAudio.vocabulary(for: [words])
+        let fake = FakeTranscriber(vocabulary: vocab, output: { decoded in
+            decoded.map { "longword_\($0)_text" }.joined(separator: " ") + "."
+        })
+        let rec = LocalRecognizer(transcriber: fake, config: .conversational)
+        let log = UpdateLog()
+        try await rec.start(model: .cohereNano, language: "en") { log.record($0) }
+        var seed: UInt64 = 29
+        let audio = WordAudio.noise(8_000, seed: &seed) + WordAudio.render(words, vocabulary: vocab, seed: &seed)
+            + WordAudio.noise(16_000 * 2, seed: &seed)
+        await rec.feed(audio, pace: 0.015)
+        await rec.stop()
+        #expect(log.finals.count >= 2, "expected early character-limit break before 10 s, got \(log.finals.count)")
+    }
+
+    @Test func autoModeNeverLocksCohereAndSplitsOnLanguageSwitch() async throws {
+        // Speaker A speaks Korean first, then Speaker B immediately speaks English with zero pause.
+        // Cohere auto mode must keep passing language == nil and split cleanly into ko then en rows.
+        let koWords = (0..<20).map { "ko\($0)" }
+        let enWords = (0..<20).map { "en\($0)" }
+        let vocab = WordAudio.vocabulary(for: [koWords + enWords])
+        final class BilingualTranscriber: SpeechTranscriber, @unchecked Sendable {
+            let vocab: [String]
+            let languagesSeen = Mutex<[String?]>([])
+            init(vocab: [String]) { self.vocab = vocab }
+            func transcribe(_ samples: [Float], language: String?, partial: Bool, abort: AbortFlag?) async throws -> TranscriptResult? {
+                languagesSeen.withLock { $0.append(language) }
+                let decoded = WordAudio.decode(samples, vocabulary: vocab)
+                let enCount = decoded.filter { $0.hasPrefix("en") }.count
+                let koCount = decoded.filter { $0.hasPrefix("ko") }.count
+                let lang = enCount > koCount ? "en" : "ko"
+                let text = decoded.joined(separator: " ")
+                return TranscriptResult(text: text, language: lang, detectionTrusted: true)
+            }
+        }
+        let back = BilingualTranscriber(vocab: vocab)
+        // Even in continuous mode (120 s cap), a language change on a split window must close the ko row and start an en row.
+        var cfg = LocalRecognizer.Config()
+        cfg.segmenter.maxUtteranceSeconds = 6
+        cfg.segmenter.splitSearchSeconds = 2
+        let rec = LocalRecognizer(transcriber: back, config: cfg)
+        let log = UpdateLog()
+        try await rec.start(model: .cohereNano, language: nil) { log.record($0) }
+        var seed: UInt64 = 33
+        let audio = WordAudio.noise(8_000, seed: &seed)
+            + WordAudio.render(koWords + enWords, vocabulary: vocab, seed: &seed)
+            + WordAudio.noise(16_000 * 2, seed: &seed)
+        await rec.feed(audio)
+        await rec.stop()
+        #expect(back.languagesSeen.withLock { $0.allSatisfy { $0 == nil } }, "Cohere auto mode must never lock language")
+        let langs = log.finals.map(\.language)
+        #expect(langs.contains("ko") && langs.contains("en"), "expected both ko and en turns, got \(langs)")
+        #expect(langs.first == "ko" && langs.last == "en", "expected ko then en order, got \(langs)")
     }
 }

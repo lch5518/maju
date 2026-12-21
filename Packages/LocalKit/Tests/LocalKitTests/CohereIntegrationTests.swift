@@ -54,6 +54,36 @@ struct CohereIntegrationTests {
     }
 
     @Test(arguments: CohereIntegration.installed)
+    func rapidBackAndForthWithoutLongSilenceSwitchesLanguagesCleanly(model: LocalModel) async throws {
+        // Real Cohere Nano/2B: continuous rapid EN → KO → EN with only 400 ms gaps (below 800 ms VAD).
+        // Conversational auto-breaking must split cleanly and detect both languages instead of locking one.
+        let rec = LocalRecognizer(segmentation: .conversational)
+        let log = UpdateLog()
+        try await rec.start(model: model, language: nil) { log.record($0) }
+        var seed: UInt64 = 41
+        let turn1 = try Integration.say(
+            "Good morning everyone, thanks for joining the planning call today. First, we moved the review to Thursday at ten a.m.",
+            voice: "Samantha", name: "rapid-en-1")
+        let turn2 = try Integration.say(
+            "네, 알겠습니다. 목요일 오전 열 시에 회의실에서 바로 시작하면 될 것 같고 준비 자료도 미리 공유해 두겠습니다.",
+            voice: "Yuna", name: "rapid-ko-2")
+        let turn3 = try Integration.say(
+            "Sounds great, thank you so much.",
+            voice: "Samantha", name: "rapid-en-3")
+        var audio = Integration.noise(0.5, seed: &seed)
+        audio += turn1 + Integration.noise(0.42, seed: &seed)
+        audio += turn2 + Integration.noise(0.42, seed: &seed)
+        audio += turn3 + Integration.noise(1.5, seed: &seed)
+        await rec.feed(audio, pace: 0.02)
+        await rec.stop()
+        let finals = log.finals
+        #expect(finals.count >= 3, "expected >= 3 auto-broken turns, got \(finals.count): \(finals.map { "\($0.language):\($0.source)" })")
+        let langs = finals.map(\.language)
+        #expect(langs.contains("en") && langs.contains("ko"), "expected both en and ko captions, got \(langs): \(finals.map(\.source))")
+        #expect(langs.first == "en" && langs.last == "en", "expected en → ko → en progression, got \(langs)")
+    }
+
+    @Test(arguments: CohereIntegration.installed)
     func fixedDirectionsTranscribeInThatLanguage(model: LocalModel) async throws {
         for (language, text, voice, name, expected) in [("ko", "네.", "Yuna", "ne", "네"), ("en", "Yes.", "Samantha", "yes", "yes")] {
             let rec = LocalRecognizer()

@@ -428,7 +428,7 @@ func runLocal(sample: SampleText, url: URL, pass: Int, direction: Direction, bui
     let feed = PacedFeed(script: script, seed: 7 &+ UInt64(pass))
     let translator = CountingTranslator(MacTranslatorAdapter())
     let gate = NetworkGate()
-    let adapter = LocalEngineAdapter(model: benchModel)
+    let adapter = LocalEngineAdapter(model: benchModel, segmentation: .continuous)
     let deps = InterpreterSession.Dependencies(
         makeEngine: { _ in adapter }, translator: translator, makeDecider: { nil },
         audio: feed, gate: gate)
@@ -587,7 +587,7 @@ func checks(dir: URL) async throws {
     // 1) 조용한 입력: 방 잡음(−62 dBFS)만 20 s → 자막 0.
     try await warmUp()
     let quiet = PacedFeed(script: [], seed: 99)
-    let adapter = LocalEngineAdapter(model: benchModel)
+    let adapter = LocalEngineAdapter(model: benchModel, segmentation: .continuous)
     let session = InterpreterSession(dependencies: .init(makeEngine: { _ in adapter }, translator: MacTranslatorAdapter(),
                                                          makeDecider: { nil }, audio: quiet, gate: NetworkGate()), mode: .local)
     await session.start()
