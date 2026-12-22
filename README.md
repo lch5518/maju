@@ -22,7 +22,18 @@ The app supports **25 languages** with Whisper and Gemini Live (and **13 languag
 
 ## 1. Running Maju
 
-### Build the App Bundle (Recommended)
+### Download Signed & Notarized DMG (Recommended)
+
+Download the latest Apple-notarized disk image (`Maju-*-arm64.dmg`) from **[GitHub Releases](https://github.com/lch5518/maju/releases/latest)**, open it, and drag **Maju** into **Applications**.
+
+- Signed with **Developer ID Application** (Hardened Runtime, library validation enabled) and notarized by Apple so macOS Gatekeeper opens it with no warning.
+- Optional checksum check in `~/Downloads`: `shasum -a 256 -c Maju-*-arm64.dmg.sha256`
+
+On first launch, download a speech recognition model under **Settings › Local Models** and prepare Apple Translation packs for your active language pair under **Settings › Language Packs**. Register an API key in Settings only if you plan to use Gemini. ([Local Models](#3-local-models-whisper--cohere) · [Apple Translation Language Packs](#4-apple-translation-language-packs) · [Gemini API Key](#5-gemini-api-key))
+
+The app name is unified as **Maju** across Finder, Dock, window titles, and menus regardless of UI language. On a Mac that previously ran the earlier name **Maru (마루)**, Maju migrates previous preferences, the name dictionary, installed models, and the Gemini Keychain item once on first launch. See [8. Privacy](#8-privacy) for details.
+
+### Build from Source
 
 Clone the repository and run the following commands from the project root. ([Requirements](#requirements))
 
@@ -31,9 +42,7 @@ scripts/package.sh
 open dist/Maju.app
 ```
 
-The build output is `dist/Maju.app`. On first launch, download a speech recognition model under **Settings › Local Models** and prepare Apple Translation packs for your active language pair under **Settings › Language Packs**. Register an API key in Settings only if you plan to use Gemini. ([Local Models](#3-local-models-whisper--cohere) · [Apple Translation Language Packs](#4-apple-translation-language-packs) · [Gemini API Key](#5-gemini-api-key))
-
-The app name is unified as **Maju** across Finder, Dock, window titles, and menus regardless of UI language. On a Mac that previously ran the earlier name **Maru (마루)**, Maju migrates previous preferences, the name dictionary, installed models, and the Gemini Keychain item once on first launch. See [8. Privacy](#8-privacy) for details.
+The build output is `dist/Maju.app` (ad-hoc signed for local use; use `scripts/dmg.sh` for Developer ID–signed and notarized `.dmg` releases).
 
 ### Requirements
 
@@ -287,7 +296,7 @@ scripts/test.sh --filter MajuCoreTests            # Core tests (including progre
 scripts/test.sh --filter MajuUITests              # UI presentation, isolated demo, and global shortcut tests
 scripts/test.sh --filter FourModeWireTests        # Real GeminiBridge + loopback mock server
 MAJU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # Real Whisper & Cohere Nano/2B (whichever are installed)
-(cd Packages/LocalKit && swift test)              # LocalKit 64 tests: loopback HTTP installer, multilingual & Cohere recheck, streaming, real Whisper/Cohere
+(cd Packages/LocalKit && swift test)              # LocalKit 69 tests: loopback HTTP installer, conversational auto-break, multilingual & Cohere recheck, real Whisper/Cohere
 (cd Packages/GeminiBridge && swift test)          # GeminiBridge 66 tests: wire protocol, multilingual prompts, TurnLedger, loopback WS/REST, redaction
 MAJU_DEMO_FROM=dist/Maju.app scripts/hotkey-check.sh /tmp/maju-hotkey              # OS-level global hotkey check (isolated demo + test-only keys)
 MAJU_DEMO_FROM=dist/Maju.app scripts/shortcut-captions-check.sh /tmp/maju-captions # Shortcut-triggered overlay check (non-activating)
@@ -310,7 +319,7 @@ OS-level isolated verification scripts:
 | `CaptureTests` (4) | Offline rendering via real `AVAudioEngine` verifying capture callback delivery, first 100 ms chunk, stereo → 16 kHz mono / 16-bit downmix, and CoreAudio device UID/route inspection. |
 | `ProgressiveWireTests` (5) | Verifies progressive translation preserves exact 4-scope wire counts over real GeminiBridge sockets ([docs/PROGRESSIVE.md](docs/PROGRESSIVE.md) §3.5). |
 | `RealLocalTests` | Real Apple Translation EN↔KO, scope ② correction + real Apple re-translation atomic commit; with `MAJU_REAL_LOCAL=1`, real Whisper `turbo` and installed Cohere Nano/2B end-to-end recognition → caption → translation (plus Decision mock loopback). |
-| `LocalKitTests` (64) | Loopback HTTP installer (15 tests: atomic multi-file install, 0 requests once installed, `Range` resume, server ignoring `Range`, cancel & resume, immediate retry after last waiter cancels, shared concurrent downloads, SHA-256 mismatch, HTTP 404, stat invalidation, atomic revision swap, plain-HTTP rejection, pinned catalog), 25/13 multilingual normalization, Cohere script/recheck/pair logic, streaming behavior, and real installed Whisper/Cohere integration tests. |
+| `LocalKitTests` (69) | Loopback HTTP installer (15 tests: atomic multi-file install, 0 requests once installed, `Range` resume, server ignoring `Range`, cancel & resume, immediate retry after last waiter cancels, shared concurrent downloads, SHA-256 mismatch, HTTP 404, stat invalidation, atomic revision swap, plain-HTTP rejection, pinned catalog), conversational turn auto-breaking (adaptive soft-pause endpointing, nonstop turn rotation, text-length early breaking, multi-speaker language switching), 25/13 multilingual normalization, Cohere script/recheck/pair logic, streaming behavior, and real installed Whisper/Cohere integration tests (including rapid EN→KO→EN on real Cohere Nano & 2B). |
 | `GeminiBridgeTests` (66) | Wire encoding/decoding, 25-language prompt & `TurnLedger` pair routing, `LiveInterpreter` reconnection/handover/redaction (including key redaction on thrown close errors), `WordDecision` bounded context/thresholding, and real `URLSession` loopback WebSocket & HTTP tests. |
 
 ## 11. Packaging and Signing
@@ -322,7 +331,8 @@ OS-level isolated verification scripts:
 3. Normalizes all file timestamps to `SOURCE_DATE_EPOCH` (last commit time) and strips extended attributes.
 4. Signs inside-out (embedded frameworks first, then the app bundle) with Hardened Runtime (`--options runtime`) and bundle identifier `app.maju.Maju`:
    - Default is **ad-hoc (`-`)**: because ad-hoc signatures lack a Team ID, Hardened Runtime library validation rejects the embedded `whisper.framework`. Ad-hoc builds therefore use `scripts/Maju.adhoc.entitlements` (adds `com.apple.security.cs.disable-library-validation`) and `--timestamp=none` for reproducibility.
-   - With `MAJU_SIGN_IDENTITY="Developer ID Application: …"`, the script uses `scripts/Maju.entitlements` (microphone entitlement only — library validation remains enabled) and `--timestamp` as required for Apple notarization. Notarize separately before public binary distribution.
+   - With `MAJU_SIGN_IDENTITY="Developer ID Application: …"`, the script uses `scripts/Maju.entitlements` (microphone entitlement only — library validation remains enabled) and `--timestamp` as required for Apple notarization.
+   - `scripts/dmg.sh`: wraps `scripts/package.sh`, creates a signed `.dmg` (`Maju-<version>-arm64.dmg`), submits it via `xcrun notarytool submit --wait`, staples the notarization ticket to both the `.dmg` and `.app`, verifies with `stapler validate` and `spctl`, and writes `Maju-<version>-arm64.dmg.sha256`.
 5. Verifies `codesign --verify --strict`, microphone entitlement, `NSMicrophoneUsageDescription`, a clean-environment `--self-check` launch, and writes the executable SHA-256 to `dist/Maju.sha256`.
 6. `scripts/package.sh --verify-repro`: cleans build artifacts, rebuilds from scratch, and compares executable SHA-256 digests across both builds.
 
@@ -356,7 +366,8 @@ Runs completed before the Maru → Maju rename executed under the earlier bundle
 | Bilingual UI (English / Korean) & unified `Maju` app name | **Real rendering + unit tests** | Verified live language switching and English/Korean rendering in isolated demo screenshots (`--demo-lang=en\|ko`), unit tests (`MajuCoreTests`, `MajuUITests`), and packaged `dist/Maju.app` (`Info.plist` + `ko.lproj`). |
 | Multilingual pairs (25 languages on Whisper & Gemini Live, 13 on Cohere) | **Unit-tested + real OS/library capability check; real audio verified on EN↔KO only** | Empirically verified all 25 languages against macOS `LanguageAvailability` and `whisper_lang_id` and 13 languages against FluidAudio `CohereAsrConfig.Language`, plus unit tests across `LocalKit`, `GeminiBridge`, `MajuCore`, and `MajuUITests`. Real-audio end-to-end speech streaming has been verified on **English ↔ Korean** only; non-EN/KO live audio has not yet been tested. |
 | Mid-session automatic local model reload | **Simulated (`LocalModelReloadTests`) + real app build** | Verified stop → unload → reload → restart sequencing and failure handling via injected mock engines; switching models mid-speech on a real microphone has not been benchmarked. |
-| Developer ID signing & notarization | **Unverified** | No Developer ID certificate on this machine. |
+| Conversational turn auto-breaking (rapid / multi-speaker speech) | **Unit-tested + real Cohere Nano/2B (synthetic speech)** | Verified adaptive soft-pause endpointing, nonstop turn rotation, early character-cap breaks, and multi-speaker auto language switching in `LocalKitTests` (`StreamingTests`, plus real Core ML Cohere Nano & 2B rapid EN→KO→EN with 420 ms gaps in `CohereIntegrationTests`). |
+| Developer ID signing & notarization | **Real** | Signed `dist/Maju.app` and `dist/Maju-*-arm64.dmg` with `Developer ID Application` (Hardened Runtime, library validation enabled, `--timestamp`), notarized via `xcrun notarytool` (`Accepted`), stapled (`xcrun stapler validate`), and verified `accepted (source=Notarized Developer ID)` via `spctl`. |
 
 ## Known Limitations
 

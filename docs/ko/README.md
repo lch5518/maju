@@ -22,7 +22,18 @@ Whisper와 Gemini Live에서 **25개 언어**, Cohere Transcribe 2.0에서 **13�
 
 ## 1. 실행
 
-### 앱 번들 만들기 (권장)
+### 공증된 DMG 내려받기 (권장)
+
+**[GitHub Releases](https://github.com/lch5518/maju/releases/latest)**에서 최신 Apple 공증 디스크 이미지(`Maju-*-arm64.dmg`)를 내려받아 연 뒤 **Maju**를 **응용 프로그램(Applications)** 폴더로 끌어다 놓으면 바로 실행됩니다.
+
+- **Developer ID Application** 서명(Hardened Runtime, 라이브러리 검증 활성) 및 Apple 공증이 완료되어 Gatekeeper 경고 없이 실행됩니다.
+- 무결성 확인(선택, `~/Downloads`에서): `shasum -a 256 -c Maju-*-arm64.dmg.sha256`
+
+첫 실행에서는 **설정 › 로컬 모델**에서 인식 모델을, **설정 › 언어 팩**에서 선택한 언어 쌍의 Apple 번역 팩을 준비합니다. Gemini를 사용할 때만 설정에 API 키를 등록합니다. [로컬 모델](#3-로컬-모델-whisper--cohere) · [Apple 번역 언어 팩](#4-apple-번역-언어-팩) · [Gemini API 키](#5-gemini-api-키)
+
+앱 이름은 표시 언어와 관계없이 Finder·Dock·창·메뉴에서 영문 **Maju**로 통일됩니다. 이전 이름인 마루(Maru)로 쓰던 Mac에서는 처음 실행할 때 이전 설정, 이름 사전, 설치한 모델과 Gemini 키를 마주로 옮겨 이어서 씁니다. 옮기는 내용은 [8. 개인정보](#8-개인정보)를 참고하세요.
+
+### 소스에서 직접 빌드
 
 저장소를 클론한 뒤 프로젝트 루트에서 아래 명령을 실행합니다. [빌드 요구 사항](#요구-사항)
 
@@ -31,9 +42,7 @@ scripts/package.sh
 open dist/Maju.app
 ```
 
-빌드 결과는 `dist/Maju.app`입니다. 첫 실행에서는 **설정 › 로컬 모델**에서 인식 모델을, **설정 › 언어 팩**에서 선택한 언어 쌍의 Apple 번역 팩을 준비합니다. Gemini를 사용할 때만 설정에 API 키를 등록합니다. [로컬 모델](#3-로컬-모델-whisper--cohere) · [Apple 번역 언어 팩](#4-apple-번역-언어-팩) · [Gemini API 키](#5-gemini-api-키)
-
-앱 이름은 표시 언어와 관계없이 Finder·Dock·창·메뉴에서 영문 **Maju**로 통일됩니다. 이전 이름인 마루(Maru)로 쓰던 Mac에서는 처음 실행할 때 이전 설정, 이름 사전, 설치한 모델과 Gemini 키를 마주로 옮겨 이어서 씁니다. 옮기는 내용은 [8. 개인정보](#8-개인정보)를 참고하세요.
+빌드 결과는 `dist/Maju.app`(로컬 사용용 ad-hoc 서명)입니다. Developer ID 서명·공증 `.dmg` 배포본은 `scripts/dmg.sh`로 생성합니다.
 
 ### 요구 사항
 | 항목 | 값 |
@@ -279,7 +288,7 @@ scripts/test.sh --filter MajuCoreTests            # 코어 132개 (진행형 번
 scripts/test.sh --filter MajuUITests              # 화면 표현·한/영 UI·언어 드롭다운·격리 데모·전역 단축키 120개
 scripts/test.sh --filter FourModeWireTests        # 실제 GeminiBridge + 루프백 서버
 MAJU_REAL_LOCAL=1 scripts/test.sh --filter RealLocalTests   # 실제 Whisper·Cohere Nano·2B (설치된 것만)
-(cd Packages/LocalKit && swift test)              # LocalKit 64개: 설치기(루프백 HTTP), 다국어·Cohere 재확인, 스트리밍, 설치된 실제 Whisper·Cohere
+(cd Packages/LocalKit && swift test)              # LocalKit 69개: 설치기(루프백 HTTP), 대화형 자동 분할, 다국어·Cohere 재확인, 설치된 실제 Whisper·Cohere
 (cd Packages/GeminiBridge && swift test)          # GeminiBridge 66개: 와이어 프로토콜, 다국어 프롬프트, TurnLedger, 루프백 WS/REST, 키 가림
 MAJU_DEMO_FROM=dist/Maju.app scripts/hotkey-check.sh /tmp/maju-hotkey   # 전역 단축키 OS 수준 검사 (격리 데모 + 검사 전용 키, 아래)
 MAJU_DEMO_FROM=dist/Maju.app scripts/shortcut-captions-check.sh /tmp/maju-captions   # 단축키로 시작할 때 자막 창 (포커스를 빼앗지 않음, 아래)
@@ -313,7 +322,7 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | `CaptureTests` (4) | 실제 AVAudioEngine에서 합성 버퍼를 오프라인으로 렌더링해 오디오 큐의 앱 캡처 콜백과 첫 100 ms 조각 수신을 검증합니다. 스테레오 → 16 kHz 모노, 16비트 다운믹스, CoreAudio 입력 장치의 UID와 경로도 확인합니다. |
 | 진행형 번역 (`ProgressiveDraftTests` 17, `ProgressiveLocalTests`·`ProgressiveLiveTests`·`ProgressiveSessionTests`·`StaleNativeFinalTests` 27, `ProgressiveWireTests` 5) | 절 확정·무효화·겹침 없는 조합, 원문이 같은 최종도 전체 번역, 빈칸·되돌림 없음, 지우기·정지·최종 뒤 늦은 결과, Live 2초 마감(수동 시계), 반복·오래된 Live 번역, 새 Live 번역 우선, 오래된 Live 조각 최종 → 전체 보완, 숫자 문장부호, 언어 팩 없음, **실제 GeminiBridge 소켓에서 네 범위 요청 수 그대로**. 자세히: [PROGRESSIVE.md](PROGRESSIVE.md) §3.5 |
 | `RealLocalTests` | 실제 Apple 번역 영↔한. ② 교정 + **실제 Apple 재번역** 원자 적용. `MAJU_REAL_LOCAL=1`이면 **실제 Whisper turbo**로 합성 영어 음성 → 최종 자막 → 실제 한국어 번역, 합성 한국어 "쿠버네티스" → 사전 → GeminiBridge(모의 서버) → "Kubernetes" → 실제 재번역. 설치된 **Cohere Nano·2B**로 자동 방향 영어 질문·단독 "네"·"Yes" → 줄마다 올바른 언어와 번역, ① 전송 없음 |
-| LocalKit (`swift test`, 64) | **설치기 15**(127.0.0.1 HTTP: 여러 파일 원자 설치, 설치 뒤 요청 0, 끊긴 전송 Range 이어받기, 서버가 범위 무시, 취소 뒤 이어받기, 마지막 호출자 취소 직후 다시 받기, 동시 호출 한 번만 받기, 한 호출자 취소, 해시 불일치, HTTP 404, 파일 변경 감지, 새 리비전 원자 교체, HTTPS 아닌 주소 거부, 고정 카탈로그·이전 Whisper 기록 형식). **다국어 25/13 정규화 및 Cohere 언어 처리**(글자 체계, `NLLanguageRecognizer`, `CohereRecheck`, 다른 언어 버림, 스트리밍). 설치돼 있으면 실제 Cohere Nano·2B 및 Whisper 스위트 |
+| LocalKit (`swift test`, 69) | **설치기 15**(127.0.0.1 HTTP: 여러 파일 원자 설치, 설치 뒤 요청 0, 끊긴 전송 Range 이어받기, 서버가 범위 무시, 취소 뒤 이어받기, 마지막 호출자 취소 직후 다시 받기, 동시 호출 한 번만 받기, 한 호출자 취소, 해시 불일치, HTTP 404, 파일 변경 감지, 새 리비전 원자 교체, HTTPS 아닌 주소 거부, 고정 카탈로그·이전 Whisper 기록 형식). **대화형 자동 분할**(짧은 쉼표 끝점, 연속 발화 자동 회전, 글자 수 조기 분할, 다화자 언어 전환). **다국어 25/13 정규화 및 Cohere 언어 처리**. 설치돼 있으면 실제 Cohere Nano·2B(420ms 간격 고속 영→한→영 포함) 및 Whisper 스위트 |
 | `GeminiBridgeTests` (66) | 와이어 인코딩/디코딩, 25개 언어 프롬프트 및 `TurnLedger` 언어 쌍 분기, `LiveInterpreter` 재연결·핸드오버·키 가림(닫힘 사유 오류 포함), `WordDecision` 문맥 제한·확신도 기준, 실제 `URLSession` 루프백 WebSocket·HTTP 테스트 |
 
 ## 11. 패키징과 서명
@@ -324,8 +333,9 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 2. 번들을 조립합니다. 실행 파일을 `strip -S`하고, `whisper.framework`를 `Contents/Frameworks`에 넣고 rpath `@executable_path/../Frameworks`를 추가합니다. FluidAudio는 실행 파일에 정적으로 들어갑니다. ‘마주’ 아이콘은 [벡터 원본](../../Artwork/AppIcon.svg)의 [1024px PNG](../../Artwork/AppIcon.png)에서 각 크기를 생성해 `AppIcon.icns`로 묶습니다. 번들에는 `Info.plist`, `PkgInfo`, 제3자 고지 `THIRD-PARTY-NOTICES.md`와 `licenses/`도 포함합니다. 모델 가중치는 설정에서 내려받습니다.
 3. 모든 파일 시각을 `SOURCE_DATE_EPOCH`(마지막 커밋 시각)로 맞추고 확장 속성을 지웁니다.
 4. 서명은 안쪽부터 합니다: 프레임워크를 먼저, 앱을 나중에. Hardened Runtime(`--options runtime`)을 켜고, 식별자는 `app.maju.Maju`입니다.
-   - 기본은 **ad-hoc**입니다(`-`). 이 Mac에는 개발자 인증서가 없습니다. ad-hoc에는 Team ID가 없어서 Hardened Runtime 라이브러리 검증이 내장 `whisper.framework`를 거부합니다(실측). 그래서 ad-hoc일 때만 `com.apple.security.cs.disable-library-validation`을 더하고(`scripts/Maju.adhoc.entitlements`) 재현성을 위해 `--timestamp=none`을 씁니다.
-   - `MAJU_SIGN_IDENTITY="Developer ID Application: …"`이면 `scripts/Maju.entitlements`(마이크 entitlement만)와 공증용 `--timestamp`를 씁니다. 공증(notarization)은 따로 진행하세요.
+   - 기본은 **ad-hoc**입니다(`-`). ad-hoc에는 Team ID가 없어서 Hardened Runtime 라이브러리 검증이 내장 `whisper.framework`를 거부합니다(실측). 그래서 ad-hoc일 때만 `com.apple.security.cs.disable-library-validation`을 더하고(`scripts/Maju.adhoc.entitlements`) 재현성을 위해 `--timestamp=none`을 씁니다.
+   - `MAJU_SIGN_IDENTITY="Developer ID Application: …"`이면 `scripts/Maju.entitlements`(마이크 entitlement만, 라이브러리 검증 유지)와 공증용 `--timestamp`를 씁니다.
+   - `scripts/dmg.sh`: `scripts/package.sh` 실행 → 서명된 `.dmg`(`Maju-<버전>-arm64.dmg`) 생성 → `xcrun notarytool submit --wait` 공증 → `.dmg`와 `.app`에 공증 티켓 첨부(`stapler`) → `spctl` 검증 → `Maju-<버전>-arm64.dmg.sha256` 생성까지 한 번에 수행합니다.
 5. 검증합니다: `codesign --verify --strict`, 마이크 entitlement, `NSMicrophoneUsageDescription`, 실행 파일 SHA-256(`dist/Maju.sha256`).
 6. `scripts/package.sh --verify-repro`: 빌드 산출물을 지우고 처음부터 다시 빌드한 뒤, 같은 후처리와 서명을 거친 실행 파일의 SHA-256을 비교합니다.
 
@@ -359,7 +369,8 @@ Command Line Tools만 있으면 `swift test`가 Swift Testing 매크로 플러�
 | 한·영 UI 전환 및 앱 이름 `Maju` 통일 | **실제 렌더링 + 단위 테스트** | 격리 데모 스크린샷(`--demo-lang=en\|ko`), 단위 테스트(`MajuCoreTests`, `MajuUITests`), 패키지된 `dist/Maju.app`(`Info.plist` + `ko.lproj`)에서 확인했습니다. |
 | 다국어 쌍 (Whisper·Gemini Live 25개, Cohere 13개) | **단위 테스트 + 실제 OS/라이브러리 지원 조회; 실제 음성은 영↔한만 검증** | macOS `LanguageAvailability`(25개), `whisper_lang_id`(25개), FluidAudio `CohereAsrConfig.Language`(13개) 실측과 `LocalKit`·`GeminiBridge`·`MajuCore`·`MajuUITests` 단위 테스트로 확인했습니다. 실제 음성 스트리밍 종단 간 검증은 **영어↔한국어**에서만 완료했고, 그 밖의 언어 쌍 실제 음성은 미검증입니다. |
 | 통역 중 로컬 모델 자동 전환 | **시뮬레이션(`LocalModelReloadTests`) + 실제 앱 빌드** | 주입한 모의 엔진으로 정지 → 해제 → 새 모델 로드 → 재시작 순서와 실패 처리를 검증했습니다. 실제 마이크 발화 도중 모델 전환은 별도 벤치마크하지 않았습니다. |
-| Developer ID 서명과 공증 | **미검증** | 인증서가 없습니다 |
+| 대화형 자동 턴 분할 (빠른 말·다화자) | **단위 테스트 + 실제 Cohere Nano·2B (합성 음성)** | 짧은 쉼표 끝점, 연속 발화 자동 회전, 글자 수 조기 분할, 다화자 자동 언어 전환을 `LocalKitTests`(`StreamingTests` + 실제 Core ML Cohere Nano·2B 420ms 간격 영→한→영 `CohereIntegrationTests`)에서 검증했습니다. |
+| Developer ID 서명과 공증 | **실제** | `Developer ID Application`(Hardened Runtime, 라이브러리 검증 활성, `--timestamp`)으로 `dist/Maju.app`과 `dist/Maju-*-arm64.dmg` 서명, `xcrun notarytool` 공증(`Accepted`), `xcrun stapler validate` 통과, `spctl`에서 `accepted (source=Notarized Developer ID)` 확인. |
 
 ## 알려진 제한
 

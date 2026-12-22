@@ -33,7 +33,7 @@ Maju is designed around strict user control over when audio or text leaves the M
 ## Code Signing & Distribution
 
 - **Local builds (`scripts/package.sh` default)**: Uses ad-hoc signing (`-`) with Hardened Runtime and `scripts/Maju.adhoc.entitlements` (`com.apple.security.cs.disable-library-validation`) so developers building from source without an Apple Developer ID can load the embedded `whisper.framework`. **Ad-hoc builds are intended strictly for local build-from-source use**, not public binary distribution—an attacker already executing as the local user could replace an embedded framework without invalidating the main binary's ad-hoc hash.
-- **Public binary releases**: Must be signed with a Developer ID certificate (`MAJU_SIGN_IDENTITY="Developer ID Application: …"`) and notarized by Apple. Setting `MAJU_SIGN_IDENTITY` automatically switches `scripts/package.sh` to `scripts/Maju.entitlements` (keeping Hardened Runtime library validation **enabled** with microphone entitlement only) and passes `--timestamp`.
+- **Public binary releases**: Must be signed with a Developer ID certificate (`MAJU_SIGN_IDENTITY="Developer ID Application: …"`) and notarized by Apple (automated via `scripts/dmg.sh`). Setting `MAJU_SIGN_IDENTITY` automatically switches `scripts/package.sh` to `scripts/Maju.entitlements` (keeping Hardened Runtime library validation **enabled** with microphone entitlement only) and passes `--timestamp`.
 
 ## Local QA Tooling Notice
 
