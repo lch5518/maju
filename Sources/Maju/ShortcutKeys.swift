@@ -25,6 +25,8 @@ struct HotKeyCombo: Hashable, Sendable, Codable {
 
     /// 기본 조합: ⌃⇧↩ (Control-Shift-Return). 마주 안의 ⌘↩ 와 다르고, 글자 입력과 겹치지 않습니다.
     static let defaultToggle = HotKeyCombo(keyCode: UInt32(kVK_Return), modifiers: control | shift)
+    /// 자막 창 보기/닫기 기본 조합: ⌃⇧K (Control-Shift-K). 노션 등 다른 앱의 ⌘K/⇧⌘K 와 겹치지 않습니다.
+    static let defaultCaptions = HotKeyCombo(keyCode: UInt32(kVK_ANSI_K), modifiers: control | shift)
     /// 직접 고를 수 있는 유일한 두 키 조합: ⌃↩ (Control-Return). 기본값은 아닙니다.
     static let controlReturn = HotKeyCombo(keyCode: UInt32(kVK_Return), modifiers: control)
 
@@ -268,7 +270,6 @@ enum ShortcutPolicy {
             r(kVK_ANSI_1, cmd, "방향 자동 감지 ⌘1", "Direction Auto-detect ⌘1"),
             r(kVK_ANSI_2, cmd, "방향 영어 → 한국어 ⌘2", "Direction English → Korean ⌘2"),
             r(kVK_ANSI_3, cmd, "방향 한국어 → 영어 ⌘3", "Direction Korean → English ⌘3"),
-            r(kVK_ANSI_K, shift | cmd, "자막 창 보기/닫기 ⇧⌘K", "Show/Close Caption Window ⇧⌘K"),
             r(kVK_Delete, shift | cmd, "자막 지우기 ⇧⌘⌫", "Clear Captions ⇧⌘⌫"),
             r(kVK_ANSI_Equal, cmd, "자막 글자 크게 ⌘+", "Larger Captions ⌘+"),
             r(kVK_ANSI_Equal, shift | cmd, "자막 글자 크게 ⌘+", "Larger Captions ⌘+"),

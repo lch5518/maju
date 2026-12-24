@@ -2,7 +2,7 @@ import MajuCore
 import SwiftUI
 
 /// 메뉴 막대 창. 메인 창·설정과 같은 컨트롤을 같은 이름으로 씁니다.
-/// 시작/정지 → 방향 → (처리 엔진 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 최근 자막 → 창 열기.
+/// 시작/정지 → 방향 → (처리 엔진 · 로컬 모델 · Gemini 교정 · 마이크) → 개인정보 한 문장 → 창 열기.
 struct MenuBarView: View {
     var dismissPopover: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
@@ -33,6 +33,12 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 6) {
                 RowGroup {
                     PanelRow(L("처리 엔진", "Engine", lang: lang)) { EnginePicker().labelsHidden().fixedSize() }
+                    if model.session.mode == .local {
+                        Divider()
+                        PanelRow(L("로컬 모델", "Local Model", lang: lang)) {
+                            LocalModelPicker().labelsHidden().frame(maxWidth: 190)
+                        }
+                    }
                     Divider()
                     PanelRow(L("Gemini 교정", "Gemini Correction", lang: lang)) { CorrectionToggle().labelsHidden() }
                     Divider()
@@ -43,11 +49,6 @@ struct MenuBarView: View {
                     .padding(.horizontal, 4)
             }
 
-            if let latest = model.session.store.latest {
-                CaptionRow(caption: latest, translationSize: 17, sourceSize: 13, speaker: .inline,
-                           translationLineLimit: 3)
-                    .padding(.horizontal, 4)
-            }
             if let error = model.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
@@ -57,14 +58,33 @@ struct MenuBarView: View {
 
             Divider()
             VStack(spacing: 0) {
+                if let release = model.updater.availableRelease {
+                    PanelAction(
+                        L("업데이트: \(release.version.displayTag)…",
+                          "Update to \(release.version.displayTag)…", lang: lang)
+                    ) {
+                        NSApp.activate()
+                        dismissPopover?()
+                        if let open = model.openMainFromMenuBar {
+                            open()
+                        } else {
+                            MainWindow.show(using: openWindow, activateBundle: true)
+                        }
+                        if case .available = model.updater.state {
+                            model.updater.installUpdate(release)
+                        }
+                    }
+                }
                 PanelAction(L("메인 창 열기", "Open Main Window", lang: lang)) {
                     NSApp.activate()
                     dismissPopover?()
                     if let open = model.openMainFromMenuBar { open() } else { MainWindow.show(using: openWindow, activateBundle: true) }
                 }
+                let _ = model.captionsShortcut.layoutRevision
                 PanelAction(model.overlayOpen
                             ? L("자막 창 닫기", "Close Caption Window", lang: lang)
-                            : L("자막 창 보기", "Show Caption Window", lang: lang), shortcut: "⇧⌘K") {
+                            : L("자막 창 보기", "Show Caption Window", lang: lang),
+                            shortcut: ShortcutText.captionsShortcutSymbol(model.captionsShortcut)) {
                     dismissPopover?()
                     if let toggle = model.toggleCaptionsWindow {
                         toggle()
@@ -82,6 +102,7 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 360)
+        .onAppear { model.refreshModels() }
     }
 
     private func openSettingsFromMenuBar() {

@@ -82,7 +82,7 @@ struct ShortcutKeyTests {
     func protectsInApp() {
         #expect(ShortcutPolicy.problem(combo(kVK_Return, cmd)) == .majuShortcut("통역 시작/정지 ⌘↩"))
         #expect(ShortcutPolicy.problem(combo(kVK_ANSI_1, cmd)) == .majuShortcut("방향 자동 감지 ⌘1"))
-        #expect(ShortcutPolicy.problem(combo(kVK_ANSI_K, shift | cmd)) == .majuShortcut("자막 창 보기/닫기 ⇧⌘K"))
+        #expect(ShortcutPolicy.problem(combo(kVK_ANSI_K, ctrl | shift)) == nil)
         #expect(ShortcutPolicy.problem(combo(kVK_Delete, shift | cmd)) == .majuShortcut("자막 지우기 ⇧⌘⌫"))
         #expect(ShortcutPolicy.problem(combo(kVK_ANSI_Equal, shift | cmd)) == .majuShortcut("자막 글자 크게 ⌘+"))
         #expect(ShortcutPolicy.problem(combo(kVK_ANSI_Equal, opt | shift | cmd)) == .majuShortcut("자막 창 글자 크게 ⌥⌘+"))
@@ -1039,5 +1039,58 @@ struct ShortcutCaptionsTests {
         await withPreferences(failingStore) {
             #expect(await AppModel(options: failing).session.start() == false)
         }
+    }
+
+    @Test("자막 창 전역 단축키: 기본 ⌃⇧K, 별도 키 저장, 통역 단축키와 교차 충돌 거부")
+    func captionsGlobalShortcutAndCrossConflict() {
+        let store = PreferenceStore.volatile()
+        let toggleReg = FakeRegistrar()
+        let captionsReg = FakeRegistrar()
+        let toggle = GlobalShortcut(registrar: toggleReg, configuration: .app, store: store, systemShortcuts: { [] })
+        let captions = GlobalShortcut(registrar: captionsReg, configuration: .captions, store: store, systemShortcuts: { [] })
+
+        toggle.conflictName = { candidate in
+            captions.enabled && captions.combo == candidate ? "자막 창 보기/닫기 \(candidate.symbols)" : nil
+        }
+        captions.conflictName = { candidate in
+            toggle.enabled && toggle.combo == candidate ? "통역 시작/정지 \(candidate.symbols)" : nil
+        }
+
+        toggle.activate()
+        captions.activate()
+
+        #expect(toggle.status == .registered(.defaultToggle))
+        #expect(captions.status == .registered(.defaultCaptions))
+        #expect(ShortcutText.captionsShortcutSymbol(captions) == HotKeyCombo.defaultCaptions.symbols)
+
+        // 서로 같은 조합으로 바꾸려 하면 거부하고 기존 등록을 유지
+        let rejected = captions.change(to: .defaultToggle)
+        if case .rejected(let c, .majuShortcut, let kept) = rejected {
+            #expect(c == .defaultToggle)
+            #expect(kept == .defaultCaptions)
+        } else {
+            Issue.record("Expected cross-shortcut conflict rejection, got \(rejected)")
+        }
+        #expect(captions.combo == .defaultCaptions)
+
+        // 자막 창 단축키를 ⌃⌥K 로 바꾸면 captionsCombo 키에만 저장되고 toggleShortcut 은 그대로 유지
+        let ctrlOptK = HotKeyCombo(keyCode: UInt32(kVK_ANSI_K), modifiers: HotKeyCombo.control | HotKeyCombo.option)
+        let changed = captions.change(to: ctrlOptK)
+        #expect(changed == .changed(from: .defaultCaptions, to: ctrlOptK))
+        #expect(GlobalShortcut.savedCombo(in: store, configuration: .captions) == ctrlOptK)
+        #expect(GlobalShortcut.savedCombo(in: store, configuration: .app) == .defaultToggle)
+
+        // 자막 창 단축키를 꺼도 통역 단축키는 계속 켜짐
+        captions.setEnabled(false)
+        #expect(captions.status == .off)
+        #expect(ShortcutText.captionsShortcutSymbol(captions) == nil)
+        #expect(toggle.status == .registered(.defaultToggle))
+
+        // 다시 켜고 누르면 onPress 호출
+        captions.setEnabled(true)
+        var toggledCount = 0
+        captions.onPress = { toggledCount += 1 }
+        captionsReg.press(ctrlOptK)
+        #expect(toggledCount == 1)
     }
 }

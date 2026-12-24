@@ -15,7 +15,9 @@ struct ShortcutSettings: View {
 
     var body: some View {
         let shortcut = model.shortcut
+        let captionsShortcut = model.captionsShortcut
         let _ = shortcut.layoutRevision
+        let _ = captionsShortcut.layoutRevision
         let captionsLabel = Self.captionsTitle(lang)
         Form {
             DemoSettingsNote()
@@ -34,7 +36,9 @@ struct ShortcutSettings: View {
                     // 묶인 Form 의 스위치는 이름 없는 AXCheckBox 로 나옴(실측): VoiceOver 이름을 직접 붙입니다.
                     .accessibilityLabel(L("다른 앱에서도 단축키로 시작/정지", "Start/stop from other apps", lang: lang))
                     .disabled(shortcut.status == .notInThisProcess)
-                LabeledContent(L("단축키", "Shortcut", lang: lang)) { ShortcutRecorderField(shortcut: shortcut) }
+                LabeledContent(L("단축키", "Shortcut", lang: lang)) {
+                    ShortcutRecorderField(shortcut: shortcut, otherShortcut: captionsShortcut)
+                }
                 LabeledContent(L("상태", "Status", lang: lang)) {
                     HStack(spacing: 8) {
                         ShortcutStatusLabel(status: shortcut.status)
@@ -56,14 +60,33 @@ struct ShortcutSettings: View {
                     .foregroundStyle(Theme.textSecondary)
             }
             Section {
+                Toggle(L("다른 앱에서도 단축키로 자막 창 열기/닫기", "Show/close caption window from other apps", lang: lang),
+                       isOn: Binding(get: { captionsShortcut.enabled }, set: { captionsShortcut.setEnabled($0) }))
+                    .accessibilityLabel(L("다른 앱에서도 단축키로 자막 창 열기/닫기", "Show/close caption window from other apps", lang: lang))
+                    .disabled(captionsShortcut.status == .notInThisProcess)
+                LabeledContent(L("자막 창 단축키", "Caption Window Shortcut", lang: lang)) {
+                    ShortcutRecorderField(shortcut: captionsShortcut, otherShortcut: shortcut)
+                }
+                LabeledContent(L("상태", "Status", lang: lang)) {
+                    HStack(spacing: 8) {
+                        ShortcutStatusLabel(status: captionsShortcut.status)
+                        if captionsShortcut.canRetry {
+                            Button(L("다시 확인", "Retry", lang: lang)) { captionsShortcut.retry() }
+                                .help(L("다른 앱이 조합을 놓았거나 macOS 단축키를 바꿨다면 같은 조합을 다시 등록합니다",
+                                        "Try registering the same shortcut again after freeing it in macOS or another app",
+                                        lang: lang))
+                        }
+                    }
+                }
+                ShortcutEditMessage(shortcut: captionsShortcut)
                 Toggle(captionsLabel, isOn: Binding(get: { model.showsCaptionsOnShortcutStart },
                                                     set: { model.showsCaptionsOnShortcutStart = $0 }))
                     .accessibilityLabel(captionsLabel)
             } header: {
                 Text(L("자막 창", "Caption Window", lang: lang))
             } footer: {
-                Text(L("위 전역 단축키나 마주 안의 ⌘↩·통역 메뉴로 통역을 시작하면 항상 위 자막 창을 띄웁니다. 마주를 앞으로 가져오지 않고, 이미 떠 있으면 위치·크기를 그대로 둡니다. 정지해도 자막 창과 마지막 자막은 남으며, 직접 닫을 수 있습니다. 시작 버튼을 누를 때는 열지 않습니다.",
-                       "Shows the always-on-top caption window when starting via the global shortcut, ⌘↩, or the Interpret menu without stealing focus. If already visible, its size and position stay unchanged. Clicking the Start button does not open it automatically.",
+                Text(L("노션 등 다른 앱을 쓰는 중에도 \(captionsShortcut.combo.symbols)로 항상 위 자막 창을 바로 열고 닫습니다(포커스를 빼앗지 않음). 또한 전역 단축키나 마주 안의 ⌘↩·통역 메뉴로 통역을 시작할 때 자막 창을 자동으로 띄울지 고를 수 있습니다.",
+                       "Use \(captionsShortcut.combo.symbols) from Notion or any other app to toggle the always-on-top caption window without stealing focus. You can also choose whether starting with a shortcut opens the caption window automatically.",
                        lang: lang))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -98,6 +121,7 @@ struct ShortcutSettings: View {
 /// 지금 조합을 보여 주고, 누르면 새 조합을 기록하는 칸 + 취소 + 기본값.
 private struct ShortcutRecorderField: View {
     let shortcut: GlobalShortcut
+    var otherShortcut: GlobalShortcut? = nil
     @Environment(\.appLanguage) private var lang
     @ViewState private var monitor = RecorderKeyMonitor()
 
@@ -105,7 +129,12 @@ private struct ShortcutRecorderField: View {
         let recording = shortcut.recording
         HStack(spacing: 8) {
             Button {
-                if shortcut.isRecording { shortcut.cancelRecording() } else { shortcut.beginRecording() }
+                if shortcut.isRecording {
+                    shortcut.cancelRecording()
+                } else {
+                    otherShortcut?.cancelRecording()
+                    shortcut.beginRecording()
+                }
             } label: {
                 Text(fieldText(recording))
                     .font(recording == nil ? .body.weight(.semibold) : .body)

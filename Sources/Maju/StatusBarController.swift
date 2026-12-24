@@ -71,6 +71,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func show(from anchor: NSView?) {
         guard let anchor else { return }
+        model.refreshModels()
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         installOutsideMonitor()

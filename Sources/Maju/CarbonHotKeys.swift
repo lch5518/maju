@@ -18,11 +18,22 @@ final class CarbonHotKeyRegistrar: HotKeyRegistrar {
 
     private var handler: EventHandlerRef?
     private var refs: [UInt32: EventHotKeyRef] = [:]
+    private var listeners: [UInt32: (UInt32, HotKeyEvent) -> Void] = [:]
     private var nextID: UInt32 = 0
 
     private init() {}
 
+    /// 여러 `GlobalShortcut`(통역 시작/정지, 자막 창 토글 등)이 `shared` 를 안전하게 공유하는 독립 채널.
+    /// 각 채널은 자신이 등록한 ID 의 이벤트만 전달받습니다.
+    func channel() -> HotKeyRegistrar {
+        Channel(parent: self)
+    }
+
     func register(_ combo: HotKeyCombo) -> HotKeyRegistration {
+        register(combo, listener: nil)
+    }
+
+    fileprivate func register(_ combo: HotKeyCombo, listener: ((UInt32, HotKeyEvent) -> Void)?) -> HotKeyRegistration {
         if handler == nil {
             var types = [
                 EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
@@ -42,6 +53,7 @@ final class CarbonHotKeyRegistrar: HotKeyRegistrar {
         case noErr:
             guard let ref else { return .failed(status) }
             refs[nextID] = ref
+            if let listener { listeners[nextID] = listener }
             return .registered(nextID)
         case OSStatus(eventHotKeyExistsErr):
             return .occupied
@@ -51,6 +63,7 @@ final class CarbonHotKeyRegistrar: HotKeyRegistrar {
     }
 
     func unregister(_ id: UInt32) {
+        listeners.removeValue(forKey: id)
         guard let ref = refs.removeValue(forKey: id) else { return }
         UnregisterEventHotKey(ref)
     }
@@ -58,6 +71,7 @@ final class CarbonHotKeyRegistrar: HotKeyRegistrar {
     /// 앱 종료 때: 모든 조합과 이벤트 처리기를 풉니다.
     func removeAll() {
         for id in Array(refs.keys) { unregister(id) }
+        listeners.removeAll()
         if let handler { RemoveEventHandler(handler) }
         handler = nil
     }
@@ -65,10 +79,36 @@ final class CarbonHotKeyRegistrar: HotKeyRegistrar {
     fileprivate func deliver(id: UInt32, kind: UInt32) {
         // 지금 등록되어 있는 번호의 이벤트만 (이미 푼 조합의 늦은 이벤트는 무시).
         guard refs[id] != nil else { return }
+        let event: HotKeyEvent
         switch kind {
-        case UInt32(kEventHotKeyPressed): onEvent?(id, .pressed)
-        case UInt32(kEventHotKeyReleased): onEvent?(id, .released)
-        default: break
+        case UInt32(kEventHotKeyPressed): event = .pressed
+        case UInt32(kEventHotKeyReleased): event = .released
+        default: return
+        }
+        if let listener = listeners[id] {
+            listener(id, event)
+        } else {
+            onEvent?(id, event)
+        }
+    }
+
+    @MainActor
+    private final class Channel: HotKeyRegistrar {
+        private let parent: CarbonHotKeyRegistrar
+        var onEvent: ((UInt32, HotKeyEvent) -> Void)?
+
+        init(parent: CarbonHotKeyRegistrar) {
+            self.parent = parent
+        }
+
+        func register(_ combo: HotKeyCombo) -> HotKeyRegistration {
+            parent.register(combo) { [weak self] id, event in
+                self?.onEvent?(id, event)
+            }
+        }
+
+        func unregister(_ id: UInt32) {
+            parent.unregister(id)
         }
     }
 }

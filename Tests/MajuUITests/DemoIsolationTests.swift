@@ -79,7 +79,8 @@ struct DemoIsolationTests {
     @Test("메모리 저장소는 UserDefaults.standard 를 읽거나 쓰지 않음")
     func volatileStore() {
         let keys = ["mode", "decision", "direction", "overlayScale", "overlayTransparency", "captionScale", "dictionary",
-                    "deviceUID", "localModel", "overlayFrame", "appLanguage", "languageFirst", "languageSecond"]
+                    "deviceUID", "localModel", "overlayFrame", "appLanguage", "languageFirst", "languageSecond",
+                    "autoCheckUpdatesOff", "lastUpdateCheck", "dismissedUpdateVersion"]
         let before = keys.map { UserDefaults.standard.object(forKey: $0).map { "\($0)" } }
         withVolatilePreferences([:]) {
             #expect(Preferences.store.isVolatile)
@@ -94,6 +95,12 @@ struct DemoIsolationTests {
             Preferences.overlayFrame = CGRect(x: 10, y: 20, width: 700, height: 300)
             Preferences.appLanguage = .en
             Preferences.languagePair = LanguagePair(first: "ja", second: "ko")
+            Preferences.autoCheckUpdates = false
+            Preferences.lastUpdateCheck = Date(timeIntervalSince1970: 1_800_000_000)
+            Preferences.dismissedUpdateVersion = "0.2.0"
+            #expect(!Preferences.autoCheckUpdates)
+            #expect(Preferences.lastUpdateCheck == Date(timeIntervalSince1970: 1_800_000_000))
+            #expect(Preferences.dismissedUpdateVersion == "0.2.0")
             #expect(Preferences.appLanguage == .en)
             #expect(Preferences.languagePair == LanguagePair(first: "ja", second: "ko"))
             #expect(Preferences.overlayFrame == CGRect(x: 10, y: 20, width: 700, height: 300))
@@ -270,5 +277,21 @@ struct DemoIsolationTests {
         #expect(corrected.translation == DemoScript.corrected.translation)
         #expect(corrected.corrections.first?.original == "쿠버네티스")
         #expect(session.store.captions.allSatisfy { $0.sourceLanguage == "ko" })
+    }
+
+    @Test("데모 업데이터: --demo-update 는 네트워크 없이 배너·닫기·자동확인 격리")
+    func demoUpdaterIsolation() {
+        let options = LaunchOptions.parse(["Maju", "--ui-demo", "--demo-update=9.9.9"])
+        withVolatilePreferences(Preferences.seed(for: options.demo!)) {
+            let model = AppModel(options: options)
+            #expect(model.updater.isDemo)
+            #expect(model.updater.showsBanner)
+            #expect(model.updater.availableRelease?.version == SemanticVersion("9.9.9"))
+            model.updater.dismissBanner()
+            #expect(!model.updater.showsBanner)
+            #expect(model.updater.availableRelease?.version == SemanticVersion("9.9.9"))
+            model.updater.checkAutomaticallyIfNeeded()
+            #expect(!model.updater.state.isBusy)
+        }
     }
 }

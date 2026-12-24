@@ -148,14 +148,171 @@ private struct GeneralSettings: View {
             } header: {
                 Text(L("자막 글자 크기", "Caption Text Size", lang: lang))
             } footer: {
-                Text(L("메인 창 자막은 창 너비에 맞춰 커지고 여기서 정한 배율을 곱합니다. 자막 창은 늘 다른 창 위에 뜹니다 (⇧⌘K).",
-                       "Main window captions scale with window width multiplied by this factor. The caption window always floats above other windows (⇧⌘K).",
+                let captionsKey = ShortcutText.captionsShortcutSymbol(model.captionsShortcut) ?? HotKeyCombo.defaultCaptions.symbols
+                Text(L("메인 창 자막은 창 너비에 맞춰 커지고 여기서 정한 배율을 곱합니다. 자막 창은 늘 다른 창 위에 뜹니다 (\(captionsKey)).",
+                       "Main window captions scale with window width multiplied by this factor. The caption window always floats above other windows (\(captionsKey)).",
                        lang: lang))
                     .foregroundStyle(Theme.textSecondary)
             }
             OverlayTransparencySection()
+            UpdateSettingsSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// 소프트웨어 업데이트 설정: 현재 버전, 원클릭 업데이트, 자동 확인 토글.
+private struct UpdateSettingsSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
+
+    var body: some View {
+        let updater = model.updater
+        Section {
+            LabeledContent(L("현재 버전", "Current Version", lang: lang)) {
+                Text("\(updater.currentVersion.displayTag) (\(updater.currentBuild))")
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            LabeledContent(L("상태", "Status", lang: lang)) {
+                statusView(updater)
+            }
+            Toggle(L("자동으로 업데이트 확인", "Automatically check for updates", lang: lang),
+                   isOn: Binding(
+                    get: { updater.automaticallyChecksForUpdates },
+                    set: { updater.automaticallyChecksForUpdates = $0 }
+                   ))
+        } header: {
+            Text(L("소프트웨어 업데이트", "Software Update", lang: lang))
+        } footer: {
+            Text(footerText(for: updater.capability))
+                .foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private func statusView(_ updater: AppUpdater) -> some View {
+        switch updater.state {
+        case .idle:
+            Button(L("업데이트 확인", "Check for Updates", lang: lang)) {
+                updater.checkForUpdates(userInitiated: true)
+            }
+            .disabled(model.isDemo)
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(L("확인 중…", "Checking…", lang: lang))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        case .upToDate:
+            HStack(spacing: 8) {
+                Label(L("최신 버전입니다", "Up to date", lang: lang), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.success)
+                Button(L("다시 확인", "Check Again", lang: lang)) {
+                    updater.checkForUpdates(userInitiated: true)
+                }
+                .disabled(model.isDemo)
+            }
+        case .available(let release):
+            HStack(spacing: 6) {
+                Text(L("\(release.version.displayTag) 사용 가능", "\(release.version.displayTag) available", lang: lang))
+                    .foregroundStyle(Theme.accentText)
+                Button(installButtonTitle(for: updater.capability)) {
+                    updater.installUpdate(release)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isDemo)
+                Button(L("노트", "Notes", lang: lang)) {
+                    updater.openReleasePage(release)
+                }
+                .disabled(model.isDemo)
+            }
+        case .downloading(_, let progress):
+            HStack(spacing: 8) {
+                if let fraction = progress.fraction {
+                    ProgressView(value: fraction).frame(width: 90)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+                if let percent = progress.percent {
+                    Text("\(percent)%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Button(L("취소", "Cancel", lang: lang)) { updater.cancel() }
+            }
+        case .verifying:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(L("서명 확인 중…", "Verifying signature…", lang: lang))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        case .installing:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(L("설치 및 재시작 중…", "Installing & relaunching…", lang: lang))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        case .openedVerifiedDMG(let release):
+            HStack(spacing: 8) {
+                Label(L("\(release.version.displayTag) DMG 열림", "Opened \(release.version.displayTag) DMG", lang: lang),
+                      systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.success)
+                Button(L("다시 확인", "Check Again", lang: lang)) {
+                    updater.checkForUpdates(userInitiated: true)
+                }
+                .disabled(model.isDemo)
+            }
+        case .failed(let message, let release):
+            HStack(spacing: 6) {
+                Text(message)
+                    .foregroundStyle(Theme.danger)
+                    .lineLimit(1)
+                    .help(message)
+                Button(L("다시 시도", "Retry", lang: lang)) {
+                    if let release {
+                        updater.installUpdate(release)
+                    } else {
+                        updater.checkForUpdates(userInitiated: true)
+                    }
+                }
+                .disabled(model.isDemo)
+            }
+        }
+    }
+
+    private func installButtonTitle(for capability: AppUpdater.InstallCapability) -> String {
+        switch capability {
+        case .automatic:
+            L("업데이트 후 재시작", "Update & Relaunch", lang: lang)
+        case .openVerifiedDMG:
+            L("내려받고 열기", "Download & Open", lang: lang)
+        case .manualOnly:
+            L("GitHub에서 받기", "Download", lang: lang)
+        }
+    }
+
+    private func footerText(for capability: AppUpdater.InstallCapability) -> String {
+        let base = L("GitHub Releases(api.github.com)에서 하루 한 번 새 버전만 확인합니다. 음성·자막·개인정보는 전송하지 않으며, 설치 전 SHA-256과 Apple Developer ID 서명을 검증합니다.",
+                     "Checks GitHub Releases (api.github.com) at most once a day for new versions only. No audio, captions, or personal data is sent; downloads are verified with SHA-256 and Apple Developer ID signature before installing.",
+                     lang: lang)
+        switch capability {
+        case .automatic:
+            return base
+        case .openVerifiedDMG(_, let reason):
+            let extra = switch reason {
+            case .mountedVolume, .appTranslocation:
+                L(" Maju.app을 응용 프로그램 폴더로 옮겨 실행하면 클릭 한 번으로 자동 교체·재시작됩니다.",
+                  " Move Maju.app to Applications to enable one-click automatic replacement and relaunch.", lang: lang)
+            case .notWritable:
+                L(" 현재 앱 위치에 쓰기 권한이 없어 검증된 DMG를 열어 설치하도록 안내합니다.",
+                  " The current app location is read-only, so Maju opens the verified DMG for installation.", lang: lang)
+            }
+            return base + extra
+        case .manualOnly:
+            return base + L(" 개발용(미서명) 빌드에서는 GitHub 릴리스 페이지로 안내합니다.",
+                            " Development (non-Developer ID) builds open the GitHub Releases page.", lang: lang)
+        }
     }
 }
 
@@ -535,6 +692,12 @@ private struct PrivacySettings: View {
                 Label(L("음성 인식 모델 파일(Whisper·Cohere) — ~/Library/Application Support/Maju/Models",
                         "Speech recognition models (Whisper & Cohere) — ~/Library/Application Support/Maju/Models", lang: lang),
                       systemImage: "cpu")
+            }
+            Section(L("소프트웨어 업데이트", "Software Updates", lang: lang)) {
+                Label(L("자동 업데이트 확인이 켜져 있으면 GitHub Releases(api.github.com)에서 최신 버전 번호만 하루 한 번 조회합니다. 일반 탭에서 끌 수 있습니다.",
+                        "When automatic update checks are enabled, Maju queries GitHub Releases (api.github.com) once a day for the latest version only. You can turn this off in General.",
+                        lang: lang),
+                      systemImage: "arrow.down.circle")
             }
         }
         .formStyle(.grouped)

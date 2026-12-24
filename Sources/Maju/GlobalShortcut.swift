@@ -58,8 +58,13 @@ final class GlobalShortcut {
         var defaultCombo: HotKeyCombo
         /// 등록할 수 있는 키 (nil: 모두). 검사용 데모는 검사 전용 키만.
         var allowedKeys: Set<UInt32>?
+        var comboKey: String = Keys.combo
+        var offKey: String = Keys.off
 
-        static let app = Configuration(defaultCombo: .defaultToggle, allowedKeys: nil)
+        static let app = Configuration(defaultCombo: .defaultToggle, allowedKeys: nil,
+                                       comboKey: Keys.combo, offKey: Keys.off)
+        static let captions = Configuration(defaultCombo: .defaultCaptions, allowedKeys: nil,
+                                            comboKey: Keys.captionsCombo, offKey: Keys.captionsOff)
         /// 검사 전용 키 F16–F19. 실제 기본 조합(⌃⇧↩)이나 사용자가 고를 만한 조합과 겹치지 않습니다.
         static let testKeys: Set<UInt32> = [UInt32(kVK_F16), UInt32(kVK_F17), UInt32(kVK_F18), UInt32(kVK_F19)]
         /// `--demo-hotkey-test`: 기본 ⌃⇧F18, 검사 전용 키만 등록.
@@ -133,6 +138,8 @@ final class GlobalShortcut {
     enum Keys {
         static let combo = "toggleShortcut"
         static let off = "toggleShortcutOff"
+        static let captionsCombo = "captionsShortcut"
+        static let captionsOff = "captionsShortcutOff"
         static let legacy = ["globalShortcutOff", "globalShortcutChoice"]
     }
 
@@ -151,6 +158,8 @@ final class GlobalShortcut {
 
     /// 새로 누를 때마다 한 번 불립니다.
     @ObservationIgnored var onPress: (() -> Void)?
+    /// 같은 앱의 다른 전역 단축키와 겹치는지 확인하는 훅 (겹치면 해당 단축키 이름 반환).
+    @ObservationIgnored var conflictName: ((HotKeyCombo) -> String?)?
     /// 검사용 기록 (격리 데모 `--demo-hotkey-test`).
     @ObservationIgnored var log: ((String) -> Void)?
 
@@ -176,7 +185,7 @@ final class GlobalShortcut {
         self.store = store
         self.systemShortcuts = systemShortcuts
         self.clock = clock
-        enabled = !store.bool(forKey: Keys.off)
+        enabled = !store.bool(forKey: configuration.offKey)
         combo = Self.savedCombo(in: store, configuration: configuration)
         status = registrar == nil ? .notInThisProcess : .pending
         registrar?.onEvent = { [weak self] id, event in self?.handle(event, id: id) }
@@ -184,7 +193,7 @@ final class GlobalShortcut {
 
     /// 저장된 조합. 없거나 읽을 수 없거나 지금 규칙에 맞지 않으면 기본 조합.
     static func savedCombo(in store: PreferenceStore, configuration: Configuration) -> HotKeyCombo {
-        guard let data = store.data(forKey: Keys.combo),
+        guard let data = store.data(forKey: configuration.comboKey),
               let saved = try? JSONDecoder().decode(HotKeyCombo.self, from: data),
               ShortcutPolicy.problem(saved) == nil,
               configuration.allowedKeys?.contains(saved.keyCode) ?? true else { return configuration.defaultCombo }
@@ -228,7 +237,7 @@ final class GlobalShortcut {
         guard on != enabled else { return }
         if recording != nil { cancelRecording() }
         enabled = on
-        store.set(on ? nil : true, forKey: Keys.off)
+        store.set(on ? nil : true, forKey: configuration.offKey)
         lastEdit = nil
         apply()
     }
@@ -265,6 +274,11 @@ final class GlobalShortcut {
             log?("바꾸지 않음: \(new.symbols) \(ShortcutText.problem(problem))")
             return .rejected(new, problem, kept: kept)
         }
+        if let name = conflictName?(new) {
+            let problem = ShortcutProblem.majuShortcut(name)
+            log?("바꾸지 않음: \(new.symbols) \(ShortcutText.problem(problem))")
+            return .rejected(new, problem, kept: kept)
+        }
         if new == combo, kept == new {
             log?("그대로: \(new.symbols)")
             return .unchanged(new)
@@ -281,7 +295,7 @@ final class GlobalShortcut {
             edge.released()
             let previous = combo
             combo = new
-            store.set(new == configuration.defaultCombo ? nil : try? JSONEncoder().encode(new), forKey: Keys.combo)
+            store.set(new == configuration.defaultCombo ? nil : try? JSONEncoder().encode(new), forKey: configuration.comboKey)
             status = .registered(new)
             log?("바꿈: \(previous.symbols) → \(new.symbols)" + (old != nil ? " (새 조합 등록 뒤 이전 조합 해제)" : ""))
             return .changed(from: old?.combo, to: new)
@@ -411,6 +425,7 @@ final class GlobalShortcut {
     /// macOS 단축키와 겹치면 시도하지 않고, 검사용 데모는 검사 전용 키만, 그다음 독점 등록.
     private func register(_ combo: HotKeyCombo, with registrar: HotKeyRegistrar) -> Attempt {
         if SystemShortcuts.conflicts(combo, in: systemShortcuts()) { return .failure(.macOSShortcut) }
+        if let name = conflictName?(combo) { return .failure(.majuShortcut(name)) }
         if let allowed = configuration.allowedKeys, !allowed.contains(combo.keyCode) { return .failure(.testKeysOnly) }
         switch registrar.register(combo) {
         case .registered(let id): return .success(id)
@@ -509,6 +524,15 @@ enum ShortcutText {
         case .off: lang.t("전역 단축키: 꺼짐", "Global Shortcut: Off")
         case .notInThisProcess: lang.t("전역 단축키: 격리 데모라 없음", "Global Shortcut: Disabled in Demo")
         case .pending: lang.t("전역 단축키: 확인 중…", "Global Shortcut: Checking…")
+        }
+    }
+
+    /// 자막 창 단축키 표기 (예: "⌃⇧K"). 꺼져 있으면 nil.
+    static func captionsShortcutSymbol(_ shortcut: GlobalShortcut) -> String? {
+        switch shortcut.status {
+        case .registered(let combo): combo.symbols
+        case .notInThisProcess, .pending: shortcut.enabled ? shortcut.combo.symbols : nil
+        case .off, .unavailable: nil
         }
     }
 

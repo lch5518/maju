@@ -349,6 +349,36 @@ struct EnginePicker: View {
     }
 }
 
+enum LocalModelChoice {
+    static func menuLabel(_ m: LocalModel, installed: Bool, lang: AppLanguage = AppLanguage.active) -> String {
+        let base = LocalModelInfo(m).shortTitle
+        return installed ? base : "\(base) (\(lang.t("미설치", "Not installed")))"
+    }
+
+    static func help(lang: AppLanguage = AppLanguage.active) -> String {
+        lang.t("이 Mac에서 실행할 로컬 음성 인식 모델. 통역 중 바꾸면 새 모델로 자동 전환됩니다.",
+               "On-device speech recognition model. Switching while interpreting automatically reloads the new model.")
+    }
+}
+
+/// 로컬 모델 팝업 (메뉴 막대 팝업·툴바 옵션 메뉴 공용).
+struct LocalModelPicker: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
+
+    var body: some View {
+        Picker(L("로컬 모델", "Local Model", lang: lang),
+               selection: Binding(get: { model.localModel }, set: { model.localModel = $0 })) {
+            ForEach(LocalModel.allCases, id: \.self) { m in
+                Text(LocalModelChoice.menuLabel(m, installed: model.modelStates[m] == .installed, lang: lang))
+                    .tag(m)
+            }
+        }
+        .pickerStyle(.menu)
+        .help(LocalModelChoice.help(lang: lang))
+    }
+}
+
 /// Gemini 교정 스위치. 처리 엔진과 독립이고, 키가 저장되어 있어야 켤 수 있습니다.
 struct CorrectionToggle: View {
     @Environment(AppModel.self) private var model
@@ -426,6 +456,18 @@ struct InterpreterOptionsMenu: View {
                 }
             }
             .pickerStyle(.inline)
+            if model.session.mode == .local {
+                Section {
+                    Picker(L("로컬 모델", "Local Model", lang: lang),
+                           selection: Binding(get: { model.localModel }, set: { model.localModel = $0 })) {
+                        ForEach(LocalModel.allCases, id: \.self) { m in
+                            Text(LocalModelChoice.menuLabel(m, installed: model.modelStates[m] == .installed, lang: lang))
+                                .tag(m)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
             Section {
                 Toggle(L("Gemini 교정", "Gemini Correction", lang: lang),
                        isOn: Binding(get: { model.session.decisionEnabled }, set: { model.setDecision($0) }))
@@ -579,6 +621,8 @@ struct OverlayToggle: View {
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
+        let _ = model.captionsShortcut.layoutRevision
+        let keySuffix = ShortcutText.captionsShortcutSymbol(model.captionsShortcut).map { " (\($0))" } ?? ""
         Toggle(isOn: Binding(get: { model.overlayOpen }, set: { on in
             if on { openWindow(id: WindowID.captions) } else { dismissWindow(id: WindowID.captions) }
         })) {
@@ -586,8 +630,8 @@ struct OverlayToggle: View {
         }
         .toggleStyle(.button)
         .help(model.overlayOpen
-              ? L("항상 위 자막 창 닫기 (⇧⌘K)", "Close always-on-top caption window (⇧⌘K)", lang: lang)
-              : L("항상 위 자막 창 열기 (⇧⌘K)", "Open always-on-top caption window (⇧⌘K)", lang: lang))
+              ? L("항상 위 자막 창 닫기\(keySuffix)", "Close always-on-top caption window\(keySuffix)", lang: lang)
+              : L("항상 위 자막 창 열기\(keySuffix)", "Open always-on-top caption window\(keySuffix)", lang: lang))
         .accessibilityLabel(L("항상 위 자막 창", "Always-on-top caption window", lang: lang))
     }
 }

@@ -147,6 +147,26 @@ enum Preferences {
         get { let v = d.double(forKey: "captionScale"); return v == 0 ? 1 : v }
         set { d.set(newValue, forKey: "captionScale") }
     }
+    /// 시작 시 자동으로 GitHub Releases 새 버전을 확인할지 (기본 켬).
+    static var autoCheckUpdates: Bool {
+        get { !d.bool(forKey: "autoCheckUpdatesOff") }
+        set { d.set(newValue ? nil : true, forKey: "autoCheckUpdatesOff") }
+    }
+    /// 마지막으로 업데이트를 확인한 시각.
+    static var lastUpdateCheck: Date? {
+        get {
+            let t = d.double(forKey: "lastUpdateCheck")
+            return t > 0 ? Date(timeIntervalSince1970: t) : nil
+        }
+        set {
+            d.set(newValue?.timeIntervalSince1970, forKey: "lastUpdateCheck")
+        }
+    }
+    /// 사용자가 메인 창 배너에서 '나중에'로 닫은 버전.
+    static var dismissedUpdateVersion: String? {
+        get { d.string(forKey: "dismissedUpdateVersion") }
+        set { d.set(newValue, forKey: "dismissedUpdateVersion") }
+    }
 }
 
 enum ModelState: Equatable {
@@ -196,6 +216,10 @@ final class AppModel {
     let session: InterpreterSession
     /// 다른 앱을 쓰는 중에도 시작/정지하는 전역 단축키(기본 ⌃⇧↩). 등록은 AppDelegate 가 앱 시작 때 한 번 합니다.
     let shortcut: GlobalShortcut
+    /// 다른 앱을 쓰는 중에도 항상 위 자막 창을 열고 닫는 전역 단축키(기본 ⌃⇧K). 등록은 AppDelegate 가 앱 시작 때 한 번 합니다.
+    let captionsShortcut: GlobalShortcut
+    /// GitHub Releases 원클릭 앱 자동 업데이터. 자동 확인은 AppDelegate 시작 시 한 번만 트리거합니다.
+    let updater: AppUpdater
 
     var devices: [AudioInputDevice] = []
     var defaultDevice: AudioInputDevice?
@@ -328,13 +352,18 @@ final class AppModel {
         shortcutStore = options.demo?.hotKeyTest == true ? .suite(GlobalShortcut.testStoreName) : Preferences.store
         if let demo = options.demo {
             shortcut = demo.hotKeyTest
-                ? GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared,
+                ? GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared.channel(),
                                  configuration: demo.hotKeyRealDefault ? .hotKeyTestRealDefault : .hotKeyTest,
                                  store: shortcutStore)
                 : GlobalShortcut(registrar: nil)
+            captionsShortcut = GlobalShortcut(registrar: nil, configuration: .captions, store: shortcutStore)
         } else {
-            shortcut = GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared, store: shortcutStore)
+            shortcut = GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared.channel(), store: shortcutStore)
+            captionsShortcut = GlobalShortcut(registrar: CarbonHotKeyRegistrar.shared.channel(),
+                                              configuration: .captions,
+                                              store: shortcutStore)
         }
+        updater = AppUpdater(options: options)
         showsCaptionsOnShortcutStart = !shortcutStore.bool(forKey: Self.captionsOffKey)
         session.setDictionary(dictionary)
         if Preferences.decision && hasKey { session.setDecisionEnabled(true) }
@@ -360,7 +389,23 @@ final class AppModel {
             }
         }
         demoError = options.demo?.error
-        shortcut.onPress = { [weak self] in self?.toggleFromShortcut() }
+        shortcut.onPress = { [weak self] in
+            guard let self, !self.captionsShortcut.isRecording else { return }
+            self.toggleFromShortcut()
+        }
+        captionsShortcut.onPress = { [weak self] in
+            guard let self, !self.shortcut.isRecording else { return }
+            self.toggleCaptionsFromShortcut()
+        }
+        shortcut.conflictName = { [weak self] candidate in
+            guard let self, self.captionsShortcut.enabled, self.captionsShortcut.combo == candidate else { return nil }
+            return L("자막 창 보기/닫기 \(candidate.symbols)", "Show/Close Caption Window \(candidate.symbols)", lang: self.language)
+        }
+        captionsShortcut.conflictName = { [weak self] candidate in
+            guard let self, self.shortcut.enabled, self.shortcut.combo == candidate else { return nil }
+            return L("통역 시작/정지 \(candidate.symbols)", "Start/Stop Interpreting \(candidate.symbols)", lang: self.language)
+        }
+        updater.onBeforeRelaunch = { [weak self] in await self?.session.stop() }
         if options.demo?.hotKeyTest == true { startHotKeyTestLog() }
         prewarmIfLocal()
     }
@@ -439,6 +484,11 @@ final class AppModel {
             shortcutTask = nil
         }
         return action
+    }
+
+    /// 전역 단축키로 자막 창을 열거나 닫습니다. 다른 앱(노션 등)이 앞이어도 포커스를 빼앗지 않습니다.
+    func toggleCaptionsFromShortcut() {
+        toggleCaptionsWindow?()
     }
 
     /// ⌘↩ · "통역" 메뉴의 통역 시작/정지 (통역 중·시작 중이면 정지, 대기이면 시작: 이전 ⌘↩ 그대로).

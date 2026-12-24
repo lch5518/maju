@@ -77,6 +77,7 @@ struct LaunchOptions: Equatable, Sendable {
         demo.startScrolledUp = args.contains("--demo-scrolled-up")
         demo.rememberFrame = args.contains("--demo-remember-frame")
         demo.error = value("--demo-error")
+        demo.updateVersion = value("--demo-update")
         demo.reduceTransparency = args.contains("--demo-reduce-transparency")
         demo.increaseContrast = args.contains("--demo-increase-contrast")
         demo.activate = args.contains("--demo-activate")
@@ -140,6 +141,8 @@ struct DemoOptions: Equatable, Sendable {
     var rememberFrame = false
     /// 오류 배너 표시 검수용 문구.
     var error: String?
+    /// 업데이트 배너·설정 표시 검수용 새 버전 (예: `--demo-update=0.2.0`, 네트워크 없음).
+    var updateVersion: String?
     /// 이 데모 프로세스의 SwiftUI 환경에서만 "투명도 줄이기"를 켠 것처럼 그립니다 (시스템 설정은 바꾸지 않음).
     var reduceTransparency = false
     /// 이 데모 프로세스의 SwiftUI 환경에서만 "대비 높이기"를 켠 것처럼 그립니다 (시스템 설정은 바꾸지 않음).

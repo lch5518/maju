@@ -1,4 +1,5 @@
 import AppKit
+import LocalKit
 import MajuCore
 import SwiftUI
 
@@ -192,6 +193,16 @@ enum CaptionWindow {
         if let key { DispatchQueue.main.async { key.makeKey() } }
         return hidden ? .openedFromHidden : .opened
     }
+
+    /// 항상 위 자막 창을 열거나 닫습니다 (전역 단축키 ⌃⇧K · 메뉴 막대 팝업 · 통역 메뉴).
+    /// 다른 앱(노션 등)이 앞이어도 마주를 활성화하거나 키 포커스를 빼앗지 않습니다.
+    static func toggle(using openWindow: OpenWindowAction, dismissWindow: DismissWindowAction, isOpen: Bool) {
+        if isOpen || window?.isVisible == true {
+            dismissWindow(id: WindowID.captions)
+        } else {
+            _ = reveal(using: openWindow)
+        }
+    }
 }
 
 /// 메뉴 명령: 모든 주요 선택을 키보드로 바꿀 수 있습니다.
@@ -207,10 +218,18 @@ struct MajuCommands: Commands {
         let _ = model.revealMain = { [openWindow] in MainWindow.show(using: openWindow) }
         let _ = model.openMainFromMenuBar = { [openWindow] in MainWindow.show(using: openWindow, activateBundle: true) }
         let _ = model.toggleCaptionsWindow = { [openWindow, dismissWindow, model] in
-            if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
+            CaptionWindow.toggle(using: openWindow, dismissWindow: dismissWindow, isOpen: model.overlayOpen)
         }
         let _ = model.openSettingsWindow = { [openSettings] in SettingsWindow.show(using: openSettings) }
         let lang = model.language
+        CommandGroup(after: .appInfo) {
+            Button(L("업데이트 확인…", "Check for Updates…", lang: lang)) {
+                model.settingsTab = .general
+                SettingsWindow.show(using: openSettings)
+                model.updater.checkForUpdates(userInitiated: true)
+            }
+            .disabled(model.updater.state.isBusy)
+        }
         CommandMenu(L("통역", "Interpret", lang: lang)) {
             Button(model.isRunning
                    ? L("통역 정지", "Stop Interpreting", lang: lang)
@@ -238,17 +257,27 @@ struct MajuCommands: Commands {
                                                                             set: { if $0 { model.setMode(m) } }))
                 }
             }
+            if model.session.mode == .local {
+                Section(L("로컬 모델", "Local Model", lang: lang)) {
+                    ForEach(LocalModel.allCases, id: \.self) { m in
+                        Toggle(LocalModelChoice.menuLabel(m, installed: model.modelStates[m] == .installed, lang: lang),
+                               isOn: Binding(get: { model.localModel == m },
+                                             set: { if $0 { model.localModel = m } }))
+                    }
+                }
+            }
             Toggle(L("Gemini 교정", "Gemini Correction", lang: lang),
                    isOn: Binding(get: { model.session.decisionEnabled },
                                  set: { model.setDecision($0) }))
                 .disabled(!model.hasKey)
             Divider()
-            Button(model.overlayOpen
-                   ? L("자막 창 닫기", "Close Caption Window", lang: lang)
-                   : L("자막 창 보기", "Show Caption Window", lang: lang)) {
-                if model.overlayOpen { dismissWindow(id: WindowID.captions) } else { openWindow(id: WindowID.captions) }
+            let _ = model.captionsShortcut.layoutRevision
+            let captionsTitle = model.overlayOpen
+                ? L("자막 창 닫기", "Close Caption Window", lang: lang)
+                : L("자막 창 보기", "Show Caption Window", lang: lang)
+            Button(ShortcutText.captionsShortcutSymbol(model.captionsShortcut).map { "\(captionsTitle) (\($0))" } ?? captionsTitle) {
+                CaptionWindow.toggle(using: openWindow, dismissWindow: dismissWindow, isOpen: model.overlayOpen)
             }
-            .keyboardShortcut("k", modifiers: [.command, .shift])
             Button(L("자막 지우기", "Clear Captions", lang: lang)) { model.clearCaptions() }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
                 .disabled(model.session.store.captions.isEmpty)
@@ -302,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // 전역 단축키: 창이 모두 닫혀도 앱이 실행 중인 동안 등록해 둡니다 (격리 데모는 등록하지 않음).
         model.shortcut.activate()
+        model.captionsShortcut.activate()
         if let demo = LaunchOptions.current.demo {
             // 데모는 다른 앱의 포커스를 빼앗지 않고, 요청한 모양만 이 프로세스에 적용합니다.
             switch demo.appearance {
@@ -313,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         statusBar = StatusBarController(model: model)
+        model.updater.checkAutomaticallyIfNeeded()
         NSApp.activate()
         // 이전 종료 때 메인 창을 닫아 두어 macOS 상태 복원이 빈 상태로 띄운 경우에도 메인 창을 엽니다.
         DispatchQueue.main.async { [weak self] in
@@ -373,6 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         statusBar?.shutdown()
         model.shortcut.shutdown()
+        model.captionsShortcut.shutdown()
         CarbonHotKeyRegistrar.shared.removeAll()
     }
 }

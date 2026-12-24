@@ -172,9 +172,13 @@ private struct NoticeStack: View {
         let blockers = model.blockers
         let error = model.errorMessage
         let sample = model.isDemo || model.showsSampleNotice
-        if !blockers.isEmpty || error != nil || sample {
+        let update = model.updater.showsBanner
+        if !blockers.isEmpty || error != nil || sample || update {
             GlassEffectContainer(spacing: 6) {
                 VStack(spacing: 6) {
+                    if update {
+                        UpdateNoticeRow()
+                    }
                     if let error {
                         NoticeRow(symbol: "exclamationmark.triangle.fill", tint: Theme.danger, text: error,
                                   accessibilityPrefix: L("오류", "Error", lang: lang)) {
@@ -203,6 +207,126 @@ private struct NoticeStack: View {
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// 새 버전 업데이트 안내 배너: 원클릭 업데이트 · 진행률 · 검증 · 재시작.
+struct UpdateNoticeRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.appLanguage) private var lang
+
+    var body: some View {
+        let updater = model.updater
+        switch updater.state {
+        case .available(let release):
+            NoticeRow(
+                symbol: "arrow.down.circle.fill",
+                tint: Theme.accent,
+                text: L("Maju \(release.version.displayTag) 업데이트가 있습니다.",
+                        "Maju \(release.version.displayTag) is available.", lang: lang)
+            ) {
+                HStack(spacing: 6) {
+                    Button(primaryActionTitle(for: updater.capability)) {
+                        updater.installUpdate(release)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isDemo)
+                    Button(L("릴리스 노트", "Release Notes", lang: lang)) {
+                        updater.openReleasePage(release)
+                    }
+                    .disabled(model.isDemo)
+                    Button(L("나중에", "Later", lang: lang)) {
+                        updater.dismissBanner()
+                    }
+                }
+            }
+        case .downloading(let release, let progress):
+            NoticeRow(
+                symbol: "arrow.down.circle",
+                tint: Theme.accent,
+                text: downloadText(release: release, progress: progress)
+            ) {
+                HStack(spacing: 8) {
+                    if let fraction = progress.fraction {
+                        ProgressView(value: fraction)
+                            .frame(width: 96)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button(L("취소", "Cancel", lang: lang)) { updater.cancel() }
+                }
+            }
+        case .verifying(let release):
+            NoticeRow(
+                symbol: "checkmark.shield",
+                tint: Theme.accent,
+                text: L("Maju \(release.version.displayTag) 서명과 무결성 확인 중…",
+                        "Verifying Maju \(release.version.displayTag) signature and integrity…", lang: lang)
+            ) {
+                ProgressView().controlSize(.small)
+            }
+        case .installing(let release):
+            NoticeRow(
+                symbol: "arrow.trianglehead.2.clockwise",
+                tint: Theme.accent,
+                text: L("Maju \(release.version.displayTag) 설치하고 다시 시작하는 중…",
+                        "Installing Maju \(release.version.displayTag) and relaunching…", lang: lang)
+            ) {
+                ProgressView().controlSize(.small)
+            }
+        case .openedVerifiedDMG(let release):
+            NoticeRow(
+                symbol: "externaldrive.badge.checkmark",
+                tint: Theme.success,
+                text: L("검증된 Maju \(release.version.displayTag) 디스크 이미지를 열었습니다. Maju.app을 응용 프로그램 폴더로 끌어 설치하세요.",
+                        "Opened verified Maju \(release.version.displayTag) disk image. Drag Maju.app to Applications to finish.",
+                        lang: lang)
+            ) {
+                Button(L("닫기", "Dismiss", lang: lang)) { updater.dismissBanner() }
+            }
+        case .failed(let message, let release):
+            NoticeRow(
+                symbol: "exclamationmark.triangle.fill",
+                tint: Theme.danger,
+                text: message,
+                accessibilityPrefix: L("업데이트 오류", "Update Error", lang: lang)
+            ) {
+                HStack(spacing: 6) {
+                    if let release {
+                        Button(L("다시 시도", "Retry", lang: lang)) { updater.installUpdate(release) }
+                            .disabled(model.isDemo)
+                        Button(L("GitHub에서 받기", "Download", lang: lang)) { updater.openReleasePage(release) }
+                            .disabled(model.isDemo)
+                    }
+                    Button(L("닫기", "Dismiss", lang: lang)) { updater.dismissBanner() }
+                }
+            }
+        case .idle, .checking, .upToDate:
+            EmptyView()
+        }
+    }
+
+    private func primaryActionTitle(for capability: AppUpdater.InstallCapability) -> String {
+        switch capability {
+        case .automatic:
+            L("업데이트 후 재시작", "Update & Relaunch", lang: lang)
+        case .openVerifiedDMG:
+            L("내려받고 열기", "Download & Open", lang: lang)
+        case .manualOnly:
+            L("GitHub에서 받기", "Download", lang: lang)
+        }
+    }
+
+    private func downloadText(release: ReleaseInfo, progress: UpdateDownloadProgress) -> String {
+        if let percent = progress.percent, progress.totalBytes > 0 {
+            let received = LocalModelInfo.size(progress.receivedBytes)
+            let total = LocalModelInfo.size(progress.totalBytes)
+            return L("Maju \(release.version.displayTag) 내려받는 중… \(percent)% (\(received) / \(total))",
+                     "Downloading Maju \(release.version.displayTag)… \(percent)% (\(received) / \(total))",
+                     lang: lang)
+        }
+        return L("Maju \(release.version.displayTag) 내려받는 중…",
+                 "Downloading Maju \(release.version.displayTag)…", lang: lang)
     }
 }
 
