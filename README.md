@@ -8,7 +8,7 @@
 On-device Whisper & Cohere ASR + Apple Translation, floating Liquid Glass captions, and optional Gemini Live.
 
 <p>
-  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.1"><img alt="Version" src="https://img.shields.io/badge/version-v0.1.1-4A1033?style=flat-square"></a>
+  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.2"><img alt="Version" src="https://img.shields.io/badge/version-v0.1.2-4A1033?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/macOS-26.0%2B-1D1D1F?style=flat-square&logo=apple&logoColor=white">
   <img alt="Arch" src="https://img.shields.io/badge/Apple_Silicon-arm64-537F18?style=flat-square">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white">
@@ -17,15 +17,15 @@ On-device Whisper & Cohere ASR + Apple Translation, floating Liquid Glass captio
 </p>
 
 <p>
-  <a href="https://github.com/lch5518/maju/releases/download/v0.1.1/Maju-0.1.1-arm64.dmg">
-    <img alt="Download Maju v0.1.1 for macOS" src="https://img.shields.io/badge/Download_Maju_v0.1.1-%28.dmg%29-1D1D1F?style=for-the-badge&logo=apple&logoColor=white">
+  <a href="https://github.com/lch5518/maju/releases/download/v0.1.2/Maju-0.1.2-arm64.dmg">
+    <img alt="Download Maju v0.1.2 for macOS" src="https://img.shields.io/badge/Download_Maju_v0.1.2-%28.dmg%29-1D1D1F?style=for-the-badge&logo=apple&logoColor=white">
   </a>
 </p>
 
 <p>
   <strong>English</strong> ·
   <a href="docs/ko/README.md">한국어</a> ·
-  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.1">Release Notes</a> ·
+  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.2">Release Notes</a> ·
   <a href="docs/GUIDE.md">Full Guide</a> ·
   <a href="SECURITY.md">Security</a>
 </p>
@@ -174,11 +174,12 @@ Transcripts live in memory only (latest 200 rows) — no audio files, transcript
 
 ### Option 1 — Download DMG (Recommended)
 
-1. Download **[`Maju-0.1.1-arm64.dmg`](https://github.com/lch5518/maju/releases/download/v0.1.1/Maju-0.1.1-arm64.dmg)** *(8.0 MB · Apple Notarized)*
+1. Download **[`Maju-0.1.2-arm64.dmg`](https://github.com/lch5518/maju/releases/download/v0.1.2/Maju-0.1.2-arm64.dmg)** *(~8 MB · Apple Notarized)*
 2. Open the DMG and drag **Maju** into **Applications**.
 3. On first launch, download a model in **Settings › Local Models** and translation packs in **Settings › Language Packs**.
+4. Future releases can be installed with one click via **Maju › Check for Updates…** (SHA-256 + Apple Developer ID signature verified before replacing).
 
-<sub>Optional checksum check: <code>shasum -a 256 -c Maju-0.1.1-arm64.dmg.sha256</code></sub>
+<sub>Optional checksum check: <code>shasum -a 256 -c Maju-0.1.2-arm64.dmg.sha256</code></sub>
 
 ### Option 2 — Build from Source
 
@@ -199,7 +200,7 @@ open dist/Maju.app
 | `⌃⇧↩` | Start / Stop from **any app** (global, customizable in Settings › Shortcuts) |
 | `⌘↩` | Start / Stop (in-app) |
 | `⌘1` / `⌘2` / `⌘3` | Auto-detect / `A → B` / `B → A` |
-| `⇧⌘K` | Show / Hide floating caption window |
+| `⌃⇧K` | Show / Hide floating caption window from **any app** (global, customizable in Settings › Shortcuts) |
 | `⌘+` / `⌘−` / `⌘0` | Main window font size (reset with `⌘0`) |
 | `⌥⌘+` / `⌥⌘−` | Overlay caption font size |
 | `⌘↓` | Jump to latest captions |
@@ -216,7 +217,7 @@ open dist/Maju.app
 swift run Maju                                              # Dev run (mic permission attaches to terminal)
 dist/Maju.app/Contents/MacOS/Maju --self-check              # Inspect packs, models, mic, Keychain presence
 scripts/ui-demo.sh --demo-lang=en --demo-appearance=light   # Isolated UI demo (no mic/network/Keychain)
-scripts/test.sh                                             # Root suite (272 tests)
+scripts/test.sh                                             # Root suite (280 tests)
 (cd Packages/LocalKit && swift test)                        # LocalKit (69 tests)
 (cd Packages/GeminiBridge && swift test)                    # GeminiBridge (66 tests)
 ```

@@ -8,7 +8,7 @@
 온디바이스 Whisper · Cohere 음성 인식 + Apple 번역, 항상 위 Liquid Glass 자막 창, 선택형 Gemini Live.
 
 <p>
-  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.1"><img alt="Version" src="https://img.shields.io/badge/version-v0.1.1-4A1033?style=flat-square"></a>
+  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.2"><img alt="Version" src="https://img.shields.io/badge/version-v0.1.2-4A1033?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/macOS-26.0%2B-1D1D1F?style=flat-square&logo=apple&logoColor=white">
   <img alt="Arch" src="https://img.shields.io/badge/Apple_Silicon-arm64-537F18?style=flat-square">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white">
@@ -17,15 +17,15 @@
 </p>
 
 <p>
-  <a href="https://github.com/lch5518/maju/releases/download/v0.1.1/Maju-0.1.1-arm64.dmg">
-    <img alt="Maju v0.1.1 macOS 다운로드 (.dmg)" src="https://img.shields.io/badge/Download_Maju_v0.1.1-%28.dmg%29-1D1D1F?style=for-the-badge&logo=apple&logoColor=white">
+  <a href="https://github.com/lch5518/maju/releases/download/v0.1.2/Maju-0.1.2-arm64.dmg">
+    <img alt="Maju v0.1.2 macOS 다운로드 (.dmg)" src="https://img.shields.io/badge/Download_Maju_v0.1.2-%28.dmg%29-1D1D1F?style=for-the-badge&logo=apple&logoColor=white">
   </a>
 </p>
 
 <p>
   <a href="../../README.md">English</a> ·
   <strong>한국어</strong> ·
-  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.1">릴리스 노트</a> ·
+  <a href="https://github.com/lch5518/maju/releases/tag/v0.1.2">릴리스 노트</a> ·
   <a href="GUIDE.md">상세 가이드</a> ·
   <a href="../../SECURITY.md">보안 정책</a>
 </p>
@@ -174,11 +174,12 @@ Live → 로컬 전환, 정지, 교정 끄기, 키 삭제는 **첫 `await` 전�
 
 ### 방법 1 — 공증된 DMG 내려받기 (권장)
 
-1. **[`Maju-0.1.1-arm64.dmg`](https://github.com/lch5518/maju/releases/download/v0.1.1/Maju-0.1.1-arm64.dmg)** 내려받기 *(8.0 MB · Apple 공증 완료)*
+1. **[`Maju-0.1.2-arm64.dmg`](https://github.com/lch5518/maju/releases/download/v0.1.2/Maju-0.1.2-arm64.dmg)** 내려받기 *(~8 MB · Apple 공증 완료)*
 2. DMG를 열고 **Maju**를 **응용 프로그램(Applications)**으로 끌어다 놓습니다.
 3. 첫 실행 후 **설정 › 로컬 모델**에서 인식 모델을, **설정 › 언어 팩**에서 번역 언어 팩을 받습니다.
+4. 이후 새 버전은 **Maju › 업데이트 확인…** 또는 상단 배너에서 클릭 한 번으로 자동 업데이트할 수 있습니다(설치 전 SHA-256 · Apple Developer ID 서명 검증).
 
-<sub>무결성 확인(선택): <code>shasum -a 256 -c Maju-0.1.1-arm64.dmg.sha256</code></sub>
+<sub>무결성 확인(선택): <code>shasum -a 256 -c Maju-0.1.2-arm64.dmg.sha256</code></sub>
 
 ### 방법 2 — 소스에서 직접 빌드
 
@@ -199,7 +200,7 @@ open dist/Maju.app
 | `⌃⇧↩` | **다른 앱에서** 통역 시작 / 정지 (전역, 설정 › 단축키에서 변경 가능) |
 | `⌘↩` | 통역 시작 / 정지 (앱 내) |
 | `⌘1` / `⌘2` / `⌘3` | 자동 감지 / `A → B` / `B → A` |
-| `⇧⌘K` | 항상 위 자막 창 열기 / 닫기 |
+| `⌃⇧K` | **다른 앱에서** 항상 위 자막 창 열기 / 닫기 (전역, 설정 › 단축키에서 변경 가능) |
 | `⌘+` / `⌘−` / `⌘0` | 메인 창 글자 크기 (`⌘0` 초기화) |
 | `⌥⌘+` / `⌥⌘−` | 자막 창 글자 크기 |
 | `⌘↓` | 최신 자막으로 이동 |
@@ -216,7 +217,7 @@ open dist/Maju.app
 swift run Maju                                              # 번들 없이 개발 실행
 dist/Maju.app/Contents/MacOS/Maju --self-check              # 언어 팩·모델·마이크·키체인 점검
 scripts/ui-demo.sh --demo-lang=ko --demo-appearance=light   # 격리 UI 데모 (마이크·네트워크 없음)
-scripts/test.sh                                             # 루트 테스트 (272개)
+scripts/test.sh                                             # 루트 테스트 (280개)
 (cd Packages/LocalKit && swift test)                        # LocalKit (69개)
 (cd Packages/GeminiBridge && swift test)                    # GeminiBridge (66개)
 ```
